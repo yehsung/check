@@ -162,6 +162,8 @@ data class PokeSendResponse(
     val duplicate: Boolean? = null,
     /** 서버가 저장한 본문(서버 정규화 뒤). null = 이 키를 안 싣는 응답(찌르기·로컬 즉답). */
     val body: String? = null,
+    /** 〔판 16 다음 · 답장 계약 §1〕 ok · duplicate 응답의 원글 요약(답장이 아니면 null). 보낸 쪽 말풍선을 곧바로 그린다. */
+    val replyTo: ChatReplyTo? = null,
 ) {
     val ultraRemainingForDisplay: Long? get() = ultraRemaining?.let { maxOf(0L, it) }
     val ultraBalanceForDisplay: Long? get() = (ultraBalance ?: ultraRemaining)?.let { maxOf(0L, it) }
@@ -183,6 +185,7 @@ data class PokeSendResponse(
                 createdAt = c.stringIfPresent("created_at"),
                 duplicate = c.boolIfPresent("duplicate"),
                 body = c.stringIfPresent("body"),
+                replyTo = c.lossy("reply_to", ChatReplyTo.serializer()),
             )
         }
     }
@@ -242,6 +245,8 @@ data class SendMessageRequest(
     @SerialName("p_body") val pBody: String,
     /** 전송 멱등 키. **null 이면 키 자체가 빠진다** — 이 인자를 모르는 서버(20261101131000 적용 전)에 옛 두 키 모양 그대로 나간다. */
     @SerialName("p_client_message_id") val pClientMessageId: String? = null,
+    /** 〔판 16 다음 · 답장 계약 §1〕 원글 id(uuid). **답장일 때만** 키를 싣는다 — null 이면 키째 빠져 보통 글은 예전과 같은 바이트다. */
+    @SerialName("p_reply_to") val pReplyTo: String? = null,
 )
 
 // INV-SupabaseWorkModels-7b2172c0 이식: cooldown · target_outdated 갈래는 없다(죽은 가지 — 되살리면 화면에 카운트다운이 돌아온다).
@@ -342,6 +347,8 @@ data class MessageHistoryEntry(
     val fromDeleted: Boolean? = null,
     /** 〔판 10 · WP-19〕 이 줄의 상대가 탈퇴했다(`peer_deleted` — 내가 보낸 줄에도 붙는다). [fromDeleted] 와 같은 꼴(null = 칸 없음). */
     val peerDeleted: Boolean? = null,
+    /** 〔판 16 다음 · 답장 계약 §2〕 답장이면 원글 요약(아니면 null — 옛 서버 · 보통 글 · 지운/가린 답장 글). `message_page` · `message_history_with_pokes` 줄만 싣는다. */
+    val replyTo: ChatReplyTo? = null,
 )
 
 /** Swift `MessagePhotoAttachment`(맥 0.3.86 메시지 사진 — 경로 · 픽셀 크기). Android 판 8 은 만들지 않는다(모양만). */

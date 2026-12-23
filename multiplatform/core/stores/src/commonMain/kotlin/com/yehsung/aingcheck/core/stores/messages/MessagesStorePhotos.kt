@@ -425,8 +425,17 @@ fun MessagesStore.sendPhotoDraft(peerID: String) {
     val path = MessagePhotoWire.uploadPath(me, photo.id)
     scope.launch {
         try {
-            val response = deliverPhoto(photo, path, caption, generation) ?: return@launch
+            // 〔판 16 다음 · 답장〕 띠가 서 있으면 사진도 그 글에 답한다(아이폰과 같다). 띠는 ok 뒤에 내린다.
+            val reply = replyDraft(peerID)
+            val response = deliverPhoto(photo, path, caption, generation, reply?.messageID) ?: return@launch
             if (generation != context.generation) return@launch
+            if (reply != null && com.yehsung.aingcheck.core.rules.text.ChatReplyRules.isUnavailable(response.status)) {
+                // 원글에 답할 수 없다 — 사진은 안 들어갔다. 띠를 내리고 고른 사진은 그대로(다시 보내면 보통 사진).
+                if (replyDrafts[peerID] == reply) cancelReply(peerID)
+                noteSendNotice(peerID, com.yehsung.aingcheck.core.rules.text.ChatReplyText.unavailable)
+                return@launch
+            }
+            if (reply != null && response.status == "ok" && replyDrafts[peerID] == reply) cancelReply(peerID)
             when (val outcome = MessagePhotoSendOutcome.of(response)) {
                 is MessagePhotoSendOutcome.message -> {
                     val o = outcome.outcome
@@ -474,7 +483,13 @@ fun MessagesStore.sendPhotoDraft(peerID: String) {
 private enum class PhotoUploadResult { uploaded, refused, handled }
 
 /** 올리기(필요하면) → RPC. null 이면 문구까지 여기서 끝냈다(또는 취소 · 세대 변경). */
-private suspend fun MessagesStore.deliverPhoto(draft: MessagesPhotoDraft, path: String, caption: String?, generation: Int): SendPhotoMessageResponse? {
+private suspend fun MessagesStore.deliverPhoto(
+    draft: MessagesPhotoDraft,
+    path: String,
+    caption: String?,
+    generation: Int,
+    replyTo: String? = null,
+): SendPhotoMessageResponse? {
     if (!draft.uploaded) {
         when (uploadPhotoForSend(draft, path, generation)) {
             PhotoUploadResult.uploaded -> markPhotoDraft(draft, uploaded = true)
@@ -482,7 +497,7 @@ private suspend fun MessagesStore.deliverPhoto(draft: MessagesPhotoDraft, path: 
             PhotoUploadResult.handled -> return null
         }
     }
-    val request = SendPhotoMessageRequest(draft.peer, path, draft.encoded.pixelWidth.toLong(), draft.encoded.pixelHeight.toLong(), caption, draft.id)
+    val request = SendPhotoMessageRequest(draft.peer, path, draft.encoded.pixelWidth.toLong(), draft.encoded.pixelHeight.toLong(), caption, draft.id, replyTo)
     val service = context.service
     var retried = false
     while (true) {

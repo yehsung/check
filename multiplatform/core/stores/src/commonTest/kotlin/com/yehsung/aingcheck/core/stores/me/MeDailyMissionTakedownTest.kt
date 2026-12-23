@@ -58,11 +58,10 @@ class MeDailyMissionTakedownTest {
         val plain = load(status)
         val withThem = load(withYutTug())
         val rows = assertIs<MeDailyMissionSection.Loaded>(withThem.store.dailyMissionSection).rows
-        assertFalse(rows.any { it.game == "yut" || it.game == "tug" }, "내린 게임 미션 줄: ${rows.map { it.key }}")
+        // 〔12-18 다시 엶 · #d_uplcKyndgOiX〕 판 16 부터 윷 · 줄다리기 미션 줄은 다른 게임처럼 선다(서버가 줄을 올리는 날부터).
+        assertTrue(rows.any { it.game == "yut" } && rows.any { it.game == "tug" }, "다시 연 게임 미션 줄이 없다: ${rows.map { it.key }}")
         assertTrue(rows.isNotEmpty())
-        assertEquals(plain.store.dailyMissionClaimableCount, withThem.store.dailyMissionClaimableCount, "받을 수에 내린 게임 줄이 들어갔다")
-        assertEquals(plain.store.dailyMissionClaimableRuby, withThem.store.dailyMissionClaimableRuby)
-        assertEquals(assertIs<MeDailyMissionSection.Loaded>(plain.store.dailyMissionSection).rows.map { it.key }, rows.map { it.key })
+        assertEquals((assertIs<MeDailyMissionSection.Loaded>(plain.store.dailyMissionSection).rows.map { it.key } + listOf("daily_yut", "daily_tug")).toSet(), rows.map { it.key }.toSet())
     }
 
     /**
@@ -74,13 +73,14 @@ class MeDailyMissionTakedownTest {
         val plain = load(status)
         val withThem = load(withNewThree())
         val rows = assertIs<MeDailyMissionSection.Loaded>(withThem.store.dailyMissionSection).rows
-        val down = setOf("hill", "hill_duel", "tank", "bump_soccer")
+        // 〔판 18〕 언덕은 다시 열었다(#d_I46mw2DgbD4Q) — 언덕 미션 줄은 선다(서버가 daily_hill 을 다시 올리는 날부터 온다). 남은 내림은 혼자 탱크 · 축구.
+        val down = setOf("tank", "bump_soccer")
         assertFalse(rows.any { it.game in down }, "내린 게임 미션 줄: ${rows.map { it.key }}")
-        assertEquals(assertIs<MeDailyMissionSection.Loaded>(plain.store.dailyMissionSection).rows.map { it.key }, rows.map { it.key })
-        assertEquals(plain.store.dailyMissionClaimableCount, withThem.store.dailyMissionClaimableCount, "받을 수에 내린 게임 줄이 들어갔다")
-        assertEquals(plain.store.dailyMissionClaimableRuby, withThem.store.dailyMissionClaimableRuby, "루비 합에 내린 게임 줄이 들어갔다")
+        assertTrue(rows.any { it.game == "hill" } && rows.any { it.game == "hill_duel" }, "다시 연 언덕 미션 줄이 안 섰다: ${rows.map { it.key }}")
+        assertEquals(assertIs<MeDailyMissionSection.Loaded>(plain.store.dailyMissionSection).rows.map { it.key },
+                     rows.map { it.key }.filterNot { it == "daily_hill" || it == "daily_hill_duel" })
         // 기준선: 응답에는 네 줄이 실제로 있다(거르개가 줄을 지운 것이지 응답이 비어 있던 게 아니다).
         val raw = withThem.store.achievements?.daily?.missions.orEmpty().map { it.game }
-        assertTrue(down.all { it in raw }, "시험 응답에 네 줄이 없다: $raw")
+        assertTrue((down + setOf("hill", "hill_duel")).all { it in raw }, "시험 응답에 네 줄이 없다: $raw")
     }
 }

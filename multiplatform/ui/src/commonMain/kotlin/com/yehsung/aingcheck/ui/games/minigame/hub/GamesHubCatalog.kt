@@ -45,10 +45,16 @@ data class GamesHubEntry(
     val players: String?,
     /** 〔B15〕 처음 낸 날 'YYYY-MM-DD'(서울) — 그날부터 [GamesHubCatalog.newGameDays]일 동안 '새 게임' 딱지. 옛 게임은 null. */
     val since: String? = null,
-)
+) {
+    /**
+     * 〔판 15 · 게임 끄고 켜기〕 스위치 키(계약 §2) — 칸 id 의 `.duel` → `_duel`, 나머지 그대로. 19칸 = 19키(12-18 tank_duel).
+     * 그룹 잠그기 [blockKey] 와 다르다(1:1 테트리스 · 길건너 · 언덕의 blockKey 는 혼자 하기와 같은 글자 — 스위치는 따로 끈다).
+     */
+    val switchKey: String get() = com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.forHubID(id)
+}
 
 object GamesHubCatalog {
-    /** 18칸(서로 다른 게임 15). 배열 차례가 곧 무리 안 기본 차례(출시 순 — 1:1 앞 여섯은 시안 차례). */
+    /** 19칸(서로 다른 게임 15 — 〔12-18〕 아잉 탱크 1:1 `tank.duel` 을 더했다(아이폰과 같은 줄 · since 는 출시 날로 맞춘다). 혼자 `tank` 칸은 `GamesTakedown.hiddenSolo` 가 숨긴다). 배열 차례가 곧 무리 안 기본 차례(출시 순 — 1:1 앞 여섯은 시안 차례). */
     val entries: List<GamesHubEntry> = listOf(
         GamesHubEntry(id = "timing_bar", group = GamesHubGroup.solo, tileName = "타이밍 바", fullName = "타이밍 바", variantBadge = false, artKey = "timing", backdrop = 0x18294B, blockKey = "timing_bar", players = null, since = null),
         GamesHubEntry(id = "flappy", group = GamesHubGroup.solo, tileName = "플래피 아잉", fullName = "플래피 아잉", variantBadge = false, artKey = "flappy", backdrop = 0x2C7077, blockKey = "flappy", players = null, since = null),
@@ -66,6 +72,7 @@ object GamesHubCatalog {
         GamesHubEntry(id = "tug", group = GamesHubGroup.duel, tileName = "아잉 줄다리기", fullName = "아잉 줄다리기", variantBadge = false, artKey = "tug", backdrop = 0x224D49, blockKey = "tug", players = null, since = "2026-12-11"),
         GamesHubEntry(id = "hill.duel", group = GamesHubGroup.duel, tileName = "언덕 드라이브", fullName = "1:1 언덕 드라이브", variantBadge = true, artKey = "hill", backdrop = 0x3F4B1E, blockKey = "hill", players = null, since = "2026-12-11"),
         GamesHubEntry(id = "bump_soccer", group = GamesHubGroup.duel, tileName = "박치기 축구", fullName = "아잉 박치기 축구", variantBadge = false, artKey = "bump_soccer", backdrop = 0x234D28, blockKey = "bump_soccer", players = null, since = "2026-12-11"),
+        GamesHubEntry(id = "tank.duel", group = GamesHubGroup.duel, tileName = "아잉 탱크", fullName = "아잉 탱크", variantBadge = true, artKey = "tank", backdrop = 0x5B4027, blockKey = "tank", players = null, since = "2026-12-18"),
         GamesHubEntry(id = "rummy", group = GamesHubGroup.multi, tileName = "아잉 큐브", fullName = "아잉 큐브", variantBadge = false, artKey = "rummy", backdrop = 0x50244F, blockKey = "rummy", players = "2~4명", since = null),
         GamesHubEntry(id = "mahjong", group = GamesHubGroup.multi, tileName = "아잉 마작", fullName = "아잉 마작", variantBadge = false, artKey = "mahjong", backdrop = 0x216563, blockKey = "mahjong", players = "4명", since = null),
     )

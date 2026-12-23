@@ -99,14 +99,14 @@ class GomokuStakeAndSafetyFlowTest {
         waitForIdle()
     }
 
-    /** 로비가 서버 로비(gomoku_lobby__ok — 수락 가능한 사람 '코덱스토큰도둑예은')를 읽은 화면. 잔액은 공유 미러 [ruby]. */
+    /** 로비가 서버 로비(gomoku_lobby__ok — 수락 가능한 사람 '코코넛나무밑다람쥐')를 읽은 화면. 잔액은 공유 미러 [ruby]. */
     private fun lobbyRig(duelsEnabled: Boolean = true, ruby: Long = 7, extra: RpcStub.() -> Unit = {}): BoardGameRig = BoardGameRig(me = me, duelsEnabled = duelsEnabled) {
         respondWith("gomoku_lobby") { _, _ -> fixtureText(GOMOKU_FIXTURES, "gomoku_lobby__ok") }
         respondWith("gomoku_inbox") { _, _ -> emptyInbox }
         extra()
     }.also { it.host.rubyBalance = ruby }
 
-    private val lobbyTarget = "3e240c02-8972-478e-a674-014f498a641b"
+    private val lobbyTarget = "3e111111-0000-4000-8000-0000000000b2"
 
     // MARK: ① 판돈 신청 경로
 
@@ -152,7 +152,7 @@ class GomokuStakeAndSafetyFlowTest {
             setContent { BoardTestTheme { GomokuScreen(rig.games, rig.gomoku, BoardGameMe.unknown, onLeave = {}, state = state) } }
             settle(rig)
             rig.host.rubyBalance = 100
-            state.stakeTarget = GomokuUser(lobbyTarget, "코덱스토큰도둑예은", null, null, isWorking = true, isCapable = true, inMatch = false)
+            state.stakeTarget = GomokuUser(lobbyTarget, "코코넛나무밑다람쥐", null, null, isWorking = true, isCapable = true, inMatch = false)
             waitForIdle()
             onNodeWithTag(GomokuScreenTags.stakeOption(5)).performClick()
             waitForIdle()

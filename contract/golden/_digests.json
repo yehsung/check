@@ -59,15 +59,15 @@
     "bump-soccer/lockstep": {
       "file": "8883a7a97c92fad1d8edc0ba4b1fb4ac54ec9fa95966ba77e23f8f406e711150",
       "generator": {
-        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccerLockstep.swift": "a854a449611879b8a5a3107fc6ecbc99f7552e04a2e081de075125436ddf768c"
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccerLockstep.swift": "10d4b828882dc4ef130b53fbaa0828a7f6cbbdbcfd5afbef462c854f17b98abc"
       },
       "swiftSources": {
         "Sources/CheckCore/BumpSoccerAI.swift": "4c2c6c2945553258c9a317bfe881d65fe241e1677d9ed2d8128c722b7a906144",
         "Sources/CheckCore/BumpSoccerGame.swift": "e5a136e19948e53fb5fbd8f0363dd161759cab6cedbe48bcffc99b64e4da6b3f",
-        "Sources/CheckCore/BumpSoccerLockstep.swift": "f46fce65a4c5de85d42df3dae542a1619e2d28217dc7e890bad03e85d43a6b1a",
+        "Sources/CheckCore/BumpSoccerLockstep.swift": "49a8bc1da904aa20c97abd7a66fca3993358cd70da4f51ae28d24b9ab0ced32b",
         "Sources/CheckCore/BumpSoccerStateFields.swift": "0ba3fa2bdaf5d03c44e454f4cf61f477992e4dd32d5ba1189ef03e70727666ba",
-        "Sources/CheckCore/LockstepChannel.swift": "b05a43f5405848b26937bdf461f7443b45e45a699a94aada985541d46a892811",
-        "Sources/CheckCore/LockstepSession.swift": "66da6a0b44acde2e0e75299e774ccbeb05983aa8fa01e302311864446127f689"
+        "Sources/CheckCore/LockstepChannel.swift": "13f77b4a844d4939c5b2572696a8e0be4e23e1fd4956284defba7e4175fc8a0f",
+        "Sources/CheckCore/LockstepSession.swift": "98de3e4522cc04323e1595bfa38e8c1ed6ff3eb8f4c3c2156e9c6dc04d2cb677"
       }
     },
     "bump-soccer/practice-scripts": {
@@ -116,10 +116,10 @@
     "bump-soccer/wire": {
       "file": "21b070c97dd8c4a35635acf20f35bf9b3148d9c3214b5fec1b4a732dd96cd671",
       "generator": {
-        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccerLockstep.swift": "a854a449611879b8a5a3107fc6ecbc99f7552e04a2e081de075125436ddf768c"
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccerLockstep.swift": "10d4b828882dc4ef130b53fbaa0828a7f6cbbdbcfd5afbef462c854f17b98abc"
       },
       "swiftSources": {
-        "Sources/CheckCore/LockstepWire.swift": "6f40680d75188fe4682f241c27e409ff7f238eabe179e13e6ad296149227eb87"
+        "Sources/CheckCore/LockstepWire.swift": "80706d87968a1426baf7a4a058c579f0e929a79429e5665edd01fe0ce4b4b516"
       }
     },
     "chess/ai-puzzles": {
@@ -887,6 +887,43 @@
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37"
       }
     },
+    "tank-duel/duel-scripts": {
+      "file": "d3f91ebb18e9a241cd20a682b5166708d7398ae405c61c15d22611d5d5a4e72d",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportTankDuel.swift": "bafdb9df76cbe949ae3b6d27570018e284d8ac56869925b0d27f4bf578748fac"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/TankDrive.swift": "b4d82eb784eef4f287041eb91b820921ffa133515bb17e2d597455a530caede1",
+        "Sources/CheckCore/TankDuelEngine.swift": "8de36f4f9c281b860203a534fe4af4be4043a0d796015ce2641e311956a0b72e",
+        "Sources/CheckCore/TankDuelRules.swift": "32d94d9498206202f97ee75cb0a0e98e91f8423e20c12962c2342f65c0f38c69",
+        "Sources/CheckCore/TankMath.swift": "138f77135c59be0559b2ee9bf6b2ef1a6f43f5bb899c05584ddad256850c0ca9",
+        "Sources/CheckCore/TankRules.swift": "0f4b14cf8eea5803f10bc3503235a240da6614f3041132243b506f6207309fc5"
+      }
+    },
+    "tank-duel/lockstep": {
+      "file": "c6ca4b0cd444e2faadd0bc96c6b5328345806b68e12648dc6776c3251c6e12ad",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportTankDuel.swift": "bafdb9df76cbe949ae3b6d27570018e284d8ac56869925b0d27f4bf578748fac"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/LockstepSession.swift": "98de3e4522cc04323e1595bfa38e8c1ed6ff3eb8f4c3c2156e9c6dc04d2cb677",
+        "Sources/CheckCore/TankDrive.swift": "b4d82eb784eef4f287041eb91b820921ffa133515bb17e2d597455a530caede1",
+        "Sources/CheckCore/TankDuelEngine.swift": "8de36f4f9c281b860203a534fe4af4be4043a0d796015ce2641e311956a0b72e",
+        "Sources/CheckCore/TankDuelLockstep.swift": "19da7a6cd08ad27d37e4f799278beccff6f8e6296b4cba4166c9bfde3126b712",
+        "Sources/CheckCore/TankDuelRules.swift": "32d94d9498206202f97ee75cb0a0e98e91f8423e20c12962c2342f65c0f38c69",
+        "Sources/CheckCore/TankMath.swift": "138f77135c59be0559b2ee9bf6b2ef1a6f43f5bb899c05584ddad256850c0ca9",
+        "Sources/CheckCore/TankRules.swift": "0f4b14cf8eea5803f10bc3503235a240da6614f3041132243b506f6207309fc5"
+      }
+    },
+    "tank-duel/wire": {
+      "file": "5c4088fd866ee121f3041f0fdf93701cbf72228ae7dd5bd6e7ecbe9512f39988",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportTankDuel.swift": "bafdb9df76cbe949ae3b6d27570018e284d8ac56869925b0d27f4bf578748fac"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/LockstepWire.swift": "80706d87968a1426baf7a4a058c579f0e929a79429e5665edd01fe0ce4b4b516"
+      }
+    },
     "tank/bars": {
       "file": "3c36c50f43accc77907f50056e32f449e899cba2d239d589da0da78ecffd611f",
       "generator": {
@@ -1173,7 +1210,7 @@
       "swiftSources": {
         "Sources/CheckCore/CheckTodoModel.swift": "1ecc07d4f68e441f9c18c02dad34406af84731a8031a96ff936f19b0c00130bf",
         "Sources/CheckCore/TodoSync.swift": "2d0a35e10848caacf57f25331f02259deccf95f99517b57fab98c397d93cc3c1",
-        "Tests/checkTests/Fixtures/todo-rpc/_manifest.json": "dd985dcb27324c7b6a6fc202d8f3bcbef459d5147824987ba967f59460f2e67f"
+        "Tests/checkTests/Fixtures/todo-rpc/_manifest.json": "79d520bb087a289a96301bfc93421dd92b372940012867a15e5f10dcb1550bb1"
       }
     },
     "token-usage/limits/readers": {
@@ -1342,7 +1379,7 @@
       }
     },
     "wire/decode-fixtures-chess": {
-      "file": "b3943af99def812c3a7f16046be3f31e78c9fe4f912a229b1ad4defa54e68a87",
+      "file": "41359a0c61d259a731a70ca3e37a6482675bb5ce8caa03d74f4675b8e9681ec1",
       "generator": {
         "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireDecode.swift": "6a94553d9c1e399e4190aca2d299aa03f60a49fbdb49286e7f140d9612af8d2f"
       },
@@ -1367,7 +1404,7 @@
       }
     },
     "wire/decode-fixtures-gomoku": {
-      "file": "2eb19a9dbddb39caab5077bbe7fca6c94af376e363892010d7971706a608d1a6",
+      "file": "8ba71382ac41924ce8726548eff357af6a3550b31e867126c0757dd448183224",
       "generator": {
         "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireDecode.swift": "6a94553d9c1e399e4190aca2d299aa03f60a49fbdb49286e7f140d9612af8d2f"
       },
@@ -1392,7 +1429,7 @@
       }
     },
     "wire/decode-fixtures-message-todo": {
-      "file": "029da598777ae204038484529dd7cf881354d2a5021f92f08f2f9a63f8a9b21e",
+      "file": "1f79a331b316dc945bff966ef7300411d17c5eaccafbb1da61c468d72470b2ff",
       "generator": {
         "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireDecode.swift": "6a94553d9c1e399e4190aca2d299aa03f60a49fbdb49286e7f140d9612af8d2f"
       },
@@ -1417,7 +1454,7 @@
       }
     },
     "wire/decode-fixtures-rummy": {
-      "file": "fda53c40e5e9883a8b978866440768130cd355c173a10a41bb5ff0637321fa0d",
+      "file": "e917de0306842e8fa826d1f7d1c964c082031a387f4497b46ec13a3e06b00854",
       "generator": {
         "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireDecode.swift": "6a94553d9c1e399e4190aca2d299aa03f60a49fbdb49286e7f140d9612af8d2f"
       },
@@ -1463,7 +1500,7 @@
       }
     },
     "wire/requests": {
-      "file": "bbc274c74f5bc7b9b083d6ed7265cd12ebaf3258d537cf113fd30115c7193748",
+      "file": "d7862be7c77ec8e75ccb18c3516b09815057bdd3d95c37632cca25ba02de799f",
       "generator": {
         "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireRequests.swift": "5f7ae0ebbe77756f8b3bfef250fd05a26fd2c4c3f6417efb610300b07c721d7f"
       },

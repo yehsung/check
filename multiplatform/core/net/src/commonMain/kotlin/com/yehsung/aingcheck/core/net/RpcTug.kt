@@ -32,9 +32,11 @@ suspend fun SupabaseWorkService.tugRespond(accessToken: String, matchID: String,
         accessToken, TugActionResponse.serializer(), TugWire.RPC.retriesDeadlockOnce(TugWire.RPC.respond))
 
 /** 보고 — 박자 0 부터의 누계 배열(같은 길이 · 안 누른 박자는 null). 첫 보고가 준비다. */
-suspend fun SupabaseWorkService.tugReport(accessToken: String, matchID: String, seq: Long, hits: List<Long?>, extras: List<Long>): TugActionResponse =
+suspend fun SupabaseWorkService.tugReport(
+    accessToken: String, matchID: String, seq: Long, hits: List<Long?>, extras: List<Long>, round: Long = 1,
+): TugActionResponse =
     duelRPC(TugWire.RPC.report,
-        encode(TugReportRequest.serializer(), TugReportRequest(pMatchId = matchID, pSeq = seq, pHits = hits, pExtras = extras)),
+        encode(TugReportRequest.serializer(), TugReportRequest(pMatchId = matchID, pSeq = seq, pHits = hits, pExtras = extras, pRound = round)),
         accessToken, TugActionResponse.serializer(), TugWire.RPC.retriesDeadlockOnce(TugWire.RPC.report))
 
 /** 상태(참가자 전용). 읽기처럼 보이지만 서버가 시간 판정을 돌려 판을 닫을 수 있다. */

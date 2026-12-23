@@ -10,6 +10,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.yehsung.aingcheck.android.app.AingApplication
 import com.yehsung.aingcheck.core.foundation.platform.LogLevel
+import com.yehsung.aingcheck.core.stores.games.GameSwitchStore
 
 class AingMessagingService : FirebaseMessagingService() {
     private val container get() = (application as AingApplication).container
@@ -20,6 +21,8 @@ class AingMessagingService : FirebaseMessagingService() {
         val decision = NotificationSpecs.decide(
             message.data, viewing = c.visibleRoute.viewing(), duelsEnabled = c.appConfig.duelsEnabled, isForeground = c.visibleRoute.isForeground(),
             collapseKey = message.collapseKey,
+            // 〔판 15 · 게임 스위치〕 마지막으로 받아 둔 꺼진 게임(앱 모델을 만들지 않고 저장값만 읽는다).
+            switchedOff = GameSwitchStore.savedOff(c.keyValueStore),
         )
         when (decision) {
             is PushDecision.Post -> {

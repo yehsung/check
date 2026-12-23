@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -339,8 +340,14 @@ private fun TankCard(model: TankPlayModel, palette: TankPalette, k: Dp, result: 
     val bestAtStart = model.screen.bestAtStart
     val open = TankStartChoice.checkpoint(model.checkpoint)
     val title = if (result) TankResultText.title(score) else TankPhoneText.title
-    val subtitle = if (result) TankResultText.subtitle(score, bestAtStart) else TankPhoneText.howToPlay
-    val record = result && TankResultText.isRecord(score, bestAtStart)
+    // 〔판 15 · 게임 스위치〕 쉬는 중이면 카드 단추 없이 안내 한 줄(돌던 판은 끝까지 — 카드는 판 밖에서만 뜬다).
+    val newRoundsOff = com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff.current
+    val subtitle = when {
+        newRoundsOff -> com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off
+        result -> TankResultText.subtitle(score, bestAtStart)
+        else -> TankPhoneText.howToPlay
+    }
+    val record = !newRoundsOff && result && TankResultText.isRecord(score, bestAtStart)
     val two = open > 1
     val iconTint = palette.accent
     val shape = RoundedCornerShape(k * 16f)
@@ -372,7 +379,7 @@ private fun TankCard(model: TankPlayModel, palette: TankPalette, k: Dp, result: 
                 maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             )
         }
-        Row(
+        if (!newRoundsOff) Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(start = k * TankLayout.CARD_SIDE, end = k * TankLayout.CARD_SIDE, bottom = k * TankLayout.CARD_BOTTOM)
                 .height(k * TankLayout.CARD_BUTTON_H),
@@ -429,6 +436,9 @@ private fun TankCardButton(
 @Composable
 private fun TankControls(model: TankPlayModel, palette: TankPalette, modifier: Modifier) {
     val usable = model.phase == TankPlayModel.Phase.playing
+    // 3-2-1(이어하기 뒤) 동안 이동 막대는 엄지를 받는다 — 모델이 쥔 값만 적고 판이 다시 흐르는 첫 장에 건다(12-22 입력 연결 검토 android-v4:
+    // 전에는 띠 덮개가 3-2-1 동안 올린 엄지를 먹어 떼고 다시 눌러야 갔다). 겨눔 · 지뢰는 판이 돌 때만.
+    val moveTakesThumb = usable || model.phase == TankPlayModel.Phase.countdown
     // 정지 중(3-2-1 포함)에만 흐리다(아이폰 `isFrozen` → 0.35). 시작 · 결과 카드에서는 그대로 보이되 판을 켜지 않는다.
     val frozen = model.phase == TankPlayModel.Phase.paused || model.phase == TankPlayModel.Phase.countdown
     val shape = RoundedCornerShape(14.dp)
@@ -438,21 +448,36 @@ private fun TankControls(model: TankPlayModel, palette: TankPalette, modifier: M
             .clip(shape).background(palette.panel, shape).border(1.dp, palette.panelStroke, shape)
             .padding(horizontal = 6.dp),
     ) {
+        // 시작 · 결과 · 정지 중에는 띠가 죽어 있다(막대 · 단추로는 판을 켜지 않는다 — 판을 켜는 길은 판 톡 · 카드 단추).
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            TankStick(
-                TankTags.MOVE_STICK, TankPhoneText.moveStick, TankColors.meHull, palette,
-                onMove = { dx, dy, r -> model.moveStick(dx, dy, r) }, onEnd = { _, _, _ -> model.moveStickEnd() },
-            )
+            TankBlockedWhen(!moveTakesThumb) {
+                TankStick(
+                    TankTags.MOVE_STICK, TankPhoneText.moveStick, TankColors.meHull, palette,
+                    onMove = { dx, dy, r -> model.moveStick(dx, dy, r) }, onEnd = { _, _, _ -> model.moveStickEnd() },
+                )
+            }
             Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
-            TankMineButton(model, palette)
+            TankBlockedWhen(!usable) { TankMineButton(model, palette) }
             Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
-            TankStick(
-                TankTags.AIM_STICK, TankPhoneText.aimStick, TankColors.shellEn, palette,
-                onMove = { dx, dy, r -> model.aimStick(dx, dy, r) }, onEnd = { dx, dy, r -> model.aimStickEnd(dx, dy, r) },
-            )
+            TankBlockedWhen(!usable) {
+                TankStick(
+                    TankTags.AIM_STICK, TankPhoneText.aimStick, TankColors.shellEn, palette,
+                    onMove = { dx, dy, r -> model.aimStick(dx, dy, r) }, onEnd = { dx, dy, r -> model.aimStickEnd(dx, dy, r) },
+                )
+            }
         }
-        if (!usable) {
-            // 시작 · 결과 · 정지 중에는 띠가 죽어 있다(막대 · 단추로는 판을 켜지 않는다 — 판을 켜는 길은 판 톡 · 카드 단추).
+    }
+}
+
+/**
+ * 조작 하나를 막는 덮개(혼자 판 · 1:1 같이 쓴다). [blocked] 면 그 조작 위에 누름을 먹는 투명 판을 얹는다 — 띠 전체가 아니라 조작마다 덮어,
+ * 흐린 띠에서도 이동 막대만 손가락을 받게 할 수 있다(12-22 입력 연결 검토 F1). 덮개가 이미 쥔 손가락을 빼앗지는 않는다(Compose 는 누를 때만 맞힘을 고른다).
+ */
+@Composable
+internal fun TankBlockedWhen(blocked: Boolean, content: @Composable () -> Unit) {
+    Box(contentAlignment = Alignment.Center) {
+        content()
+        if (blocked) {
             Box(Modifier.matchParentSize().clearAndSetSemantics { }.pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } })
         }
     }
@@ -461,9 +486,13 @@ private fun TankControls(model: TankPlayModel, palette: TankPalette, modifier: M
 /**
  * 막대 하나(104 — 칩 바탕 · 테두리 · 가운데 점선 원 · 손잡이 40 · 안 아래 이름). 가운데에서 민 거리(px)와 반지름(px)을 모델에 넘긴다.
  * 손잡이는 둥근 판 밖으로 안 나간다(반지름 − 18). 눌림은 접촉 하나에 묶는다(끝이 안 와도 다음 접촉은 새로 시작).
+ * **한 막대에 손가락 둘 = 먼저 누른 손가락이 이긴다**(12-22 정함): 둘째 손가락은 무시한다 · 첫 손가락을 떼면 둘째가 남아 있어도 막대는 놓인다(멈춤) ·
+ * 그 막대는 손가락이 모두 떨어진 뒤 다음 누름부터 다시 받는다(다른 막대 · 단추는 따로라 상관없다). 남은 손가락이 이어받지 않는 까닭: 뜻하지 않은
+ * 쪽으로 갑자기 가는 것보다 서는 편이 안전하다.
+ * 콜백은 늘 지금 것(rememberUpdatedState) — 손짓 고리는 처음 한 번만 서지만 화면이 넘긴 새 콜백으로 보낸다(12-22 입력 연결 검토 ⑤).
  */
 @Composable
-private fun TankStick(
+internal fun TankStick(
     tag: String,
     label: String,
     tint: Color,
@@ -472,8 +501,10 @@ private fun TankStick(
     onEnd: (Double, Double, Double) -> Unit,
 ) {
     var knob by remember { mutableStateOf<Offset?>(null) }
+    val currentOnMove by rememberUpdatedState(onMove)
+    val currentOnEnd by rememberUpdatedState(onEnd)
     Box(
-        Modifier.size(TankLayout.stick).clip(CircleShape)
+        Modifier.size(TankLayout.stick).tankStickGestureExclusion().clip(CircleShape)
             .testTag(tag)
             .semantics { contentDescription = label }
             .pointerInput(Unit) {
@@ -486,7 +517,7 @@ private fun TankStick(
                         val len = hypot(d.x.toDouble(), d.y.toDouble())
                         if (len > radius) d = d * (radius / len).toFloat()
                         knob = if (end) null else d
-                        if (end) onEnd(d.x.toDouble(), d.y.toDouble(), radius) else onMove(d.x.toDouble(), d.y.toDouble(), radius)
+                        if (end) currentOnEnd(d.x.toDouble(), d.y.toDouble(), radius) else currentOnMove(d.x.toDouble(), d.y.toDouble(), radius)
                     }
                     send(down.position, end = false)
                     down.consume()

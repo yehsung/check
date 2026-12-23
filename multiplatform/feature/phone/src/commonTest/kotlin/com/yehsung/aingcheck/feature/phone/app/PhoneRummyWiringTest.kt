@@ -57,6 +57,8 @@ class PhoneRummyWiringTest {
         "hill_duel_android_min_build", "hill_duel_lobby" -> Reply.missingFunction
         // 박치기 축구 1:1(12-08): 실시간 조인마다 문(`bump_soccer_android_min_build`)을 묻는다 — 없는 서버로 답하면 문이 닫힌 채 로비는 안 나간다.
         "bump_soccer_android_min_build", "bump_soccer_lobby" -> Reply.missingFunction
+        // 아잉 탱크 1:1(12-18)도 같은 문(`tank_duel_android_min_build`)을 묻는다.
+        "tank_duel_android_min_build", "tank_duel_lobby" -> Reply.missingFunction
         "work_phone_touch" -> Reply.Json("""{"status":"not_working"}""")
         "delete_my_account" -> Reply.Json("null")
         else -> null

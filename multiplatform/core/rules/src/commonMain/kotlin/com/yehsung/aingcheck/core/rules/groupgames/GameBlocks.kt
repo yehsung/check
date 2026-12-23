@@ -27,7 +27,10 @@ object GameBlockKeys {
     const val hill = "hill"
     const val bumpSoccer = "bump_soccer"
 
-    /** 키 · 이름(세 기기 같은 글자). 함께 하는 판이 있는 열둘. */
+    /** 아잉 탱크(1:1 판 이름 `tank_duel` → 키 `tank` — 서버 `team_game_block_key_of`). 서버 쌍 키 목록 끝(탱크 1:1 서버 초안 §7 · 맥 `GameBlockKey.tank`). */
+    const val tank = "tank"
+
+    /** 키 · 이름(세 기기 같은 글자). 함께 하는 판이 있는 열셋(12-18 아잉 탱크 1:1 더함). */
     val ordered: List<Pair<String, String>> = listOf(
         tetris to "테트리스",
         crossy to "길건너 아잉이",
@@ -41,6 +44,7 @@ object GameBlockKeys {
         tug to "아잉 줄다리기",
         hill to "언덕 드라이브",
         bumpSoccer to "박치기 축구",
+        tank to "아잉 탱크",
     )
 
     private val names: Map<String, String> = ordered.toMap()

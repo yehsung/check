@@ -73,7 +73,7 @@ object GamesHubArtRules {
 
     /** 받을 그림 이름(목록 차례 · 겹치면 한 번 · 내린 게임 뺌). */
     fun artKeys(): List<String> =
-        GamesHubCatalog.entries.filterNot { GamesTakedown.hides(it.blockKey) }.map { it.artKey }.distinct()
+        GamesHubCatalog.entries.filterNot { GamesTakedown.hidesEntry(it.blockKey, it.group == GamesHubGroup.solo) }.map { it.artKey }.distinct()
 }
 
 /** 게임 고르기 아래 어디서든 받은 칸 그림을 읽는 자리. 없으면(시험 · 스냅숏) 앱 안 그림만. */

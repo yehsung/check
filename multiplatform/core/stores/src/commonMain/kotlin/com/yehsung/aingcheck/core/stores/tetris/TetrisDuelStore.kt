@@ -1066,7 +1066,7 @@ class TetrisDuelStore(
                                 if (match?.id != id && !isWindowVisible) presentWindow?.invoke()
                             }
                         }
-                        TetrisRPCStatus.notFound, TetrisRPCStatus.notPending, TetrisRPCStatus.expired, TetrisRPCStatus.invalid -> {
+                        TetrisRPCStatus.notFound, TetrisRPCStatus.notPending, TetrisRPCStatus.expired, TetrisRPCStatus.invalid, TetrisRPCStatus.gameOff -> {
                             incoming = incoming.filter { it.id != id }
                             scheduleInviteExpiry()
                         }

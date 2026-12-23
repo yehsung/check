@@ -88,6 +88,8 @@ class AssembledStubApp(
     extra: ((StubCall) -> Pair<Int, String>?)? = null,
     /** 〔판 13 · 그룹 사진〕 그림 받기 · 그룹 사진 앞머리를 시험이 줄 때(기본 = 지금 그대로 · 받기 없음). */
     screenArt: ScreenArt = ScreenArt(null),
+    /** 〔판 19 · 대표 #r_A0I5〕 탱크 그림 자리(기본 = 없음 → 벡터 폴백). 확인용 촬영이 진짜 AndroidTankArtSource 를 넘긴다. */
+    tankArtSource: com.yehsung.aingcheck.ui.games.tank.TankArtSource? = null,
 ) {
     val clock = SessionClock.fixed(SessionClock.demoInstant)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -138,6 +140,7 @@ class AssembledStubApp(
         currentBuild = 1,
         accountCleanup = DefaultAndroidAccountCleanup(InstrumentationRegistry.getInstrumentation().targetContext),
         screenArt = screenArt,
+        tankArtSource = tankArtSource,
     )
     val requests = Channel<RouteRequest>(Channel.BUFFERED)
 

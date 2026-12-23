@@ -60,6 +60,7 @@ import com.yehsung.aingcheck.core.rules.minigame.MiniGameStage
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillCar
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillFixed
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillStuntText
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillTerrain
 import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
 import com.yehsung.aingcheck.core.stores.games.HillCoffeePop
@@ -417,6 +418,19 @@ object HillDrawing {
 
     fun drawGround(scope: DrawScope, palette: HillPalette, frame: HillFrame, game: HillGame) = with(scope) {
         val (firstIndex, points) = groundPoints(frame, game.terrain)
+        // 묘기 코스(12-18): 고리 뒤 → 골짜기 · 다리 밑 어둠 → 끊긴 땅 줄들 → 물 · 가속 판 · 다리. 고전 코스는 한 줄 그대로.
+        HillStuntPainter.drawBack(this, game, frame, palette, logicalWidth)
+        HillStuntPainter.drawVoids(this, game, firstIndex, points.size, frame, palette, logicalHeight)
+        // 점프대 두 판 칸은 땅 줄을 밑 선까지 내린다(판은 그 위에 지은 철제 구조물로 — HillStuntKicker).
+        val surface = HillStuntKicker.flattenRamps(firstIndex, points, game, frame)
+        for ((runFirst, runPoints) in HillStuntPainter.runs(firstIndex, surface, game.terrain.stunt)) {
+            if (runPoints.size >= 2) drawGroundRun(this, palette, runFirst, runPoints)
+        }
+        HillStuntPainter.drawFront(this, game, frame, palette, logicalWidth)
+    }
+
+    /** 끊긴 데 없는 땅 한 줄(흙 · 결 · 자갈 · 풀 — 설계서 §4). */
+    fun drawGroundRun(scope: DrawScope, palette: HillPalette, firstIndex: Long, points: List<Offset>) = with(scope) {
         if (points.isEmpty()) return@with
         val first = points.first()
         val last = points.last()
@@ -768,18 +782,12 @@ object HillDrawing {
 
     /** 끝 연출(over) 동안 차 위에 뜨는 말. 뒤집힘 "앗!" · 커피 떨어짐 · 코스 끝(설계서 §2.3). */
     fun endBubbleText(game: HillGame): String? {
-        if (game.phase !is HillGame.Phase.Over) return null
-        return when (game.endReason) {
-            HillGame.EndReason.crashed -> "앗!"
-            HillGame.EndReason.outOfCoffee -> "커피가 떨어졌어요"
-            HillGame.EndReason.courseEnd -> "코스 끝까지 왔어요!"
-            HillGame.EndReason.goal, HillGame.EndReason.timeUp, HillGame.EndReason.quit, null -> null
-        }
+        return HillStuntText.endBubble(game)
     }
 
     fun drawEndBubble(scope: DrawScope, frame: HillFrame, game: HillGame, text: HillTextKit) = with(scope) {
         val message = endBubbleText(game) ?: return@with
-        val isShout = game.endReason == HillGame.EndReason.crashed
+        val isShout = HillStuntText.isShout(game)
         val layout = text.layout(message, if (isShout) 15f else 11f, FontWeight.ExtraBold, Color(0.17f, 0.18f, 0.24f))
         val w = layout.size.width + 16f
         val h = layout.size.height + 8f
@@ -893,6 +901,13 @@ object HillDrawing {
 
 // MARK: - 캔버스 + 글자 겹
 
+/** 팝 색(커피 노랑 · 한 바퀴 초록 · "더 빨리!" 흰색). */
+internal fun popColor(tint: HillCoffeePop.Tint): Color = when (tint) {
+    HillCoffeePop.Tint.light -> HillDrawing.light.color
+    HillCoffeePop.Tint.fuel -> HillDrawing.fuel.color
+    HillCoffeePop.Tint.white -> Color.White
+}
+
 /** 카드 강조색 — 차체 연보라(설계서 §4 `#C9B8FF`, 맥 `HillOverlay.tint`). */
 val HillCardTint: Color = HillDrawing.body.color
 
@@ -926,7 +941,7 @@ fun HillCanvas(
                 val x = min(max(frame.sx(frame.cx) + 6, 50f), HillDrawing.logicalWidth - 50)
                 val y = max(frame.sy(frame.cy) - 56, 40f)
                 GamesScorePop(
-                    HillCoffeePop.TEXT, key = coffeePop.serial, tint = HillDrawing.light.color, reduceMotion = reduceMotion, scale = scale,
+                    coffeePop.text, key = coffeePop.serial, tint = popColor(coffeePop.tint), reduceMotion = reduceMotion, scale = scale,
                     modifier = Modifier.centeredAt(t.x(x.toDouble()), t.y(y.toDouble())),
                 )
             }
@@ -934,7 +949,8 @@ fun HillCanvas(
                 HillGame.Phase.Ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     GamesOverlayCard(
                         title = MiniGameKind.hill.title,
-                        subtitle = GamesMiniGameText.hillCourseLine(game.seed) + "\n" + GamesMiniGameText.howToPlay(MiniGameKind.hill),
+                        subtitle = GamesMiniGameText.hillCourseLine(game.seed) + "\n" +
+                            (HillStuntText.startLine(game.course) ?: GamesMiniGameText.howToPlay(MiniGameKind.hill)),
                         action = GamesMiniGameText.hillStartAction,
                         icon = MiniGameKind.hill.icon, tint = HillCardTint, scale = scale * 0.82f,
                     )

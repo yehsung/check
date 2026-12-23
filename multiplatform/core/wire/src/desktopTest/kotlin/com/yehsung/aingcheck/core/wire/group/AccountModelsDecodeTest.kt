@@ -78,7 +78,7 @@ class AccountModelsDecodeTest {
         assertTrue(decodeWire(PushPrefs.serializer(), """{"team_chat":true}""").isTeamChatOn)
         // 모양이 틀린 값은 lossy — 없는 것과 같다(켜짐).
         assertNull(decodeWire(PushPrefs.serializer(), """{"team_chat":"nope"}""").teamChat)
-        // 보낼 때: 모르면 세 키(판 9 바이트) · 누르면 넷.
+        // 보낼 때: 모르면 세 키(판 9 바이트) · 누르면 넷. 〔판 16 다음 · A09〕 report_done 도 null 이면 뺀다.
         assertEquals("""{"feedback_reply":true,"gomoku_invite":true,"message":false}""", sortedBody(PushPrefs.serializer(), PushPrefs(message = false)))
         assertEquals(
             """{"feedback_reply":true,"gomoku_invite":true,"message":true,"team_chat":false}""",
@@ -167,5 +167,16 @@ class AccountModelsDecodeTest {
         assertEquals("""{"p_board":"token","p_on":true,"p_scope":"global"}""",
             sortedBody(SetRankVisibilityRequest.serializer(), SetRankVisibilityRequest(RankBoardKind.token, RankScope.global, true)))
         assertEquals("""{"p_platform":"android"}""", sortedBody(PlatformRequest.serializer(), PlatformRequest(NoticePlatform.android)))
+    }
+
+    /** 〔판 16 다음 · A09〕 report_done: 받으면 그 값 · 없으면 null · 보낼 때 null 이면 키를 뺀다(아이폰 1.0.27 PushPrefs.reportDone 과 같은 바이트). */
+    @Test
+    fun pushPrefsReportDoneIsOmittedUntilSet() {
+        assertEquals(false, decodeWire(PushPrefs.serializer(), """{"report_done":false}""").reportDone)
+        assertNull(decodeWire(PushPrefs.serializer(), """{"message":true}""").reportDone)
+        assertEquals(
+            """{"feedback_reply":false,"gomoku_invite":true,"message":true,"report_done":false}""",
+            sortedBody(PushPrefs.serializer(), PushPrefs(feedbackReply = false, reportDone = false)),
+        )
     }
 }

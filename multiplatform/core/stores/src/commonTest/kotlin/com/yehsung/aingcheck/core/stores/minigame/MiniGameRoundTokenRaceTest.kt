@@ -191,19 +191,19 @@ class MiniGameRoundTokenRaceTest {
         advanceUntilIdle()
         val t0 = testScheduler.currentTime
         hub.recordScore(MiniGameKind.timingBar, 7)
-        advanceTimeBy(31 * 60_000L)
+        advanceTimeBy(29 * 60_000L)
         runCurrent()
         val gaps = at.zipWithNext { a, b -> (b - a) / 1000 }
         assertEquals(listOf(2L, 8L, 30L, 30L), gaps.take(4), "간격이 고정 표가 아니다: $gaps")
-        assertTrue(gaps.all { it <= 30 }, "30초보다 벌어졌다: $gaps")
+        assertTrue(gaps.all { it <= 30 }, "30초보다 벌어졌다(too_fast 는 끊김이 아니다): $gaps")
         assertTrue(at.last() - t0 < GamesMiniGameHub.pendingSubmitTtlSeconds.toLong() * 1000, "TTL 을 넘겨 보냈다")
         assertEquals(1, h.server.count("minigame_start_round"), "되보내는 동안 start_round 0건")
-        val sent = h.server.count("minigame_submit_score")
-        hub.retryPendingSubmitIfAny() // 다음 방아쇠가 죽은 인편을 치운다
+        // 〔12-18〕 토큰이 30분을 넘기면 버리지 않고 새 토큰을 받아 같은 점수를 다시 보낸다(그날 안).
+        advanceTimeBy(2 * 60_000L)
         runCurrent()
-        assertNull(hub.pendingSubmit, "TTL 을 넘긴 인편이 남았다")
-        assertEquals(GamesMiniGameText.submitExpired, hub.submitNotice, "사라진 판을 말하지 않았다")
-        assertEquals(sent, h.server.count("minigame_submit_score"), "죽은 토큰을 또 보냈다")
+        assertEquals(2, h.server.count("minigame_start_round"), "30분을 넘긴 토큰 대신 새 토큰을 받지 않았다")
+        assertEquals(7, hub.pendingSubmit?.score, "그날 안의 판을 버렸다")
+        assertTrue(Regex("\"p_token\":\"t2\"").containsMatchIn(h.server.bodies("minigame_submit_score").last()), "새 토큰으로 보내지 않았다")
     }
 
     /** `token_used` 는 **성공이다**(응답만 유실된 첫 제출의 재시도) — "못 올렸어요" 로 그리지 않는다. */
@@ -283,7 +283,7 @@ class MiniGameRoundTokenRaceTest {
         for ((status, notice) in listOf(
             "unauthorized" to GamesMiniGameText.submitRefused,
             "no_profile" to GamesMiniGameText.submitRefused,
-            "token_expired" to GamesMiniGameText.submitTokenDead,
+            // 〔12-18〕 `token_expired` 는 `no_token` 처럼 한 번 되살린다 — MiniGamePendingSubmitTest.anExpiredTokenIsRecoveredOnceWithAFreshToken.
         )) {
             val stub = Minigame()
             stub.submits += Minigame.status(status)
@@ -501,11 +501,12 @@ class MiniGameRoundTokenRaceTest {
 
     /**
      * 28분을 넘긴 길건너 판(부르는 자리 — 감시 [GamesMiniGameHub.runRoundTokenKeeper]): 감시가 30초마다 깨어 20분 지난 토큰을 갈아 끼우므로, 판이 끝날 때 든 토큰은 서버 TTL 30분 안이다.
-     * 기준선: 감시가 없으면 같은 판의 토큰은 그대로 t1 이다(나이 29분 — 서버가 token_expired 로 거절할 값).
+     * 기준선: 감시가 없으면 같은 판의 토큰은 그대로 t1 이다(나이 28분). 〔12-18 맞춤 ③〕 29분부터는 인편 밀기가 늙은 토큰으로 보고 새 토큰을 받으므로
+     * 기준선을 28분에 둔다(29분이면 감시가 없어도 t2 로 나가 감시의 몫을 못 가른다).
      */
     @Test
     fun aLongCrossyRoundFinishesWithAFreshTokenThanksToTheKeeper() = runTest {
-        val minutes = 29
+        val minutes = 28
         suspend fun play(keeper: Boolean): Pair<StoreHarness, GamesMiniGameHub> {
             val (h, hub) = open()
             hub.openScreen(MiniGameKind.crossy)
@@ -524,9 +525,9 @@ class MiniGameRoundTokenRaceTest {
         val (kept, _) = play(keeper = true)
         val tokens = kept.submitTokens()
         assertEquals(1, tokens.size)
-        assertEquals("t2", tokens.single(), "29분 판의 제출 토큰이 갈아 끼운 것이 아니다")
+        assertEquals("t2", tokens.single(), "28분 판의 제출 토큰이 갈아 끼운 것이 아니다")
         val (bare, _) = play(keeper = false)
-        assertEquals(listOf("t1"), bare.submitTokens(), "기준선: 감시가 없으면 29분 묵은 토큰으로 나간다")
+        assertEquals(listOf("t1"), bare.submitTokens(), "기준선: 감시가 없으면 28분 묵은 토큰으로 나간다")
     }
 
     /** 감시는 자기 구동기가 끝나거나 화면에서 내려가면 돌아온다 · 갈아 끼우지 않는 게임이면 곧장 돌아온다(잠도 안 잔다). */

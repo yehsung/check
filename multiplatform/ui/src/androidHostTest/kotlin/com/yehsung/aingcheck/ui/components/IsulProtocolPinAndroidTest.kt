@@ -46,7 +46,7 @@ class IsulProtocolPinAndroidTest {
         assertTrue("$drawable", CharacterCatalog.isulAingID in drawable)
         val derived = ShopWire.protocolVersion(drawable)
         assertTrue("실린 초상 $drawable → $derived(이슬이 실렸으면 5 이상)", derived >= ShopWire.isulProtocol)
-        assertEquals("실린 초상 $drawable → $derived", ShopWire.snowmanProtocol, derived)
+        assertEquals("실린 초상 $drawable → $derived", ShopWire.snowmanShowcaseProtocol, derived)
         assertEquals("원격 눈사람을 빼면 판 13 과 같은 12", ShopWire.reindeerProtocol, ShopWire.protocolVersion(drawable - "aing_snowman"))
         assertTrue(ShopWire.supportsCakeGift(derived))
         assertTrue(ShopWire.supportsDrinkGift(derived))

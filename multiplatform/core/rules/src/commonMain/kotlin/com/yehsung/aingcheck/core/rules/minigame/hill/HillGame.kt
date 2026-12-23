@@ -18,7 +18,7 @@ package com.yehsung.aingcheck.core.rules.minigame.hill
  * Swift 는 값 타입이다. Kotlin 은 참조라 복제가 필요하면 [copy] 를 부르고, [car] 는 읽을 때마다 사본이다(판 밖에서 차를 고쳐
  * 판을 바꾸지 못하게). 다시 만들 때(`restart`) Swift 처럼 eventCount · 누름 둘만 옮긴다.
  */
-class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
+class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.classic) {
     // MARK: 값 타입
 
     /** 판 종류. 1:1 은 길건너 1:1 꼴(설계서 §9.1) — 결승 거리 · 걸음 한도(`start_at` 부터). */
@@ -78,9 +78,14 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
         timeUp(4),
         /** 그만두기 · 창 닫기 · 정지 상한([interrupt]) — 그때까지 거리로 확정. */
         quit(5),
+        /** 묘기 코스: 웅덩이 · 골짜기 · 다리 밑으로 빠짐 · 고리에서 떨어짐 · 웅덩이에 낌(혼자 판 끝). */
+        pit(6),
     }
 
     /** 코스 단계(배너 1.5초 — 화면 몫). */
+    /** 코스 종류. stunt = 12-18 묘기 코스(조각 여덟 · 공중 한 바퀴). classic = 맥 0.4.6 코스(골든 그대로). */
+    enum class Course(val rawValue: Int) { classic(0), stunt(1) }
+
     enum class Stage(val rawValue: Int) {
         flat(0),
         hills(1),
@@ -121,6 +126,15 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
 
             /** 끝(까닭). */
             data class Ended(val reason: EndReason) : Kind
+
+            /** 묘기 코스: 고리에 들어감 · 느려서 튕김 · 한 바퀴 다 돎 · 공중 한 바퀴(바퀴 수). */
+            data object LoopIn : Kind
+
+            data object LoopSlow : Kind
+
+            data object Loop : Kind
+
+            data class Flip(val turns: Int) : Kind
         }
     }
 
@@ -164,8 +178,14 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
     /** 지형 씨앗(혼자 = [HillCourse] 서울 날짜, 1:1 = 서버가 판 행에 굳힌 값). */
     var seed: ULong = seed
         private set
-    var terrain: HillTerrain = HillTerrain(seed)
+    var course: Course = course
         private set
+    var terrain: HillTerrain = HillTerrain(seed, if (course == Course.stunt) stuntCourse(seed) else null)
+        private set
+    /** 묘기 코스 몫 상태(맥 지문 밖). classic 이면 null. */
+    private var stuntMut: HillStuntState? = if (course == Course.stunt) HillStuntState() else null
+    /** 묘기 상태(읽을 때마다 사본). */
+    val stunt: HillStuntState? get() = stuntMut?.copy()
     private var carState: HillCar = HillCar(terrain)
     /** 지금 차(읽을 때마다 사본). */
     val car: HillCar get() = carState.copy()
@@ -236,13 +256,15 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
         previousPose = pose
     }
 
-    fun copy(): HillGame = HillGame(seed, mode).also { it.assign(this) }
+    fun copy(): HillGame = HillGame(seed, mode, course).also { it.assign(this) }
 
     /** 다른 판의 상태를 통째로 옮긴다(복제 · [다시]). */
     private fun assign(from: HillGame) {
         mode = from.mode
         seed = from.seed
+        course = from.course
         terrain = from.terrain
+        stuntMut = from.stuntMut?.copy()
         carState = from.carState.copy()
         phase = from.phase
         gasHeld = from.gasHeld
@@ -289,8 +311,9 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
     /** 다음 커피까지 남은 거리(m, 0 아래로 안 감). 다 지났으면 null. */
     val metersToNextCoffee: Int?
         get() {
-            if (nextCoffee >= coffeeMeters.size) return null
-            return maxOf(0, coffeeMeters[nextCoffee] - distanceMeters)
+            val cups = cupMeters
+            if (nextCoffee >= cups.size) return null
+            return maxOf(0, cups[nextCoffee] - distanceMeters)
         }
 
     /** 1:1 진행 방송 상태. */
@@ -322,8 +345,14 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
     val interpolationPermille: Int get() = accumulator
 
     /** 커피 컵 `index` 의 세계 좌표(컵 바닥 중심: X = 출발 x + 거리, Y = 땅 + 0.55 m). 결과는 (x, y). */
+    /** 이 판의 커피 컵 자리(m). 묘기 코스는 조각 위를 피해 옮긴 자리. */
+    val cupMeters: List<Int> get() = terrain.stunt?.cups ?: coffeeMeters
+
+    /** 묘기 코스: 넘어진 · 빠진 까닭(머리 닿음이면 null). 1:1 은 다시 출발 때 지운다. */
+    val crashCause: HillStuntCause? get() = stuntMut?.crashCause
+
     fun coffeeWorld(index: Int): Pair<Long, Long> {
-        val x = carState.originX + coffeeMeters[index].toLong() * HillFixed.one
+        val x = carState.originX + cupMeters[index].toLong() * HillFixed.one
         return Pair(x, terrain.ground(x) + coffeeLift)
     }
 
@@ -395,7 +424,7 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
         val carriedEvents = eventCount
         val carriedGas = gasHeld
         val carriedBrake = brakeHeld
-        assign(HillGame(newSeed, mode))
+        assign(HillGame(newSeed, mode, course))
         eventCount = carriedEvents
         gasHeld = carriedGas
         brakeHeld = carriedBrake
@@ -466,11 +495,23 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
 
         physics(gas = gasHeld, brake = brakeHeld, live = true)
         pickCoffee()
+        val stuntCourse = terrain.stunt
+        val s = stuntMut
+        if (stuntCourse != null && s != null) {
+            val io = HillStuntIO(terrain)
+            stuntCourse.judge(s, carState, io, tick, respawnTicksLeft)
+            terrain = io.terrain
+            for (kind in io.events) emit(kind)
+        }
         val distance = carState.distanceMeters
         score = minOf(distance, mode.scoreCap)
+        val fell = s?.pitFall ?: false
         when (val m = mode) {
             Mode.Solo -> {
-                if (carState.crashed) {
+                if (fell) {
+                    emit(Event.Kind.Crash)
+                    end(EndReason.pit, crashHoldTicks)
+                } else if (carState.crashed) {
                     emit(Event.Kind.Crash)
                     end(EndReason.crashed, crashHoldTicks)
                 } else if (carState.fuel == 0) {
@@ -485,9 +526,14 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
             is Mode.Duel -> {
                 if (distance >= m.goalMeters) {
                     end(EndReason.goal, goalHoldTicks)
-                } else if (carState.crashed) {
+                } else if (carState.crashed || fell) {
                     crashCount += 1
-                    respawnX = carState.cx
+                    if (fell && stuntCourse != null && s != null) {
+                        respawnX = stuntCourse.respawnX(s, carState)
+                        s.pitFall = false
+                    } else {
+                        respawnX = carState.cx
+                    }
                     respawnTicksLeft = duelRespawnTicks
                     emit(Event.Kind.Crash)
                 } else if (carState.fuel == 0) {
@@ -508,6 +554,12 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
 
     /** 차 한 걸음 + 바퀴 그림 돌기 + 착지(젤리 차기 · 사건). `live` 가 false 면 연료 · 거리를 안 건드린다. */
     private fun physics(gas: Boolean, brake: Boolean, live: Boolean) {
+        val stuntCourse = terrain.stunt
+        val s = stuntMut
+        if (stuntCourse != null && s != null) {
+            stuntPhysics(stuntCourse, s, gas, brake, live)
+            return
+        }
         val preVy = carState.cvy
         val wasAirborne = carState.airborne
         carState.step(gas, brake, terrain, burnsFuel = live, tracksDistance = live)
@@ -519,6 +571,36 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
             val centimeters = ((impact * 12_000L) shr 24).toInt()
             if (centimeters >= landingEventMinCentimetersPerSecond) emit(Event.Kind.Landing(centimeters))
         }
+    }
+
+    /** 묘기 코스 걸음(JS `physics` 그대로): 고리 안이면 원을 따라, 아니면 공중 돌기를 빠르게 한 물리 + 착지 기록. */
+    private fun stuntPhysics(course: HillStuntCourse, s: HillStuntState, gas: Boolean, brake: Boolean, live: Boolean) {
+        val io = HillStuntIO(terrain)
+        if (course.loopStep(s, carState, gas, brake, live, tick, io)) {
+            rearSpin = (rearSpin - io.spin) and HillFixed.turnMask
+            frontSpin = (frontSpin - io.spin) and HillFixed.turnMask
+            for (kind in io.events) emit(kind)
+            return
+        }
+        val preVy = carState.cvy
+        val wasAirborne = carState.airborne
+        s.preA = carState.a
+        s.preVx = carState.cvx
+        s.preVy = carState.cvy
+        carState.step(gas, brake, terrain, burnsFuel = live, tracksDistance = live,
+            tiltAccel = HillStunt.AIR_TILT_ACCEL, tiltMax = HillStunt.AIR_TILT_MAX)
+        rearSpin = (rearSpin - HillFixed.fmul(carState.rear.psi, wheelSpinPerMeter)) and HillFixed.turnMask
+        frontSpin = (frontSpin - HillFixed.fmul(carState.front.psi, wheelSpinPerMeter)) and HillFixed.turnMask
+        s.landed = false
+        if (wasAirborne && carState.contacts > 0) {
+            val impact = HillFixed.magnitude(preVy)
+            wobV += HillFixed.fmul(wobbleKick, impact)
+            val centimeters = ((impact * 12_000L) shr 24).toInt()
+            s.landed = true
+            s.landAirTicks = s.airTicks
+            if (centimeters >= landingEventMinCentimetersPerSecond) emit(Event.Kind.Landing(centimeters))
+        }
+        s.airTicks = if (carState.airborne) s.airTicks + 1 else 0
     }
 
     /** 젤리 출렁 → 카메라(매 물리 걸음 끝). */
@@ -541,7 +623,7 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
 
     /** 차 위 1.2 m 와 앞 땅 위 1.5 m 의 가운데. */
     private fun cameraTargetY(lead: Long): Long =
-        HillFixed.tdiv((carState.cy + cameraCarLift) + (terrain.ground(carState.cx + lead + cameraAhead) + cameraGroundLift), 2L)
+        HillFixed.tdiv((carState.cy + cameraCarLift) + (terrain.cameraGround(carState.cx + lead + cameraAhead) + cameraGroundLift), 2L)
 
     private fun resetCamera() {
         camX = carState.cx
@@ -551,7 +633,7 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
 
     /** 커피 줍기(§2.4): 다음 컵 하나만 본다. */
     private fun pickCoffee() {
-        if (nextCoffee >= coffeeMeters.size) return
+        if (nextCoffee >= cupMeters.size) return
         val cup = coffeeWorld(nextCoffee)
         val cupX = cup.first
         val cupY = cup.second
@@ -579,6 +661,10 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
         carState.placeUpright(maxOf(carState.originX, respawnX - duelRespawnBack), terrain)
         wob = 0L
         wobV = 0L
+        stuntMut?.let {
+            it.airTicks = 0
+            it.crashCause = null
+        }
         emit(Event.Kind.Respawn)
         previousPose = pose
     }
@@ -608,7 +694,8 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is HillGame) return false
-        return mode == other.mode && seed == other.seed && terrain == other.terrain && carState == other.carState &&
+        return mode == other.mode && seed == other.seed && course == other.course && stuntMut == other.stuntMut &&
+            terrain == other.terrain && carState == other.carState &&
             phase == other.phase && gasHeld == other.gasHeld && brakeHeld == other.brakeHeld && tick == other.tick &&
             score == other.score && endReason == other.endReason && nextCoffee == other.nextCoffee &&
             emptyTicks == other.emptyTicks && stillTicks == other.stillTicks && wob == other.wob && wobV == other.wobV &&
@@ -688,6 +775,14 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
         const val eventKeep: Int = 32
 
         /** 커피 컵 위치(출발 거리 기준 m): 첫 컵 150, 다음 간격 min(180 + 20·n, 420). 10,000 m 안에 28개 — 매일 같다. */
+        /** 최근 묘기 코스 한 칸(같은 씨앗 [다시] · 사본이 거듭 만들지 않게 — 코스는 바뀌지 않는 값이라 겹쳐 써도 같다). */
+        private var lastStunt: HillStuntCourse? = null
+
+        private fun stuntCourse(seed: ULong): HillStuntCourse {
+            lastStunt?.let { if (it.seed == seed) return it }
+            return HillStuntCourse.course(seed).also { lastStunt = it }
+        }
+
         val coffeeMeters: List<Int> = run {
             val out = mutableListOf<Int>()
             var c = 150
@@ -717,6 +812,12 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo) {
  * 시계를 읽는 것은 화면 쪽(앱 main)이다.
  */
 object HillCourse {
+    /** 새 앱이 쓰는 코스(12-18 묘기 코스 · #d_PZX2vbgQZGea). 옛 앱 · 골든은 classic. */
+    val current: HillGame.Course = HillGame.Course.stunt
+
+    /** 1:1 판 번호(서버 `hill_duel_terrain_version()` · `hill_duel_physics_version()` 과 같아야 판이 선다). 고전 1 · 1, 묘기 2 · 2. */
+    val terrainVersion: Int get() = if (current == HillGame.Course.stunt) 2 else 1
+    val physicsVersion: Int get() = if (current == HillGame.Course.stunt) 2 else 1
     const val timeZoneIdentifier: String = "Asia/Seoul"
     private const val seoulOffsetSeconds: Long = 9L * 3_600L
 

@@ -95,7 +95,16 @@ data class TugMatch(
     val rubyDelta: Long? = null,
     val otherDevice: Boolean = false,
     val frameTopic: String? = null,
+    /** 세 판 두 판 — 판 수(옛 판 1) · 지금 판(1 부터) · 끝난 판들(내 쪽) · 그 판들의 줄 자리(내 쪽 +). */
+    val rounds: Int = 1,
+    val roundNo: Int = 1,
+    val roundResults: List<TugOutcome> = emptyList(),
+    val roundPos: List<Int> = emptyList(),
 ) {
+    /** 이긴 판 · 진 판 수(점수 '1 : 0'). */
+    val myRoundWins: Int get() = roundResults.count { it == TugOutcome.win }
+    val opponentRoundWins: Int get() = roundResults.count { it == TugOutcome.loss }
+
     companion object {
         const val practicePrefix = "ai-"
     }
@@ -121,6 +130,18 @@ data class TugSnapshot(
     val opponentPower: Int = 0,
     /** 시간이 끝났거나 결판이 보여 서버 결과를 기다린다. */
     val waitingForResult: Boolean = false,
+    /** 세 판 두 판 — 판 수 · 지금 판 · 점수(내 쪽 · 상대 쪽) · 판 사이 쉼인가 · 방금 끝난 판(쉼 동안 '1 : 0' 과 함께 보인다). */
+    val rounds: Int = 1,
+    val roundNo: Int = 1,
+    val myRoundWins: Int = 0,
+    val opponentRoundWins: Int = 0,
+    val isRoundBreak: Boolean = false,
+    val lastRoundOutcome: TugOutcome? = null,
+    /** 새 화면(디자인 확정 #d_GyLV4nDDYMBE ⑦) — 끝난 박자들의 내 이름표(박자 점 줄) · 마지막 박자의 힘 글(아잉이 머리 위). */
+    val beatGrades: List<TugRules.Grade> = emptyList(),
+    val myLastLabel: String? = null,
+    val opponentLastLabel: String? = null,
+    val opponentLastGrade: TugRules.Grade? = null,
 )
 
 /** (hits, extras) 한 벌. */
@@ -239,6 +260,9 @@ class TugStore(
     private var reportFailures = 0
     private var lastFinalPollUptime: Double = Double.NEGATIVE_INFINITY
     private var lastFrameBeats = -1
+    /** 연습판 판 결과(신청자 = 나 쪽 · 서버 판정 꼴) — 세 판 승부를 앱이 혼자 센다. */
+    private var practiceRoundResults: List<TugRules.Result> = emptyList()
+    private var practiceBaseSeed: ULong = 0u
     private var frameChannel: TugFrameChannel? = null
     private var frameTopicOpen: String? = null
     private var frameRetries = 0
@@ -564,6 +588,8 @@ class TugStore(
         if (current != null && current.id == id) {
             if (current.isFinished && !state.isFinished) return ApplyOutcome.ignored
             if (serverSeq < current.mySeq && !state.isFinished) return ApplyOutcome.ignored
+            // 세 판 두 판: 앞 판의 늦은 응답은 버린다(판 번호는 줄지 않는다).
+            if (state.currentRound < current.roundNo && !state.isFinished) return ApplyOutcome.ignored
         } else if (current != null && !current.isFinished && !current.isPractice && !state.isFinished) {
             // 다른 진행 중 판이 이미 있다 — 늦게 온 옛 판 응답은 받지 않는다.
             if (current.id != id && !state.isActive) return ApplyOutcome.ignored
@@ -579,12 +605,21 @@ class TugStore(
             reportFailures = 0
             connectionTrouble = false
             closeFrames()
+        } else if (state.currentRound > previous.roundNo && !state.isFinished) {
+            // 다음 판 — 누름 장부 · 시작 시각 · 보고 셈을 새로(방송 소켓은 같은 토픽이라 그대로 둔다). 준비는 첫 판만.
+            pressLog = TugPressLog()
+            startUptime = null
+            lastReportedBeats = -1
+            lastReportUptime = Double.NEGATIVE_INFINITY
+            lastFrameBeats = -1
+            lastFinalPollUptime = Double.NEGATIVE_INFINITY
         }
-        // 상대 박자: 응답 값과 이미 가진 값(방송) 가운데 앞부분이 맞는 긴 쪽.
+        val sameRound = previous != null && previous.roundNo == state.currentRound
+        // 상대 박자: 응답 값과 이미 가진 값(방송) 가운데 앞부분이 맞는 긴 쪽 — 같은 판일 때만(다음 판은 응답 값부터).
         val serverHits = ints(state.opponent?.hits)
         val serverExtras = intsNonNull(state.opponent?.extras)
-        val heldHits = previous?.opponentHits ?: emptyList()
-        val heldExtras = previous?.opponentExtras ?: emptyList()
+        val heldHits = if (sameRound) previous?.opponentHits ?: emptyList() else emptyList()
+        val heldExtras = if (sameRound) previous?.opponentExtras ?: emptyList() else emptyList()
         val keepHeld = heldHits.size > serverHits.size && heldHits.take(serverHits.size) == serverHits
         var next = TugMatch(
             id = id, stake = state.stake ?: 0, opponentID = (state.opponent?.id ?: "").lowercase(),
@@ -594,6 +629,11 @@ class TugStore(
             myServerHits = ints(state.me?.hits), myServerExtras = intsNonNull(state.me?.extras),
             opponentHits = if (keepHeld) heldHits else serverHits, opponentExtras = if (keepHeld) heldExtras else serverExtras,
             isFinished = state.isFinished, otherDevice = state.isOtherDevice, frameTopic = state.frames?.activeTopic,
+            rounds = maxOf(1L, state.rounds ?: 1L).toInt(), roundNo = state.currentRound,
+            roundResults = (state.roundResults ?: emptyList()).mapNotNull {
+                when (it) { "me" -> TugOutcome.win; "op" -> TugOutcome.loss; "draw" -> TugOutcome.draw; else -> null }
+            },
+            roundPos = (state.roundPos ?: emptyList()).map { it.toInt() },
         )
         if (state.isFinished) {
             val outcome = outcome(state.result, state.winner, myID)
@@ -655,6 +695,7 @@ class TugStore(
         pressLog = TugPressLog()
         startUptime = null
         practicePresses = emptyList()
+        practiceRoundResults = emptyList()
         readySent = false
         connectionTrouble = false
     }
@@ -761,12 +802,22 @@ class TugStore(
         val myPower = mine.hits.indices.sumOf { TugRules.power(mine.hits[it], mine.extras[it]) }
         val opponentPower = theirs.hits.indices.sumOf { TugRules.power(theirs.hits[it], theirs.extras[it]) }
         val position = TugRules.displayPosition(mine.hits, mine.extras, theirs.hits, theirs.extras)
-        val base = TugSnapshot(position = position, myPower = myPower, opponentPower = opponentPower)
+        val base = TugSnapshot(
+            position = position, myPower = myPower, opponentPower = opponentPower,
+            rounds = m.rounds, roundNo = m.roundNo, myRoundWins = m.myRoundWins, opponentRoundWins = m.opponentRoundWins,
+        )
         if (m.isFinished) {
             return base.copy(screen = TugScreen.finished, position = m.finalPos?.let { max(-TugRules.line, min(TugRules.line, it)) } ?: position)
         }
         elapsed ?: return base.copy(screen = TugScreen.waiting)
-        if (elapsed < 0) return base.copy(screen = TugScreen.countdown, elapsedMs = elapsed, countdown = -elapsed / 1000.0)
+        if (elapsed < 0) {
+            // 둘째 판부터의 카운트다운 = 판 사이 쉼(방금 끝난 판 · 점수를 함께 보인다).
+            val inBreak = m.roundNo > 1 && m.roundResults.isNotEmpty()
+            return base.copy(
+                screen = TugScreen.countdown, elapsedMs = elapsed, countdown = -elapsed / 1000.0,
+                isRoundBreak = inBreak, lastRoundOutcome = if (inBreak) m.roundResults.last() else null,
+            )
+        }
         val remaining = max(0, ceil((TugRules.durationMs - elapsed) / 1000.0).toInt())
         val k = TugRules.beatIndex(max(elapsed, TugRules.bound(-1) + 1)) ?: (TugRules.beats - 1)
         val closeness = max(0.0, 1 - abs(elapsed - TugRules.beatTimes[k]) / 250.0)
@@ -776,6 +827,10 @@ class TugStore(
         return base.copy(
             screen = TugScreen.playing, elapsedMs = elapsed, remainingSeconds = remaining, beatIndex = k, beatCloseness = closeness,
             lastGradeBeat = last, lastGrade = last?.let { TugRules.grade(closed.hits[it], closed.extras[it]) },
+            myLastLabel = last?.let { TugNoticeText.powerLabel(closed.hits[it], closed.extras[it]) },
+            beatGrades = closed.hits.indices.map { TugRules.grade(closed.hits[it], closed.extras[it]) },
+            opponentLastGrade = theirs.hits.lastIndex.takeIf { it >= 0 && it < theirs.extras.size }?.let { TugRules.grade(theirs.hits[it], theirs.extras[it]) },
+            opponentLastLabel = theirs.hits.lastIndex.takeIf { it >= 0 && it < theirs.extras.size }?.let { TugNoticeText.powerLabel(theirs.hits[it], theirs.extras[it]) },
             waitingForResult = elapsed >= TugRules.durationMs || (decided && !m.isPractice),
         )
     }
@@ -890,11 +945,12 @@ class TugStore(
         val id = m.id
         val seq = (m.mySeq + 1).toLong()
         val count = hits.size
+        val round = m.roundNo
         val wireHits = hits.map { it?.toLong() }
         val wireExtras = extras.map { it.toLong() }
         scope.launch {
             val result = try {
-                perform { service, token -> service.tugReport(token, id, seq, wireHits, wireExtras) }
+                perform { service, token -> service.tugReport(token, id, seq, wireHits, wireExtras, round.toLong()) }
             } finally {
                 reportInFlight = false
             }
@@ -910,7 +966,9 @@ class TugStore(
                     reportFailures = 0
                     connectionTrouble = false
                     noteServerNow(response.state?.serverNowMs)
-                    if (response.status == TugRPCStatus.ok || response.status == TugRPCStatus.stale) {
+                    // 보낸 판이 아직 지금 판일 때만 보고 셈을 올린다(판이 넘어간 뒤 온 앞 판 응답이 다음 판 보고를 막지 않게).
+                    val stillSameRound = match?.id == id && match?.roundNo == round && (response.state?.currentRound ?: round) == round
+                    if ((response.status == TugRPCStatus.ok || response.status == TugRPCStatus.stale) && stillSameRound) {
                         val acknowledged = if (response.status == TugRPCStatus.ok) count else (response.state?.me?.hits?.size ?: -1)
                         lastReportedBeats = max(lastReportedBeats, acknowledged)
                     }
@@ -950,7 +1008,7 @@ class TugStore(
         val channel = frameChannel ?: return
         val me = myUserID ?: return
         val m = match ?: return
-        channel.send(TugFrame.EVENT, TugFrame(me, m.mySeq, hits, extras).payload)
+        channel.send(TugFrame.EVENT, TugFrame(me, m.mySeq, hits, extras, round = m.roundNo).payload)
     }
 
     fun receiveFrameEvent(event: TugFrameChannelEvent) {
@@ -988,7 +1046,7 @@ class TugStore(
     /** 상대 방송 한 장 — 상대가 보낸 것 · 지금 가진 것보다 길고 앞부분이 같을 때만 받는다(표시 전용). */
     fun applyFrame(frame: TugFrame) {
         val current = match ?: return
-        if (current.isFinished || current.isPractice) return
+        if (current.isFinished || current.isPractice || frame.round != current.roundNo) return
         if (frame.sender.lowercase() != current.opponentID || frame.hits.size <= current.opponentHits.size) return
         if (frame.hits.take(current.opponentHits.size) != current.opponentHits) return
         match = current.copy(opponentHits = frame.hits, opponentExtras = frame.extras)
@@ -1003,10 +1061,13 @@ class TugStore(
         clearMatch()
         val level = practiceLevel
         val seed = practiceSeed()
+        practiceBaseSeed = seed
         practicePresses = TugBot.presses(level, seed)
+        // 연습판도 세 판 두 판(#d_kH9fVK4xqz7l '함께 정하는 것' 4).
         match = TugMatch(
             id = TugMatch.practicePrefix + seed.toString(16), isPractice = true, practiceLevel = level,
             opponentID = "ai", opponentName = TugNoticeText.practiceOpponent(level), meReady = true, opponentReady = true,
+            rounds = TugRules.rounds,
         )
         startUptime = uptime() + TugRules.countdownMs / 1000.0
         ensureLoop()
@@ -1020,12 +1081,34 @@ class TugStore(
         val theirs = TugPressLog(practicePresses).closed(elapsed)
         val verdict = TugRules.judge(mine.hits, mine.extras, theirs.hits, theirs.extras, final = elapsed >= TugRules.durationMs)
         if (verdict.result == TugRules.Result.none) return
-        val outcome = when (verdict.result) {
+        val current = match ?: return
+        if (!current.isPractice || current.isFinished) return
+        val roundOutcome = when (verdict.result) {
             TugRules.Result.challengerWin -> TugOutcome.win
             TugRules.Result.opponentWin -> TugOutcome.loss
             else -> TugOutcome.draw
         }
-        finishPractice(outcome, if (verdict.reason == TugRules.Reason.pull) TugEndReason.pull else TugEndReason.time, verdict.pos, verdict.beat)
+        practiceRoundResults = practiceRoundResults + verdict.result
+        val played = current.copy(roundResults = current.roundResults + roundOutcome, roundPos = current.roundPos + verdict.pos)
+        val overall = TugRules.roundsResult(practiceRoundResults, played.rounds)
+        if (overall == TugRules.Result.none) {
+            // 다음 판 — 쉼(점수 · 3초 세기) 뒤 시작 · 컴퓨터 누름은 판마다 새 씨앗.
+            val next = played.copy(roundNo = played.roundNo + 1)
+            match = next
+            pressLog = TugPressLog()
+            practicePresses = TugBot.presses(next.practiceLevel ?: practiceLevel, practiceBaseSeed + next.roundNo.toULong())
+            startUptime = now + TugRules.roundBreakMs / 1000.0
+            return
+        }
+        match = played
+        val outcome = when (overall) {
+            TugRules.Result.challengerWin -> TugOutcome.win
+            TugRules.Result.opponentWin -> TugOutcome.loss
+            else -> TugOutcome.draw
+        }
+        val reason = if (played.rounds > 1) TugEndReason.rounds
+        else if (verdict.reason == TugRules.Reason.pull) TugEndReason.pull else TugEndReason.time
+        finishPractice(outcome, reason, verdict.pos, verdict.beat)
     }
 
     internal fun finishPractice(outcome: TugOutcome, reason: TugEndReason, pos: Int, beat: Int? = null) {

@@ -134,7 +134,15 @@ suspend fun SupabaseWorkService.uploadMessagePhoto(accessToken: String, path: St
 
 /** `send_photo_message` 한 번. 함수가 없는 서버(404/PGRST202)는 그대로 던진다 — 숨길지는 스토어가 정한다. */
 suspend fun SupabaseWorkService.sendPhotoMessage(accessToken: String, request: SendPhotoMessageRequest): SendPhotoMessageResponse {
-    val data = send(SEND_PHOTO_MESSAGE_PATH, "POST", emptyList(), encode(SendPhotoMessageRequest.serializer(), request), accessToken, null)
+    suspend fun post(r: SendPhotoMessageRequest): ByteArray =
+        send(SEND_PHOTO_MESSAGE_PATH, "POST", emptyList(), encode(SendPhotoMessageRequest.serializer(), r), accessToken, null)
+    // 〔판 16 다음 · 답장〕 p_reply_to 를 모르는 서버면 한 번 키 없이(보통 사진으로).
+    val data = if (request.pReplyTo == null) post(request) else try {
+        post(request)
+    } catch (e: SupabaseWorkServiceError) {
+        if (!isMissingDeviceFunction(e)) throw e
+        post(request.copy(pReplyTo = null))
+    }
     return decode(SendPhotoMessageResponse.serializer(), data)
 }
 

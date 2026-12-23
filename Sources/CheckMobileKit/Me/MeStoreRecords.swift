@@ -129,7 +129,7 @@ extension MeStore {
     ///
     /// 비율은 **이 로드의 산출물이 아니라 계정 단위 캐시**다. 그래서 응답을 받는 자리에 `isCurrent(_:_:)` 순번 가드를
     /// **두지 않는다**: 겹친 로드에서 늦게 온 응답을 순번으로 버리면 그 값은 어디에도 안 남는데 도장만 남아, 공유
-    /// 사용자의 잔디가 300초 넘게 '계정 전체'(최대 19.15배)로 굳는다(v0.3.36 리뷰 1 — 새 설치 첫 로드가 정확히 이 모양).
+    /// 사용자의 잔디가 300초 넘게 '계정 전체'(몇 배)로 굳는다(v0.3.36 리뷰 1 — 새 설치 첫 로드가 정확히 이 모양).
     /// 세대(로그아웃·계정 교체) · 달 재확인 · userID 일치는 그대로 지킨다 — 그 셋이 '남의/다른 달 값' 을 막는 가드다.
     func refreshTokenShareRatio(
         tokenRows: [TokenUsageDailyRow]?, collects: Bool, now: Date, generation: Int
@@ -181,8 +181,8 @@ extension MeStore {
         guard let share = server.codexAccountShare else { return }
         // 몫이 분모를 넘었다 = '내 몫이 100%' 가 아니라 **분자와 분모가 다른 스냅샷**이라는 뜻이다: 분자는 그룹에서
         // 가장 최신인 남의 스냅샷에서 나오고(`group_account_month = max(m.account_month)`) 분모는 **내 기기만**
-        // 관측한 버킷 합이다(2026-09-22 실측 '수 빈' 1.74). 이때 클램프가 돌려주는 1.0 을 '비공유'로 읽고 채택하면
-        // 정확하던 캐시(예: 0.25)를 덮어 잔디가 최대 19.15배로 되부푼다 — 클램프의 '안전 착지'는 **캐시가 없는 첫
+        // 관측한 버킷 합이다(예: 비율 1.69). 이때 클램프가 돌려주는 1.0 을 '비공유'로 읽고 채택하면
+        // 정확하던 캐시(예: 0.25)를 덮어 잔디가 몇 배로 되부푼다 — 클램프의 '안전 착지'는 **캐시가 없는 첫
         // 로드**에서만 안전하다. 캐시가 있으면 `.keep` 이 규약이다(맥 `MyTokenRowOutcome.keep` · MeStore 주석).
         guard share <= bucketSum || tokenShareRatio == nil else { return }
         let ratio = TokenRowDisplayRule.accountShareRatio(share: share, bucketSum: bucketSum)

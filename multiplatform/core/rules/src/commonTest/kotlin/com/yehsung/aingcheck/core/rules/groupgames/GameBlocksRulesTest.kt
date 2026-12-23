@@ -12,13 +12,15 @@ import kotlin.test.assertTrue
 class GameBlocksRulesTest {
     // 없으면: 서버 차례와 다른 차례로 체크 줄을 그리거나 · 혼자뿐인 게임(타이밍 바 · 플래피 · 탱크)이 설정 목록에 다시 선다.
     @Test
-    fun keysAreTheTwelveSharedGamesInOrder() {
+    fun keysAreTheThirteenSharedGamesInOrder() {
+        // 〔12-18〕 아잉 탱크 1:1(tank_duel → 키 tank)이 서버 쌍 키 목록 끝에 섰다(맥 · 아이폰 GameBlockKey.tank 와 같은 자리).
         assertEquals(
-            listOf("tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong", "yut", "tug", "hill", "bump_soccer"),
+            listOf("tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong", "yut", "tug", "hill", "bump_soccer", "tank"),
             GameBlockKeys.ordered.map { it.first },
         )
         assertEquals("아잉 큐브", GameBlockKeys.name("rummy"))
-        assertNull(GameBlockKeys.name("tank"), "혼자뿐인 게임은 v2 에서 모르는 키")
+        assertEquals("아잉 탱크", GameBlockKeys.name("tank"), "1:1 이 생긴 탱크는 아는 키")
+        assertEquals("tank", GameBlockKeys.keyOf("tank_duel"), "1:1 판 · 방 이름은 키 tank 로 접힌다")
         assertNull(GameBlockKeys.name("timing_bar"))
         assertNull(GameBlockKeys.name("bowling"), "모르는 키 = 무시")
         assertEquals("tetris", GameBlockKeys.keyOf("daily_tetris_duel"))
@@ -83,7 +85,8 @@ class GameBlocksRulesTest {
         assertEquals("은", GameBlockText.topicParticle("오목 "), "끝 빈칸은 떼고 본다")
         assertEquals("은", GameBlockText.topicParticle("달"), "ㄹ 받침도 받침")
         assertNull(GameBlockText.preJoinLine(emptyList()))
-        assertNull(GameBlockText.preJoinLine(listOf("tank")), "혼자뿐인 게임만 = 줄 없음")
+        assertNull(GameBlockText.preJoinLine(listOf("timing_bar")), "혼자뿐인 게임만 = 줄 없음")
+        assertEquals("아잉 탱크는 이 그룹 사람끼리 할 수 없어요", GameBlockText.preJoinLine(listOf("tank")), "〔12-18〕 탱크는 1:1 이 생겨 아는 키")
         assertNull(GameBlockText.preJoinLine(null))
         if (GamesTakedown.hides(GameBlockKeys.yut)) {
             assertNull(GameBlockText.preJoinLine(listOf("yut", "tug")), "내린 게임만 막았으면 줄이 없다")

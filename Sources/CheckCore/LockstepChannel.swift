@@ -65,10 +65,11 @@ package enum LockstepTopic {
 /// 들어온 텍스트 한 건 → 사건(순수).
 package enum LockstepChannelWire {
     /// - Returns: 우리 토픽의 `in` → `.frame`/`.rejected`, 그 밖의 broadcast → nil, 조인 응답 · 오류 · 닫힘 · 하트비트 응답 → `.transport`.
-    package static func event(text: String, topic: String, joinRef: String?) -> LockstepChannelEvent? {
+    package static func event(text: String, topic: String, joinRef: String?,
+                              wireVersion: Int64 = LockstepWireFrame.version) -> LockstepChannelEvent? {
         if let broadcast = RealtimeFrame.decodeBroadcastPayload(text: text, channel: topic) {
             guard broadcast.event == LockstepWireFrame.event else { return nil }
-            switch LockstepWire.decode(payload: broadcast.payload) {
+            switch LockstepWire.decode(payload: broadcast.payload, wireVersion: wireVersion) {
             case .success(let frame): return .frame(frame)
             case .failure(let why): return .rejected(why)
             }
@@ -153,7 +154,13 @@ package final class MemoryLockstepChannel: LockstepChannel {
     package private(set) var lastToken: String?
     package private(set) var sentCount = 0
 
-    package init(hub: MemoryLockstepHub) { self.hub = hub }
+    /// 받는 장 판(축구 1 · 탱크 2).
+    package let wireVersion: Int64
+
+    package init(hub: MemoryLockstepHub, wireVersion: Int64 = LockstepWireFrame.version) {
+        self.hub = hub
+        self.wireVersion = wireVersion
+    }
 
     package var isJoined: Bool { memberID != nil }
 
@@ -191,7 +198,8 @@ package final class MemoryLockstepChannel: LockstepChannel {
 
     /// 허브가 건넨 글자 → 사건.
     func incoming(_ text: String) {
-        guard let topic, let event = LockstepChannelWire.event(text: text, topic: topic, joinRef: joinRef) else { return }
+        guard let topic, let event = LockstepChannelWire.event(text: text, topic: topic, joinRef: joinRef, wireVersion: wireVersion)
+        else { return }
         onEvent?(event)
     }
 }

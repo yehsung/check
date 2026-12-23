@@ -129,11 +129,11 @@ class HillDuelEvidenceDeviceTest {
             val now = nowMs()
             val offered = if (acceptedAt == null) MATCH else if (rematchOffer) MATCH2 else null
             val incoming = if (offered != null) {
-                """[{"match_id":"$offered","stake":3,"expires_at_ms":${now + 600_000},"terrain_version":1,"physics_version":1,""" +
+                """[{"match_id":"$offered","stake":3,"expires_at_ms":${now + 600_000},"terrain_version":2,"physics_version":2,""" +
                     """"from":{"id":"$PEER","display_name":"한결","character":"fox"}}]"""
             } else "[]"
             val active = if (acceptedAt != null && !finish) "\"$MATCH\"" else "null"
-            return """{"status":"ok","server_now_ms":$now,"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":1,"physics_version":1,""" +
+            return """{"status":"ok","server_now_ms":$now,"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":2,"physics_version":2,""" +
                 """"me":{"ruby_balance":20,"wins":4,"losses":2,"draws":0,"active_match_id":$active,"incoming":$incoming,"outgoing":null},""" +
                 """"users":[{"id":"$PEER","display_name":"한결","character":"fox","is_working":true,"in_match":${acceptedAt != null},"capable":true,"focus_mode":false},""" +
                 """{"id":"${StubPeople.SORA}","display_name":"소라","character":"aing","is_working":false,"in_match":false,"capable":true,"focus_mode":false}]}"""
@@ -149,7 +149,7 @@ class HillDuelEvidenceDeviceTest {
             val reason = if (done) "\"$finishReason\"" else "null"
             val final = if (done) """{"me_m":$meDist,"opponent_m":$opDist}""" else "null"
             return """{"status":"$status","state":{"match_id":"$MATCH","status":"${if (done) "finished" else "active"}","stake":3,"seed":$SEED,""" +
-                """"terrain_version":1,"physics_version":1,"goal_m":1000,"limit_s":180,"server_now_ms":$now,"accepted_at_ms":$acceptedAt,""" +
+                """"terrain_version":2,"physics_version":2,"goal_m":1000,"limit_s":180,"server_now_ms":$now,"accepted_at_ms":$acceptedAt,""" +
                 """"ready_deadline_ms":${acceptedAt?.plus(25_000)},"start_at_ms":$start,"end_at_ms":$end,"grace_end_ms":${end?.plus(3_000)},""" +
                 """"finished_at_ms":${if (done) now else null},"report_ms":1000,"checkpoint_ms":3000,"silence_ms":15000,"countdown_ms":3000,"frame_ms":200,""" +
                 """"me":{"id":"${StubPeople.ME}","display_name":"나","character":"aing","ready":true,"seq":$meSeq,"dist_m":$meDist,"goal_at_ms":null,"out_at_ms":$meOutAt},""" +

@@ -181,7 +181,7 @@ internal object SfSymbolScan {
         // (12-07 xplat/c-bumpsoccer 가 코어 Swift 참조를 들이며 이 시험이 빨개졌다)
         "ball.x", "ball.y", "ball.vx", "ball.vy", "rng.state",
         // 새 디자인 게임 고르기 칸 id(Sources/CheckMobileKit/Games/GamesHubCatalog.swift `GamesHubEntry(id:)` — 같은 게임의 1:1 판) — 기호가 아니다
-        "tetris.duel", "crossy.duel", "hill.duel",
+        "tetris.duel", "crossy.duel", "hill.duel", "tank.duel",
     )
 
     /** 문맥 낱말도 점도 없이 쓰이는 간접 기호(낱말 하나). 지금은 없다 — 생기면 여기 적고 원문 대조가 따라온다. */

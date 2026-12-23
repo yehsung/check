@@ -7,6 +7,19 @@ package com.yehsung.aingcheck.android.screens.messages
 import kotlinx.coroutines.launch
 import com.yehsung.aingcheck.core.stores.messages.preparePhoto
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.yehsung.aingcheck.ui.components.ModalPresenceMark
+import com.yehsung.aingcheck.ui.components.kit.AingSheetLayout
+import com.yehsung.aingcheck.ui.theme.AingTheme
 import androidx.compose.ui.Modifier
 import com.yehsung.aingcheck.android.nav.Dest
 import com.yehsung.aingcheck.android.routing.AingRoute
@@ -98,12 +111,18 @@ fun MessagesListEntry(
     modifier: Modifier = Modifier,
     teamChat: TeamChatStore? = null,
     groups: com.yehsung.aingcheck.core.stores.groups.GroupsStore? = null,
+    /** 확성기 시트의 루비(오목 · 체스 · 상점과 같은 미러 — 조립이 넘긴다). */
+    rubyBalance: () -> Long? = { null },
 ) {
+    // 〔판 15 · 대표 #d_okUkxdWNd3VK "안드로이드 쓰기 창도 이번에 아래에서 올라오는 창으로 맞추기"〕 전엔 내비 dialog 기본값(가운데 네모 창)이었다.
+    // 아이폰 1.0.26 처럼 아래 시트로 — 목록이 띄우고(돌려도 남는다), 시스템 뒤로 · 바깥 누름 · 아래로 끌기 = 닫기.
+    var showsMegaphone by rememberSaveable { mutableStateOf(false) }
+    if (showsMegaphone) MegaphoneSheetHost(store, rubyBalance(), onDismiss = { showsMegaphone = false })
     MessagesListScreen(
         store = store,
         onOpen = { peer -> open(Dest.Conversation(peer)) },
         onNewConversation = { open(Dest.NewConversationSheet) },
-        onMegaphone = { open(Dest.MegaphoneSheet) },
+        onMegaphone = { showsMegaphone = true },
         modifier = modifier,
         topSection = teamChat?.let { chat -> { TeamChatListSection(chat, onOpen = { teamId -> open(Dest.TeamChat(teamId)) }) } },
         groupChat = teamChat,
@@ -146,8 +165,12 @@ fun ConversationEntry(
             store.preparePhoto(data ?: ByteArray(0), peerId)
         }
     }
+    // 〔A06 둘째 판〕 말풍선 길게 누르기 덮개 — 뒤로 가기는 덮개부터 닫고, [번역]은 기기 번역 창(없으면 줄 없음).
+    val translator = androidx.compose.runtime.remember(context) { ChatTranslateIntent.find(context) }
+    val press = com.yehsung.aingcheck.ui.screens.messages.rememberChatPressState(translator)
+    androidx.activity.compose.BackHandler(enabled = press.isOpen) { press.close() }
     // 〔새 디자인 3단계 · 아이폰 96a50e02〕 폰 그림(머리 얼굴 32 + 이름표 · 쓰기 줄 C22 · 새 글 유리 알약). Windows 플라이아웃은 옛 그림.
-    ConversationScreen(store, peerId, onBack = back, onLeave = leaveToList, modifier = modifier, profile = profile, isPhone = true, onPickPhoto = {
+    ConversationScreen(store, peerId, onBack = back, onLeave = leaveToList, modifier = modifier, profile = profile, isPhone = true, press = press, onPickPhoto = {
         picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
     })
 }
@@ -161,10 +184,26 @@ fun NewConversationSheetEntry(store: MessagesStore, open: (Any) -> Unit, dismiss
     }, onClose = dismiss)
 }
 
-/** 확성기 시트(Dest.MegaphoneSheet). [rubyBalance] 는 오목·체스·상점과 같은 미러(W2-c RubyBalanceMirror — 조립이 넘긴다). */
+/**
+ * 확성기 쓰기 시트(판 15 · #d_okUkxdWNd3VK) — 앱 공용 아래 시트 모양: 위 두 모서리 [AingSheetLayout.CORNER] · 끌개 · 내용 높이 · 늘 다 펼침.
+ * 바깥 누름 · 아래로 끌기 · 뒤로 = [onDismiss](보내는 중엔 막는다 — 신고 시트와 같다). 안의 구성 · 글 · 순서는 [MessagesMegaphoneSheet] 그대로.
+ * 키보드가 오르면 시트도 함께 오른다(M3 시트 기본 안쪽 여백 = 안전 영역, 키보드 포함). 바탕은 쓰기 창 바탕(background)과 같게 — 입력칸(surface)이 묻히지 않는다.
+ * [rubyBalance] 는 오목·체스·상점과 같은 미러(W2-c RubyBalanceMirror — 조립이 넘긴다).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MegaphoneSheetEntry(store: MessagesStore, rubyBalance: Long?, dismiss: () -> Unit) {
-    MessagesMegaphoneSheet(store, rubyBalance, onClose = dismiss, isPhone = true)
+fun MegaphoneSheetHost(store: MessagesStore, rubyBalance: Long?, onDismiss: () -> Unit) {
+    val canDismiss by rememberUpdatedState(!store.megaphone.isSending)
+    val dismiss by rememberUpdatedState(onDismiss)
+    ModalPresenceMark()
+    ModalBottomSheet(
+        onDismissRequest = { if (canDismiss) dismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { canDismiss || it != SheetValue.Hidden }),
+        containerColor = AingTheme.colors.background,
+        shape = RoundedCornerShape(topStart = AingSheetLayout.CORNER, topEnd = AingSheetLayout.CORNER),
+    ) {
+        MessagesMegaphoneSheet(store, rubyBalance, onClose = { if (canDismiss) dismiss() }, isPhone = true)
+    }
 }
 
 /**

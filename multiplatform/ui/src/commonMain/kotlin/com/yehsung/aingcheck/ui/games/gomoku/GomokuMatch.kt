@@ -398,7 +398,7 @@ internal fun GomokuResultView(games: GamesStore, gomoku: GomokuStore, match: Gom
                         gomoku.backToLobby()
                     }
                     // AI 판의 "다시"는 신청이 아니라 같은 색의 새 로컬 판이다. 1:1 [다시 신청]은 §8-17 #1 깃발이 꺼지면 숨긴다.
-                    if (chrome.isAI || !gomoku.duelsLocked) {
+                    if ((chrome.isAI || !gomoku.duelsLocked) && !com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff.current) {
                         BoardButton(
                             GomokuScreenText.rematchTitle(chrome), Modifier.weight(1f), kind = BoardButtonKind.Filled, fillsWidth = true, icon = AppIcon.Refresh,
                             enabled = !gomoku.isBusy && gomoku.outgoing == null, testTag = GomokuScreenTags.rematch,

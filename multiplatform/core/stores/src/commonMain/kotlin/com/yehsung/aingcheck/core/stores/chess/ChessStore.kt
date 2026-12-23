@@ -15,6 +15,8 @@ import com.yehsung.aingcheck.core.net.chessResign
 import com.yehsung.aingcheck.core.net.chessRespond
 import com.yehsung.aingcheck.core.net.chessRespondDraw
 import com.yehsung.aingcheck.core.net.chessState
+import com.yehsung.aingcheck.core.net.realtime.RealtimeLinkConstants
+import com.yehsung.aingcheck.core.net.realtime.RealtimeState
 import com.yehsung.aingcheck.core.rules.chess.ChessColor
 import com.yehsung.aingcheck.core.rules.chess.ChessMove
 import com.yehsung.aingcheck.core.rules.chess.ChessPieceKind
@@ -84,17 +86,78 @@ class ChessStore(
         /**
          * INV-ChessStore-666904c1 이식: **주기의 하한(= 가장 잦은 주기의 상한)**. 무료 플랜 예산이라 어떤 분기도 이보다 짧게 두지 마라 —
          * 하한이 지키는 것은 **분당 속도**(1초 주기 = 사람당 60회/분)이고 0.5초 루프에서 이보다 짧으면 루프의 매 걸음이 요청이 된다.
-         * 아래 두 상수는 전부 이 하한을 지나 나온다([statePollSeconds]).
+         * 아래 세 상수는 전부 이 하한을 지나 나온다([statePollSeconds]).
          */
         const val statePollFloorSeconds: Double = 1.0
-        /** 상대 차례의 상태 조회 주기(초) — 실시간 구독 중. **오목의 3초보다 촘촘하다**(빠른 수 교환). */
+        /**
+         * 상대 차례의 상태 조회 주기(초) — 실시간 구독 중 + 깃발([statePollFlagAt]: 차례쪽 깃발과 내 시계 중 이른 쪽)이
+         * [statePollNearFlagSeconds] 안쪽이거나 그 시각을 모를 때.
+         * **오목의 3초보다 촘촘하다**(빠른 수 교환).
+         */
         const val statePollSecondsWhileSubscribed: Double = 1.5
         /** 같은 조회 — 미구독. 신호가 없으니 하한까지 당긴다. */
         const val statePollSecondsUnsubscribed: Double = 1.0
+        /**
+         * 같은 조회 — 실시간 구독 중 + 소켓이 최근에 들렸고([statePollCalmMaxSilenceSeconds]) + **상대 깃발과 내 남은 시간이 둘 다** 여유가
+         * 있을 때(codex23 P02 · 오목 `statePollSecondsCalm` 과 같은 결).
+         * 수는 초인종으로 바로 오고 이 조회는 신호를 놓쳤을 때의 그물이다. 서버 `chess_state` 는 부를 때마다 두 사람의 지갑 잠금 + 판 행 잠금을
+         * 잡으므로 여유 구간에서는 늦춘다. 4초보다 늘리지 않은 까닭: 신호를 놓치면 이 주기만큼 내 차례 시간이 줄어든다 — 그래서 내 시계가
+         * 30초 안쪽이면 상대 깃발이 멀어도 늦추지 않는다([statePollFlagAt]).
+         */
+        const val statePollSecondsCalm: Double = 4.0
+        /**
+         * 깃발([statePollFlagAt] — 차례쪽 시계 0 과 내 시계 0 중 이른 쪽)까지 남은 시간이 이 안으로 들어오면 [statePollSecondsWhileSubscribed] 로
+         * 돌아간다 — 시간 패 결과를 지금처럼 빨리 보고, 내 시간이 적을 때 놓친 초인종이 내 시계를 깎지 않게 한다.
+         */
+        const val statePollNearFlagSeconds: Double = 30.0
 
-        /** 지금 쓸 상태 조회 주기. **하한을 지나서만 나온다** — 상수를 잘못 줄여도 여기서 막힌다. */
-        fun statePollSeconds(subscribed: Boolean): Double =
-            maxOf(statePollFloorSeconds, if (subscribed) statePollSecondsWhileSubscribed else statePollSecondsUnsubscribed)
+        /**
+         * 구독 중이라도 소켓에서 마지막으로 무엇이든(초인종 · 하트비트 응답 — [RealtimeState.Subscribed.lastHeardAt]) 들은 지 이 초를 넘기면
+         * 느린 층을 쓰지 않는다(codex23 P02 3차 · Swift 60c8140b5 `statePollCalmMaxSilenceSeconds` 와 같은 값 · 같은 파생).
+         * 살아 있는 소켓은 하트비트 주기(25초) + 점검 틱(러너 `tickIntervalSeconds` 5초 · 허용 오차 1초) + 왕복 안에 반드시 무엇을 듣는다 —
+         * 그래서 주기 + 10초다. 죽었는데 아직 Subscribed 로 남는 소켓(무응답 25 × 2 = 50초까지)에는 앞 35초만 4초 층이 남고, 그 뒤는 1.5초다.
+         * 하트비트 주기에서 파생한다 — 주기를 늘리는 날 멀쩡한 소켓이 '조용하다'로 읽혀 늘 1.5초로 도는 일이 없게.
+         */
+        const val statePollCalmMaxSilenceSeconds: Double = RealtimeLinkConstants.heartbeatIntervalSeconds + 10.0
+
+        /**
+         * 깃발 시각이 주어졌을 때의 주기 표(순수 함수). 미구독은 신호가 없으니 언제나 촘촘하고, 구독 중에는 깃발([flagAt] = [statePollFlagAt] 의 값)이
+         * 멀 때만 늦춘다. **하한을 지나서만 나온다** — 상수를 잘못 줄여도 여기서 막힌다.
+         * [pollTick] 은 이 문을 직접 부르지 않는다 — 아래 `statePollSeconds(link, clock, myColor, now)` 가 소켓을 보고 깃발(두 시계 중 이른 쪽)을 골라 넘긴다.
+         */
+        fun statePollSeconds(subscribed: Boolean, flagAt: SwiftDate?, now: SwiftDate): Double {
+            val seconds = when {
+                !subscribed -> statePollSecondsUnsubscribed
+                flagAt == null || flagAt.timeIntervalSince(now) <= statePollNearFlagSeconds -> statePollSecondsWhileSubscribed
+                else -> statePollSecondsCalm
+            }
+            return maxOf(statePollFloorSeconds, seconds)
+        }
+
+        /**
+         * [statePollSeconds] 에 넘길 깃발 시각(codex23 P02 2차): 차례쪽 마감([deadline])과 **내 시계가 0 이 되는 시각** 중 이른 쪽 —
+         * `min(deadline, now + myMsLeft/1000)`(Swift `ChessStore` 와 같은 식). 상대 차례에 초인종을 놓치면 그 늦음은 상대가 둔 뒤 흐르는
+         * **내** 시계에서 빠지므로, 상대 깃발이 멀어도 내 남은 시간([myMsLeft], 멈춘 내 시계)이 30초 안쪽이면 1.5초 층으로 돌아간다.
+         * 내 차례(깃발+유예 지남)에는 내 시계가 흐르므로 `now + myMsLeft` 가 마감보다 늦어 마감 그대로다. 마감을 모르면(시계 멈춤) null 그대로 — 1.5초.
+         */
+        fun statePollFlagAt(deadline: SwiftDate?, myMsLeft: Long, now: SwiftDate): SwiftDate? {
+            val due = deadline ?: return null
+            return minOf(due, now.addingTimeInterval(myMsLeft.toDouble() / 1000))
+        }
+
+        /**
+         * 지금 쓸 상태 조회 주기([pollTick] 이 쓴다 · Swift `statePollSeconds(link:clock:myColor:now:)` 와 같은 문). 4초 층은 셋이 다 맞을 때만이다:
+         * ① 구독 중 ② 소켓에서 [statePollCalmMaxSilenceSeconds] 안에 무엇을 들었다(경계 35초는 들은 쪽) ③ 상대 깃발과 내 시계 바닥이 **둘 다**
+         * [statePollNearFlagSeconds] 보다 멀다([statePollFlagAt]). 미구독(링 없음 · 연결 중 · 재연결 중 포함)은 1.0초, 그 밖의 구독 중은 1.5초다
+         * (전부 위 표와 하한을 지난다).
+         */
+        fun statePollSeconds(link: RealtimeState?, clock: ChessServerClock, myColor: ChessColor, now: SwiftDate): Double {
+            val subscribed = link as? RealtimeState.Subscribed ?: return statePollSeconds(subscribed = false, flagAt = null, now = now)
+            if (now.timeIntervalSince(subscribed.lastHeardAt) > statePollCalmMaxSilenceSeconds) {
+                return statePollSeconds(subscribed = true, flagAt = null, now = now)
+            }
+            return statePollSeconds(subscribed = true, flagAt = statePollFlagAt(clock.deadline, clock.msLeft(myColor), now), now = now)
+        }
 
         /** 보낸 신청이 떠 있을 때 그 판의 상태를 보는 주기(초). 조회 하나가 수락·거절·만료를 다 알려 준다(⑪). */
         const val outgoingPollSeconds: Double = 5.0
@@ -1216,7 +1279,7 @@ class ChessStore(
                             // 판이 열리면 `applyState` 가 창을 띄운다(경로와 무관하게 한 곳에서 알린다).
                             if (match?.id != id && !isWindowVisible) presentWindow?.invoke()
                         }
-                        ChessRPCStatus.notFound, ChessRPCStatus.notPending, ChessRPCStatus.expired, ChessRPCStatus.invalid ->
+                        ChessRPCStatus.notFound, ChessRPCStatus.notPending, ChessRPCStatus.expired, ChessRPCStatus.invalid, ChessRPCStatus.gameOff ->
                             if (incoming?.id == id) incoming = null
                         else -> Unit
                     }
@@ -1415,8 +1478,8 @@ class ChessStore(
     }
 
     /**
-     * 안전망 한 걸음. **창이 안 보이면 아무것도 하지 않는다**. 진행 중 내 판이 상대 차례거나 깃발+유예가 지났으면 [statePollSeconds] 마다 상태 ·
-     * 보낸 신청이 있으면 5초마다 그 판의 상태 · 로비를 보고 있으면 30초마다 목록 · 관전 2초 / 순위 60초. 분기 사이사이 `isWindowVisible` 을
+     * 안전망 한 걸음. **창이 안 보이면 아무것도 하지 않는다**. 진행 중 내 판이 상대 차례거나 깃발+유예가 지났으면 [statePollSeconds] 마다 상태
+     * (구독 중 · 소켓이 35초 안에 들렸고 상대 깃발과 내 남은 시간이 둘 다 30초보다 멀면 4초, 아니면 1.5초 / 미구독 1초) · 보낸 신청이 있으면 5초마다 그 판의 상태 · 로비를 보고 있으면 30초마다 목록 · 관전 2초 / 순위 60초. 분기 사이사이 `isWindowVisible` 을
      * 다시 본다 — 기다리는 중에 창이 내려갈 수 있다.
      */
     suspend fun pollTick(now: SwiftDate) {
@@ -1426,8 +1489,8 @@ class ChessStore(
             val waiting = current.turn != current.myColor
             val overdue = current.isFlagOverdue(now, graceSeconds)
             if (waiting || overdue) {
-                val subscribed = host?.realtimeState?.isSubscribed ?: false
-                if (now.timeIntervalSince(lastStateRequestAt) >= statePollSeconds(subscribed)) refreshMatch(current.id)
+                val interval = statePollSeconds(host?.realtimeState, current.clock, current.myColor, now)
+                if (now.timeIntervalSince(lastStateRequestAt) >= interval) refreshMatch(current.id)
             }
         }
         if (!isWindowVisible) return

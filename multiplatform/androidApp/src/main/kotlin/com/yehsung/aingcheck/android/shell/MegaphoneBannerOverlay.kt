@@ -2,7 +2,8 @@
 // 계약: docs/plan/megaphone-banner-contract.md — 폰 배너
 //
 // - 자리: 셸(SignedInTabs)의 탭 화면 위 한 곳. **상태바 아래**(statusBarsPadding — 상태바·카메라 구멍을 덮지 않는다) · 좌우 16dp.
-// - 모양: 둥근 카드(아바타 · 닉네임 · 📢 · 본문 4줄 · [닫기]). 단추는 [닫기] 하나뿐이다(2026-10-30 사용자 결정 — [답장]을 걷었다).
+// - 모양: 둥근 카드(아바타 · 닉네임 · 📢 · 본문 4줄 · [닫기]). [답장]은 2026-10-30 걷었다. 〔판 15 · 결재 #d_UMZl7FceLmbN · #d_XUlH4NKXHOvx〕 남의 글이면
+//   ✕ 바로 왼쪽에 같은 원 ··· (30/44 · 사이 14) — 메뉴 '신고하기 · 차단하기'(빨강). 고르면 그 배너만 닫고 시트는 셸 뿌리([MegaphoneBannerActionHost])가 띄운다.
 // - 손: **카드에만** 손짓을 단다 — 카드 밖 터치는 그대로 아래 화면으로 지나간다(게임 캔버스 제스처를 먹지 않는다).
 //   누르고 있는 동안 보여 주는 시간(코어 MegaphoneBannerRules.displaySeconds — 1분) 타이머가 멈추고(pauseTimer), 놓으면 다시 센다(resumeTimer).
 //   위로 쓸거나(판정은 MegaphoneBannerPhoneRules) [닫기]를 누르면 닫힌다. 아무것도 안 하면 그 시간 뒤 스스로 올라간다.
@@ -59,6 +60,13 @@ import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.core.rules.text.MegaphoneBanner
 import com.yehsung.aingcheck.core.rules.text.MegaphoneText
 import com.yehsung.aingcheck.core.stores.messages.MegaphoneBannerStore
+import com.yehsung.aingcheck.core.stores.messages.MegaphoneBannerAction
+import com.yehsung.aingcheck.core.stores.messages.MegaphoneBannerActionTarget
+import com.yehsung.aingcheck.core.stores.messages.MegaphoneBannerActions
+import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.feature.phone.messages.MegaphoneBannerPhoneRules
 import com.yehsung.aingcheck.feature.phone.messages.MegaphoneBannerPhoneText
 import com.yehsung.aingcheck.ui.screens.session.kit.PersonAvatar
@@ -72,7 +80,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
-import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.components.kit.liquidGlass
 import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
@@ -86,14 +94,24 @@ object MegaphoneBannerTags {
     const val CLOSE = "megaphoneBanner.close"
     const val MORE = "megaphoneBanner.more"
     const val ICON = "megaphoneBanner.icon"
+    const val MENU = "megaphoneBanner.menu"
+    fun menuItem(action: MegaphoneBannerAction): String = "megaphoneBanner.menu.${action.name}"
 }
 
 /** 좌우 여백(iOS MobileTheme.sideMargin 과 같은 16). */
 private val SIDE_MARGIN = 16.dp
 
-/** 확성기 배너 한 장 — [store] 의 current 를 그린다. [닫기]는 스토어를 바로 부른다. */
+/**
+ * 확성기 배너 한 장 — [store] 의 current 를 그린다. [닫기]는 스토어를 바로 부른다. [onAction] 이 있으면 남의 글에 ··· 를 단다([me] = 내 id —
+ * 내 글엔 ··· 가 없다). 고른 대상은 메뉴를 연 그 배너 값이다(SPEC §3-3).
+ */
 @Composable
-fun MegaphoneBannerOverlay(store: MegaphoneBannerStore, modifier: Modifier = Modifier) {
+fun MegaphoneBannerOverlay(
+    store: MegaphoneBannerStore,
+    modifier: Modifier = Modifier,
+    me: String? = null,
+    onAction: ((MegaphoneBannerAction, MegaphoneBannerActionTarget) -> Unit)? = null,
+) {
     ScreenReaderHold(store)
     val banner = store.current
     // 나가는 동안에도 그 카드를 그린다(current 는 이미 null).
@@ -106,7 +124,7 @@ fun MegaphoneBannerOverlay(store: MegaphoneBannerStore, modifier: Modifier = Mod
         enter = slideInVertically(tween(250)) { height -> -(height + clearance) },
         exit = slideOutVertically(tween(200)) { height -> -(height + clearance) },
     ) {
-        shown?.let { BannerCard(it, store) }
+        shown?.let { BannerCard(it, store, me, onAction) }
     }
 }
 
@@ -134,22 +152,28 @@ private fun ScreenReaderHold(store: MegaphoneBannerStore) {
 }
 
 @Composable
-private fun BannerCard(banner: MegaphoneBanner, store: MegaphoneBannerStore) {
+private fun BannerCard(
+    banner: MegaphoneBanner,
+    store: MegaphoneBannerStore,
+    me: String?,
+    onAction: ((MegaphoneBannerAction, MegaphoneBannerActionTarget) -> Unit)?,
+) {
     val density = LocalDensity.current
     var drag by remember(banner.megaphoneID) { mutableFloatStateOf(0f) }
     // 판 8 — [더 보기]: 배너마다 다시 접힌다(열쇠가 배너 id).
     var isExpanded by remember(banner.megaphoneID) { mutableStateOf(false) }
     var overflows by remember(banner.megaphoneID) { mutableStateOf(false) }
     val colors = AingTheme.colors
-    // 〔새 디자인 3단계 · 아이폰 445dabe8〕 떠 있는 유리(불투명 surface + 결 테 · 위 빛) · 모서리 24 · 그림자 없음.
+    // 〔새 디자인 3단계 · 아이폰 445dabe8〕 떠 있는 유리 · 모서리 24 · 그림자 없음.
+    // 〔판 18 · 맑은 유리 2번〕 바탕이 반투명 유리(liquidGlass — 밑 대화가 비친다 · 투명도 줄이기면 불투명). 끄는 만큼 바탕도 같이 움직인다(offset 뒤).
     val cardShape = RoundedCornerShape(MegaphoneBannerPhoneRules.cornerRadius.dp)
     Surface(
         shape = cardShape,
-        color = colors.surface,
+        color = androidx.compose.ui.graphics.Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
-            .glassEdge(cardShape)
             .offset { IntOffset(0, with(density) { MegaphoneBannerPhoneRules.dragOffset(drag).dp.roundToPx() }) }
+            .liquidGlass(cardShape, dense = true)
             .testTag(MegaphoneBannerTags.CARD)
             .semantics {
                 contentDescription = MegaphoneBannerPhoneText.accessibilityLabel(banner.senderName, banner.body) + ". " +
@@ -201,9 +225,14 @@ private fun BannerCard(banner: MegaphoneBanner, store: MegaphoneBannerStore) {
                     )
                     AingIcon(AppIcon.Campaign, null, size = 16.dp, tint = colors.accent, modifier = Modifier.testTag(MegaphoneBannerTags.ICON))
                 }
-                BannerCloseButton { store.dismissCurrent() }
+                // 〔판 15〕 ··· 와 ✕ 는 같은 원 30 · 사이 14(원 중심 사이 44 — 누르는 자리 44 두 개가 맞닿고 겹치지 않는다). 메뉴가 비면 ··· 를 그리지 않는다.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP)) {
+                    if (onAction != null) BannerMenuButton(banner, me, store, onAction)
+                    BannerCloseButton { store.dismissCurrent() }
+                }
             }
-            Spacer(Modifier.height(8.dp))
+            // 〔판 15 · SPEC §2-1〕 윗줄과 본문 사이 10(아이폰 VStack spacing 10 과 같게 — 옛 8).
+            Spacer(Modifier.height(10.dp))
             // 서식 기호 · 이모티콘 토큰을 벗긴 글(판 7 — iOS 1.0.17 · 맥 배너와 같은 plainPreview). 링크는 누를 수 없는 글자다. TalkBack 라벨도 같은 글이다.
             Text(
                 MegaphoneBannerPhoneText.shownBody(banner.body),
@@ -252,5 +281,73 @@ private fun BannerCloseButton(onClose: () -> Unit) {
     }
 }
 
+/**
+ * 〔판 15 · SPEC §2-1 · §2-2〕 남의 배너의 ··· — ✕ 와 같은 원(보이는 30 · fill · 기호 18 label2 · 누르는 자리 44). 메뉴는 DropdownMenu
+ * '신고하기 · 차단하기'(빨강 · danger) — 프로필 ⋯ 와 같은 그릇 · 글 · 기호. 열면 그 배너 시계를 붙들고(코어 setMenuOpen), 고르면 대상을 값으로 쥐고
+ * 그 배너만 닫은 뒤 부른 쪽에 넘긴다(시트는 카드 밖 뿌리에서 — 카드가 빠지면 카드 안 시트도 닫힌다).
+ */
+@Composable
+private fun BannerMenuButton(
+    banner: MegaphoneBanner,
+    me: String?,
+    store: MegaphoneBannerStore,
+    onAction: (MegaphoneBannerAction, MegaphoneBannerActionTarget) -> Unit,
+) {
+    val items = MegaphoneBannerActions.items(banner, me)
+    val opened = MegaphoneBannerActions.target(banner, me)
+    if (items.isEmpty() || opened == null) return
+    val colors = AingTheme.colors
+    var expanded by remember(banner.megaphoneID) { mutableStateOf(false) }
+    fun setExpanded(open: Boolean) {
+        if (expanded == open) return
+        expanded = open
+        store.setMenuOpen(open, banner.megaphoneID)
+    }
+    val label = MegaphoneBannerPhoneText.menuAccessibilityLabel(banner.senderName)
+    Box {
+        Box(
+            Modifier
+                .size(CLOSE_VISIBLE)
+                .layout { measurable, constraints ->
+                    val touch = CLOSE_TOUCH.roundToPx()
+                    val placeable = measurable.measure(constraints.copy(minWidth = touch, maxWidth = touch, minHeight = touch, maxHeight = touch))
+                    val visible = CLOSE_VISIBLE.roundToPx()
+                    layout(visible, visible) { placeable.place((visible - touch) / 2, (visible - touch) / 2) }
+                }
+                .clickable(role = Role.Button, onClickLabel = label) { setExpanded(true) }
+                .semantics { contentDescription = label }
+                .testTag(MegaphoneBannerTags.MENU),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(CLOSE_VISIBLE).background(colors.fill, CircleShape), contentAlignment = Alignment.Center) {
+                AingIcon(sf("ellipsis", AppIcon.MoreHoriz), null, size = 18.dp, tint = colors.label2)
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { setExpanded(false) }) {
+            items.forEach { action ->
+                val (text, icon, danger) = when (action) {
+                    MegaphoneBannerAction.report -> Triple(BlockReportText.reportAction, sf("exclamationmark.bubble", AppIcon.Feedback), false)
+                    MegaphoneBannerAction.block -> Triple(BlockReportText.blockAction, sf("nosign", AppIcon.Block), true)
+                }
+                val tint = if (danger) colors.danger else colors.label
+                DropdownMenuItem(
+                    text = { Text(text, color = tint) },
+                    leadingIcon = { AingIcon(icon, null, size = 20.dp, tint = tint) },
+                    onClick = {
+                        // ① 대상은 값으로(같은 확성기가 아직 떠 있으면 refresh 로 채워진 메시지 id) ② 그 배너만 닫는다 ③ 뿌리가 시트를 띄운다.
+                        val target = MegaphoneBannerActions.resolve(opened, store.current)
+                        expanded = false
+                        store.setMenuOpen(false, banner.megaphoneID)
+                        store.dismiss(banner.megaphoneID)
+                        onAction(action, target)
+                    },
+                    modifier = Modifier.testTag(MegaphoneBannerTags.menuItem(action)),
+                )
+            }
+        }
+    }
+}
+
 private val CLOSE_VISIBLE = 30.dp
 private val CLOSE_TOUCH = 44.dp
+private val BUTTON_GAP = 14.dp

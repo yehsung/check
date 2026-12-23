@@ -55,7 +55,7 @@ package enum BumpSoccerLockstep {
 
     /// 엔진 입력 → 두 갈래.
     package static func tickInput(_ input: BumpSoccerInput) -> LockstepTickInput {
-        LockstepTickInput(held: UInt8(input.bits & 3), edge: UInt8(input.bits >> 2))
+        LockstepTickInput(held: UInt16(input.bits & 3), edge: UInt16(input.bits >> 2))
     }
 
     /// 두 갈래 → 엔진 입력.

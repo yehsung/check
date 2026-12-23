@@ -22,6 +22,21 @@ class TugRulesTableTest {
     private fun ints(field: String): List<Int> = if (field == "-") emptyList() else field.split(",").map { it.toInt() }
     private fun optionals(field: String): List<Int?> = if (field == "-") emptyList() else field.split(",").map { if (it == "n") null else it.toInt() }
 
+    /** 세 판 두 판(12-11 · #d_6SQBVdnxN5ur · #d_kH9fVK4xqz7l) — rounds.tsv 40 줄을 서버 `tug__rounds_judge` · 맥과 같이 잰다. */
+    @Test
+    fun roundsMatchTable() {
+        val rows = rows("rounds.tsv")
+        assertEquals(40, rows.size)
+        for (row in rows) {
+            val results = if (row[0] == "-") emptyList() else row[0].map {
+                when (it) { 'c' -> TugRules.Result.challengerWin; 'o' -> TugRules.Result.opponentWin; else -> TugRules.Result.draw }
+            }
+            assertEquals(row[1], TugRules.roundsResult(results).rawValue, row[0])
+        }
+        assertTrue(TugRules.rounds == 3 && TugRules.roundBreakMs == 4_000)
+        assertEquals(TugRules.Result.draw, TugRules.roundsResult(listOf(TugRules.Result.challengerWin, TugRules.Result.opponentWin, TugRules.Result.draw)), "1승 1패 1무 = 비김")
+    }
+
     @Test
     fun scheduleMatchesTable() {
         val rows = rows("schedule.tsv")

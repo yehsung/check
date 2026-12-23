@@ -5,6 +5,7 @@ import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.fetchMyWorkState
 import com.yehsung.aingcheck.core.net.fetchMySessions
+import com.yehsung.aingcheck.core.net.isMissingAutoClosedReasonColumn
 import com.yehsung.aingcheck.core.net.fetchMyTokenDaily
 import com.yehsung.aingcheck.core.net.fetchTeamStatuses
 import com.yehsung.aingcheck.core.net.fetchTokenBoard
@@ -69,7 +70,15 @@ suspend fun MeStore.loadRecords() {
         val goalSeconds = if (isPersonalRecords) 0L else (context.sessionStore.profile?.teamGoalHours ?: TeamWeeklyGoal.defaultGoalHours) * 3600
         val rows = try {
             // 판 8 — 주별 근무 리듬이 서비스 첫 주까지 넘겨보므로 세션만 그날부터 받는다(토큰 일별은 since 그대로 — 맥 · 폰과 같다).
-            context.withSessionRetry { s -> service.fetchMySessions(s.accessToken, s.userID, minOf(since, MeText.rhythmHistoryStart)) }
+            // 〔B47〕 저절로 끝난 까닭(auto_closed_reason)도 같은 GET 에서 받는다. 칸이 없는 서버(42703)면 칸 없이 한 번 더(구간 시각은 그대로 선다).
+            val historyStart = minOf(since, MeText.rhythmHistoryStart)
+            try {
+                context.withSessionRetry { s -> service.fetchMySessions(s.accessToken, s.userID, historyStart, includeAutoClosedReason = true) }
+            } catch (e: Throwable) {
+                if (!isMissingAutoClosedReasonColumn(e)) throw e
+                if (generation != context.generation || !isCurrent("records", serial)) return
+                context.withSessionRetry { s -> service.fetchMySessions(s.accessToken, s.userID, historyStart) }
+            }
         } catch (e: Throwable) {
             if (generation != context.generation || !isCurrent("records", serial)) return
             if (AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled) return
@@ -127,6 +136,7 @@ suspend fun MeStore.loadRecords() {
         )
         // 세션이 많은 계정(수천 행)에서 메인을 막지 않게 계산은 밖에서.
         val output = withContext(computeContext) { MeRecordsOutput.compute(input) }
+        val spans = withContext(computeContext) { MeWorkSpans.byDay(rows, ongoingStart?.timeIntervalSince1970, now.timeIntervalSince1970) }
         if (generation != context.generation || !isCurrent("records", serial)) return
         if (heatmap != output.insights.heatmap) heatmap = output.insights.heatmap
         if (rhythmWeeks != output.insights.rhythmWeeks) rhythmWeeks = output.insights.rhythmWeeks
@@ -135,6 +145,7 @@ suspend fun MeStore.loadRecords() {
         if (rhythmLiveStart != live) rhythmLiveStart = live
         if (retro != output.insights.retro) retro = output.insights.retro
         if (dailyGrid != output.insights.dailyGrid) dailyGrid = output.insights.dailyGrid
+        if (workSpansByDay != spans) workSpansByDay = spans
         if (tokenGrid != output.tokenGrid) tokenGrid = output.tokenGrid
         showsTokenGrid = collects
         recordsWeekKey = RetroWeekKey.current(now.timeIntervalSince1970)
@@ -265,6 +276,7 @@ internal fun MeStore.discardRecords() {
     rhythmLiveStart = null
     retro = null
     dailyGrid = WorkDailyGrid.empty
+    workSpansByDay = emptyMap()
     tokenGrid = TokenDailyGrid.empty
     recordsState.hasLoaded = false
     recordsState.loadedAt = null

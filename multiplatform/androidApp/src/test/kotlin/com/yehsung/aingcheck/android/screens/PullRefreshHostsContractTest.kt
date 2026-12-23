@@ -28,7 +28,7 @@ class PullRefreshHostsContractTest {
         assertTrue("메시지 탭이 당김을 넘긴다", entry.contains("onPullRefresh = {"))
         assertTrue("문이 열렸으면 내 그룹(대화방 묶음)을 다시 읽는다", body.contains("groups?.takeIf { it.isOpen }?.refresh()"))
         assertTrue("대화 목록을 끝까지 다시 읽는다", body.contains("store.refreshNow()"))
-        assertTrue("조립이 그룹 스토어를 넘긴다", code("nav/NavGraph.kt").contains("MessagesListEntry(screens.messages, open, teamChat = groups.app?.phone?.teamChat, groups = groups.app?.groups)"))
+        assertTrue("조립이 그룹 스토어를 넘긴다", code("nav/NavGraph.kt").contains("MessagesListEntry(screens.messages, open, teamChat = groups.app?.phone?.teamChat, groups = groups.app?.groups,")) // 〔판 15〕 뒤에 루비 미러(쓰기 시트)
     }
 
     @Test

@@ -109,6 +109,11 @@ class DuelRoomStore(
      * v1 의 방장 막힘(`room_gone` + `host_game_blocked` — v2 서버는 보내지 않는다) = 이름 · 까닭 없는 상대 글.
      */
     private fun refusal(game: DuelRoomGame, response: DuelRoomsResponse, stake: Long): String? = when {
+        // 〔판 15 · 게임 끄고 켜기〕 꺼진 게임의 방 열기 · 들어가기 — 안내 한 줄 + 스위치 곧바로 다시 읽기(받으면 그 게임 칸이 숨는다).
+        isSwitchedOff(response) -> {
+            gameBlockHook?.switchedOff()
+            com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off
+        }
         response.status == DuelRoomStatus.gameBlocked -> {
             gameBlockHook?.serverRefused()
             gameBlockHook?.reason(blockKey(game)) ?: DuelRoomText.gameBlocked
@@ -117,8 +122,14 @@ class DuelRoomStore(
         else -> DuelRoomText.notice(response.status, response.need ?: stake)
     }
 
+    /** 서버가 `game_off` 로 거절했다(status — 축구 몫이 `room_gone` + reason 으로 와도 같다). */
+    private fun isSwitchedOff(response: DuelRoomsResponse): Boolean =
+        response.status == DuelRoomStatus.gameOff || response.reason == com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.status
+
     private fun blockKey(game: DuelRoomGame): String = when (game) {
         DuelRoomGame.crossyDuel -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.crossy
+        // 〔12-18〕 탱크 1:1 은 그룹 잠금 키 'tank'(혼자 · 1:1 한 키 — GameBlockKeys.keyOf("tank_duel")).
+        DuelRoomGame.tankDuel -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.tank
         else -> game.rawValue
     }
     /** 화면이 그리는 시각(대기 시간 줄) — 목록을 다시 읽을 때마다 바뀐다. */
@@ -220,9 +231,16 @@ class DuelRoomStore(
             onJoined?.invoke(game, matchID.lowercase())
             return
         }
+        // 〔판 15 · 게임 끄고 켜기〕 꺼진 게임 방 — 그 방 줄을 지우고 끝(다시 읽으면 꺼진 방이 또 보인다 · 계약 §5).
+        if (isSwitchedOff(response)) {
+            notice = refusal(game, response, room.stake)
+            rooms = rooms + (game to rooms(game).filter { it.id != room.id })
+            return
+        }
         // 박치기 축구 몫 거절(server_busy · dispute_hold · pair_hold …)은 공용 바꿈표에 없어 `room_gone` + `reason` 으로 온다 — **방은 그대로
         // 열려 있다**(계약 §9 · 아이폰 DuelRoomStore.join). 그 까닭 문구를 띄우고 방 줄은 지우지 않는다. `host_…` 이면 방이 닫혔다(공용 '방이 닫혔어요').
-        if (response.status == DuelRoomStatus.roomGone && game == DuelRoomGame.bumpSoccer &&
+        // 〔12-18〕 탱크 1:1 도 같은 문(서버 tank_duel 몫 거절도 `room_gone` + `reason` — 아이폰 DuelRoomStore.join 과 같은 조건).
+        if (response.status == DuelRoomStatus.roomGone && (game == DuelRoomGame.bumpSoccer || game == DuelRoomGame.tankDuel) &&
             !com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText.roomGoneClosesRoom(response.reason)
         ) {
             // 〔판 14 · GGL v2〕 축구 몫 `game_blocked` 도 같은 문 — 그룹 이름을 붙이고 그룹 목록을 다시 읽는다(이름 없는 줄로 남지 않게).

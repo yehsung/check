@@ -27,12 +27,16 @@ fun TetrisDuelRoute(
     meCharacterID: String? = null,
 ) {
     val foreground by lifecycle.isForeground.collectAsStateWithLifecycle()
+    // 〔판 16 · 3번〕 판이 흐르면(카운트다운 · 판) 뒤로 가기가 '나가면 져요'를 먼저 묻는다.
+    val back = com.yehsung.aingcheck.android.screens.games.rememberDuelLeaveGuard(
+        com.yehsung.aingcheck.core.stores.games.DuelLeaveRules.tetris(store.tetris.phase), onBack,
+    )
     GamesTetrisDuelScreen(
         store = store,
         myUserID = myUserID,
         refreshHz = rememberDisplayRefreshHz(),
         modifier = modifier,
-        onBack = onBack,
+        onBack = back,
         appActive = foreground,
         reduceMotion = rememberReduceMotion(),
         meName = meName,

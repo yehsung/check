@@ -77,6 +77,8 @@ fun MessageHistoryEntry.withPhoto(photo: MessagePhotoAttachment, caption: String
 @Serializable(with = SendPhotoMessageRequest.Serializer::class)
 data class SendPhotoMessageRequest(
     val pTo: String, val pPath: String, val pWidth: Long, val pHeight: Long, val pCaption: String?, val pClientMessageId: String,
+    /** 〔판 16 다음 · 답장〕 원글 id(uuid) — 답장일 때만 키를 싣는다(여섯 키는 그대로). */
+    val pReplyTo: String? = null,
 ) {
     object Serializer : KSerializer<SendPhotoMessageRequest> {
         override val descriptor: SerialDescriptor = buildClassSerialDescriptor("SendPhotoMessageRequest")
@@ -86,7 +88,7 @@ data class SendPhotoMessageRequest(
                 "p_width" to JsonPrimitive(value.pWidth), "p_height" to JsonPrimitive(value.pHeight),
                 "p_caption" to (value.pCaption?.let { JsonPrimitive(it) } ?: JsonNull),
                 "p_client_message_id" to JsonPrimitive(value.pClientMessageId),
-            )))
+            ).apply { value.pReplyTo?.let { put("p_reply_to", JsonPrimitive(it)) } }))
         }
         override fun deserialize(decoder: Decoder): SendPhotoMessageRequest = throw UnsupportedOperationException("요청 본문은 읽지 않는다")
     }

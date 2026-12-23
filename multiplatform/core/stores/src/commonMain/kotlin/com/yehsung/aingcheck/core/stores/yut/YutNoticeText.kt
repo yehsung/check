@@ -5,6 +5,7 @@
 package com.yehsung.aingcheck.core.stores.yut
 
 import com.yehsung.aingcheck.core.rules.yut.YutPhase
+import com.yehsung.aingcheck.core.rules.yut.YutThrow
 import com.yehsung.aingcheck.core.stores.games.DuelGroupText
 import com.yehsung.aingcheck.core.wire.games.YutPerson
 import com.yehsung.aingcheck.core.wire.games.YutRPCStatus
@@ -72,6 +73,40 @@ object YutNoticeText {
     fun teamName(side: Int): String = if (side == 0) "파랑 편" else "주황 편"
     fun piecesOut(n: Int, total: Int): String = "$n/$total 남"
     fun secondsLeft(s: Int): String = "${s}초"
+
+    // 새 판(1.0.26 · 판 15 · 디자인 확정 #d_GyLV4nDDYMBE ③ ~ ⑥) — 아이폰 · 맥 `YutNoticeText` 와 같은 글.
+
+    /** 결과는 배(X 없는 평평한 면)가 위인 가락 수로 센다 — 결과 밑 작은 줄. */
+    fun throwDetail(t: YutThrow): String = when (t) {
+        YutThrow.backDo -> "빽 가락만 배 · 한 칸 뒤로 가요"
+        YutThrow.do_ -> "배 한 개 · 한 칸 가요"
+        YutThrow.gae -> "배 두 개 · 두 칸 가요"
+        YutThrow.geol -> "배 세 개 · 세 칸 가요"
+        YutThrow.yut -> "배 네 개 · 네 칸 가요"
+        YutThrow.mo -> "모두 등 · 다섯 칸 가요"
+    }
+    fun stepsWord(t: YutThrow): String = when (t) {
+        YutThrow.backDo -> "한 칸 뒤로"
+        YutThrow.do_ -> "한 칸"
+        YutThrow.gae -> "두 칸"
+        YutThrow.geol -> "세 칸"
+        YutThrow.yut -> "네 칸"
+        YutThrow.mo -> "다섯 칸"
+    }
+    const val throwing = "던지는 중…"
+    const val lastThrowLabel = "던진 결과"
+    fun pickPiece(t: YutThrow): String = "${t.label}! 빛나는 말을 눌러 ${stepsWord(t)} 가요"
+    const val confirmMove = "도착 고리나 말을 한 번 더 누르면 가요"
+    const val stacked = "내 말끼리 업혔어요 · 이제 둘이 함께 가요"
+    const val stackedBubble = "업었다!"
+    const val captureBanner = "잡았다!"
+    const val captureBannerSub = "한 번 더 던져요"
+    const val canCapture = "잡을 수 있어요"
+    const val myTurnTag = "내 차례"
+    const val turnTag = "차례"
+    const val stackTag = "업힘"
+    fun finishReason(won: Boolean): String = if (won) "말 넷을 먼저 다 냈어요" else "상대가 먼저 말 넷을 다 냈어요"
+    fun seatCounts(home: Int, board: Int, out: Int): String = "기다림 $home · 판 위 $board · 남 $out"
     const val leaveConfirm = "나갈까요?"
     const val leaveWarning = "판 중에 나가면 자리를 비운 것으로 보고 컴퓨터가 대신 둬요"
 
@@ -106,6 +141,7 @@ object YutNoticeText {
         // 〔판 14 · CONTRACT-GGL §4-1〕 내가 막힘 = 이름 모를 때의 한 줄(스토어 notice 가 내 blocked_games 의 이름으로 바꾸고 막힘을 다시 읽는다) ·
         //   상대가 막힘 = 그룹 이름 · 까닭을 넣지 않는다.
         YutRPCStatus.gameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback
+        YutRPCStatus.gameOff -> com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off
         YutRPCStatus.targetGameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.targetBlocked
     }
 

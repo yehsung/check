@@ -6,7 +6,7 @@ import Testing
 
 // MARK: - v0.3.14 답장 칸의 한글 조합 (2026-09-12 실측)
 //
-// **묻는 것**: v0.3.14 에 생긴 제보 **답장 칸**이 v0.3.11 의 "뒤에 한 글자가 사라져요"(기모찌 제보)를
+// **묻는 것**: v0.3.14 에 생긴 제보 **답장 칸**이 v0.3.11 의 마지막 글자가 빠지는 문제(제보)를
 // 그대로 되풀이하는가.
 //
 // **왜 의심했나**: v0.3.11 의 수리는 `CheckEditorSend.commitThenSend` 이고, 그 문은 대상을
@@ -302,7 +302,7 @@ func theReplyButtonActionShipsTheComposingSyllable() async throws {
     #expect(FeedbackURLProtocol.count(host: host, path: path) == 1,
             "[답장 보내기] 가 답장을 안 보냈다(나간 요청 \(FeedbackURLProtocol.count(host: host, path: path))건)")
     #expect(frSentNote(host: host, path: path) == "확인했어요",
-            "[답장 보내기] 가 마지막 글자를 잃은 채 보냈다(= 기모찌 제보 v0.3.11 이 답장 칸에 재현된 것): \(String(describing: frSentNote(host: host, path: path)))")
+            "[답장 보내기] 가 마지막 글자를 잃은 채 보냈다(= 제보 v0.3.11 이 답장 칸에 재현된 것): \(String(describing: frSentNote(host: host, path: path)))")
     // 화면에 그려진 답장도 같은 값이어야 한다 — 관리자가 본 것과 제보자가 받은 것이 갈리면 그게 이 결함이다.
     #expect(store.feedbackList.first?.adminNote == "확인했어요",
             "행에 그려진 답장: \(String(describing: store.feedbackList.first?.adminNote))")

@@ -35,6 +35,9 @@ class PhoneGroupWorkServer {
     var openID = "MWS-OPEN"
     var openStartedAt = "2026-09-17T01:20:00Z"
     var personWork = true
+
+    /** 〔판 16 · 12-18 7번〕 시작이 받아들여지면 내 근무 읽기도 근무 중이라 답한다(실제 서버처럼 — '근무를 시작했어요'는 서버가 근무 안 함이라 하면 숨는다). */
+    var opensOnStart = false
     var start: Reply = Reply.Json("""{"status":"ok","session":{"id":"S-NEW","started_at":"2026-09-17T05:05:00Z","origin":"phone"},"check_after_seconds":9000}""")
     var stop: Reply = Reply.Json("""{"status":"ok","session":{"id":"mws-open","started_at":"2026-09-17T01:20:00Z","ended_at":"2026-09-17T05:05:00Z","origin":"phone"}}""")
     var touch: Reply = Reply.Json("""{"status":"ok","session":{"id":"mws-open","started_at":"2026-09-17T01:20:00Z","origin":"phone"},"check_after_seconds":9000}""")
@@ -58,7 +61,7 @@ class PhoneGroupWorkServer {
                 """"now":"2026-09-17T05:05:00Z","members":[]}""",
         )
         "app_user_directory" -> Reply.Json("[]")
-        "work_phone_start" -> start
+        "work_phone_start" -> start.also { if (opensOnStart) working = true }
         "work_phone_stop" -> stop
         "work_phone_touch" -> touch
         else -> null
@@ -92,7 +95,7 @@ class PhoneWorkGroupTest {
 
     @Test
     fun personalStartsInGroupModeAndBothGatesAgree() = runTest {
-        val h = rig()
+        val h = rig(PhoneGroupWorkServer().apply { opensOnStart = true })
         val now = h.app.now
         val work = h.app.work
         assertTrue(now.isGroupMode)

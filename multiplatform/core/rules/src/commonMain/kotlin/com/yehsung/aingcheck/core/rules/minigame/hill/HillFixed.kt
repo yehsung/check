@@ -106,6 +106,10 @@ object HillFixed {
         return z xor (z shr 31)
     }
 
+    /** 묘기 코스(12-18) 자리 · 크기 고르기: 씨앗 ^ 소금, k 번째 → 64비트(맥 `stuntMix` 와 같다). */
+    fun stuntMix(seed: ULong, salt: ULong, index: Int): ULong =
+        mix64((seed xor salt) + 0x9E3779B97F4A7C15uL * (index + 1).toULong())
+
     /** 씨앗 · 옥타브 · 마디 번호 → 64비트. 상태가 없어 어느 마디든 순서와 상관없이 같은 값이다. */
     fun h3(seed: ULong, octave: Int, index: Long): ULong =
         mix64(mix64(seed + 0x9E3779B97F4A7C15uL * (octave + 1).toULong() + 0xD1B54A32D192ED03uL * index.toULong()))

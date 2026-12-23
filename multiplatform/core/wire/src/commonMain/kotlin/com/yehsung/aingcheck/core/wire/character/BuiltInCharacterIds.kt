@@ -87,8 +87,27 @@ object BuiltInCharacterIds {
      * 미션 보상으로만 얻는 내장 — 도전 미션(개발 아잉이)과 이벤트 미션(순록 아잉이 — [isEventRewardBuiltIn]). 상점에서 못 사고 뽑기 · 조각 ·
      * 선물에도 없다 — 서버 행은 판매를 막으려고 `gacha_only = true` 를 싣지만 **뽑기 전용이 아니다**(`ShopCharacterRow.isGachaOnly` 가 이
      * 판정으로 거른다 — 케이크와 같은 사정). 잠긴 칸의 글자는 캐릭터마다다(rules `CharacterCatalog.missionRewardLockedCaption` · `…Hint`).
+     * 〔판 16〕 얻는 길이 아직 없는 채 잠긴 칸으로 먼저 보이는 캐릭터(눈사람 — [isShowcaseLockedBuiltIn])도 이 갈래다: '뽑기 전용' ·
+     * '뽑기 또는 조각 N개' · 조각 교환 · [구매하기]가 서지 않는다.
      */
-    fun isMissionRewardBuiltIn(id: String?): Boolean = isDevAing(id) || isEventRewardBuiltIn(id)
+    fun isMissionRewardBuiltIn(id: String?): Boolean = isDevAing(id) || isEventRewardBuiltIn(id) || isShowcaseLockedBuiltIn(id) || isSantaBossReward(id)
+
+    /**
+     * 〔12-21 · 능력 번호 15〕 산타 보스전 보상(산타 아잉이 — rules `SantaBossEvent`). 안 가진 산타 칸은 '판매 아님' 잠긴 칸이고 글자는 `SantaBossCopy`.
+     * 옛 '크리스마스 선물' 길([isGiftOnlyBuiltIn] 의 산타)은 그대로 둔다 — 상점 · 고르기 갈래는 미션 보상을 **먼저** 가른다(stores `MeStore.isGiftOnly`).
+     * 번호 4 조립(Windows v1)은 산타를 모르고 서버도 15 미만에게 산타 행을 안 싣는다 — 이 갈래는 15 를 말하는 조립에서만 칸으로 선다.
+     */
+    fun isSantaBossReward(id: String?): Boolean = isSantaAing(id)
+
+    /** 눈사람 아잉이인가(정확히 `aing_snowman` 만 — 공백 · 대소문자를 봐주지 않는다). */
+    fun isSnowmanAing(id: String?): Boolean = id == RemoteArtCharacters.snowman.id
+
+    /**
+     * 〔판 16 · 대표 #d_r0BGZibHjzXD "일단 출시해놓고. 흭득조건은 1월 공개 예정으로 해놓자"〕 얻는 길(루비 · 뽑기 · 조각 · 선물 · 미션)이 하나도
+     * 열리지 않은 채 상점 · 고르기에 **잠긴 칸으로 먼저** 보이는 캐릭터 — 눈사람 하나. 서버는 판매를 막으려고 `gacha_only = true` 를 싣지만
+     * 뽑기에 없다. 칸은 능력 번호 14 이상에게만 온다(`ShopWire.snowmanShowcaseProtocol`).
+     */
+    fun isShowcaseLockedBuiltIn(id: String?): Boolean = isSnowmanAing(id)
 
     /** 순록 아잉이인가(정확히 `aing_reindeer` 만 — 공백 · 대소문자를 봐주지 않는다). */
     fun isReindeerAing(id: String?): Boolean = id == reindeerAingID

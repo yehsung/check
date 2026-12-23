@@ -111,6 +111,9 @@ class MeStore(
         internal set
     var dailyGrid by mutableStateOf(WorkDailyGrid.empty)
         internal set
+    /** 〔판 16 다음 · 미룬 B47〕 KST 날(그날 0시 초)마다 근무 구간 — 잔디 자세히의 날짜 칸을 펼치면 선다([MeWorkSpans]). */
+    var workSpansByDay by mutableStateOf<Map<Double, List<MeWorkSpan>>>(emptyMap())
+        internal set
     var tokenGrid by mutableStateOf(TokenDailyGrid.empty)
         internal set
 
@@ -330,6 +333,14 @@ class MeStore(
     /** 이벤트 묶음 아래 안내줄 — 받기 성공("순록 아잉이를 받았어요!…") · 응답 뒤 줄이 사라져 줄이 말할 수 없는 거절. null = 없음. */
     var eventMissionNotice by mutableStateOf<String?>(null)
         internal set
+
+    // MARK: 산타 보스전 (12-21 — MeStoreSantaBoss)
+    /** 마지막으로 읽은 행사 상태(`event_boss_state` · 시작 · 잡기 응답이 갱신). null = 모름 · 이 서버엔 행사 없음 → 줄 없음. */
+    var santaBossState by mutableStateOf<com.yehsung.aingcheck.core.rules.santa.SantaBossState?>(null)
+        internal set
+
+    /** 떠 있는 상태 읽기(같은 때 둘을 띄우지 않는다). 화면이 읽지 않는다. */
+    internal var santaBossFetchInFlight = false
     var weeklyClaimInFlight by mutableStateOf(false)
         internal set
     var weeklyClaimFailed by mutableStateOf(false)
@@ -410,6 +421,9 @@ class MeStore(
     // MARK: 제보
     var feedbackKind by mutableStateOf(FeedbackKind.bug)
     var feedbackDraft by mutableStateOf("")
+
+    /** 〔판 16 다음 · A15〕 [이의 신청]을 눌렀고 제보 화면이 아직 쓰기 칸으로 가지 않았다(화면이 한 번 읽고 끈다 — [startSuspensionAppeal]). */
+    var feedbackAppealFocusPending by mutableStateOf(false)
 
     /**
      * 〔판 14 · B49〕 제보 뒤에 실을 진단 줄을 만드는 자리(알림 권한 · 알림 기기 · 초인종 — 폰 조립이 꽂는다: 권한 · 실시간은 feature:phone 에 있다).
@@ -580,6 +594,9 @@ class MeStore(
         for (key in serials.keys.toList()) serials[key] = (serials[key] ?: 0) + 1
         aiLimits.reset()
         rubyLedger.reset()
+        // 산타 보스전 상태도 계정의 것이다(가짐 · 도전 횟수).
+        santaBossState = null
+        santaBossFetchInFlight = false
         displayName = null
         avatarURL = null
         centerServerValue = null
@@ -591,6 +608,7 @@ class MeStore(
         rhythmLiveStart = null
         retro = null
         dailyGrid = WorkDailyGrid.empty
+        workSpansByDay = emptyMap()
         tokenGrid = TokenDailyGrid.empty
         showsTokenGrid = true
         recordsState.reset()
@@ -685,6 +703,7 @@ class MeStore(
         isStatusMessageNoticeError = false
         feedbackKind = FeedbackKind.bug
         feedbackDraft = ""
+        feedbackAppealFocusPending = false
         isSendingFeedback = false
         feedbackNotice = null
         feedbackList = emptyList()

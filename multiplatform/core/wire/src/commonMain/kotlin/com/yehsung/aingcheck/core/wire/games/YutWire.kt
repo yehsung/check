@@ -52,7 +52,7 @@ enum class YutRPCStatus(override val rawValue: String) : SwiftRawValued {
     notInvited("not_invited"), notEnoughPlayers("not_enough_players"), seatsDropped("seats_dropped"), notActive("not_active"),
     notYourTurn("not_your_turn"), stale("stale"), illegal("illegal"), tooFast("too_fast"),
     /** 〔판 14 · CONTRACT-GGL §4-1〕 내가 든 그룹이 이 게임을 막았다 · 상대가 이 게임을 할 수 없다(옛 판은 unknown 으로 접었다). */
-    gameBlocked("game_blocked"), targetGameBlocked("target_game_blocked"),
+    gameBlocked("game_blocked"), gameOff("game_off"), targetGameBlocked("target_game_blocked"),
     unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<YutRPCStatus>("YutRPCStatus", entries, unknown)

@@ -123,27 +123,62 @@ class MiniGamePendingSubmitTest {
         assertEquals(listOf("t1"), h.submitTokens())
     }
 
+    /**
+     * 〔12-18 미니게임 끊긴 점수 · 대표 테트리스 446,568점〕 서버가 몇 시간 멈춘 사이 끝낸 판: 토큰은 30분이 지나 죽었지만 **같은 날**이면
+     * 새 토큰을 받아 올린다(예전엔 30분에 버렸다). 재시작해도 남아 있다.
+     */
     @Test
-    fun aPendingOlderThanTheTokenTtlIsDroppedOnLoadAndToldOnce() = runTest {
+    fun aPendingWhoseTokenAgedOutIsResentWithAFreshTokenTheSameDay() = runTest {
         val prefs = MemoryPrefs()
         leaveOnePendingBehind(prefs)
-        advanceTimeBy(31 * 60_000L)
+        advanceTimeBy(4 * 3_600_000L)
+        val stub = Stub().apply { tokens = 10 }
+        val (h, restarted) = make(stub, prefs)
+        restarted.retryPendingSubmitIfAny()
+        advanceUntilIdle()
+        assertEquals(listOf("t11"), h.submitTokens(), "죽은 토큰(t1)을 보냈거나 새 토큰으로 안 올렸다")
+        assertEquals(listOf(11), h.submitScores())
+        assertEquals(listOf("minigame_start_round", "minigame_submit_score"), h.gameRpcs().filter { it == "minigame_submit_score" || it == "minigame_start_round" }.take(2))
+        assertEquals(emptyList(), restarted.pendingSubmits)
+        assertNull(prefs.getString(key))
+        assertNull(restarted.submitNotice, "올라갔는데 못 올렸다고 말했다")
+    }
+
+    /** 자정을 넘긴 판은 지금처럼 버리고 **한 번** 말한다(서버는 받은 날에 적는다 — 어제 판이 오늘 순위에 들어가지 않게). 14:05 에 끝낸 판 → 다음 날 00:10. */
+    @Test
+    fun aRoundFromBeforeMidnightIsDroppedAfterItAndToldOnce() = runTest {
+        val prefs = MemoryPrefs()
+        leaveOnePendingBehind(prefs)
+        advanceTimeBy((10 * 3_600 + 5 * 60) * 1_000L)
         val (h, restarted) = make(prefs = prefs)
         restarted.retryPendingSubmitIfAny()
         advanceUntilIdle()
-        assertEquals(emptyList(), restarted.pendingSubmits, "TTL 을 넘긴 인편이 살아 있다")
-        assertEquals(0, h.server.count("minigame_submit_score"), "죽은 토큰을 보냈다")
-        assertNull(prefs.getString(key), "저장소에 죽은 인편이 남았다")
+        assertEquals(emptyList(), restarted.pendingSubmits, "어제 판이 살아 있다")
+        assertEquals(0, h.server.count("minigame_submit_score"), "어제 판을 보냈다")
+        assertNull(prefs.getString(key), "저장소에 어제 인편이 남았다")
         assertNull(restarted.submitNotice, "화면이 없는데 안내를 세웠다")
-        // 화면을 닫아 둔 사이에 죽은 점수는 다음에 화면을 열 때 **한 번** 말한다.
         restarted.openScreen(MiniGameKind.flappy)
-        assertEquals(GamesMiniGameText.submitExpired, restarted.submitNotice)
+        // 〔12-18 맞춤 ⑧〕 맥 · 아이폰과 같은 글자.
+        assertEquals(GamesMiniGameText.submitDayPassed, restarted.submitNotice)
         restarted.closeScreen(MiniGameKind.flappy)
         restarted.openScreen(MiniGameKind.flappy)
         assertNull(restarted.submitNotice, "두 번 말했다")
     }
 
-    /** 기준선: TTL 안(29분)이면 살아 있다 — 위 시험의 버림이 수명 때문임을 가른다. */
+    /** 기준선: 자정 5분 전(23:55)이면 살아 있다 — 위 시험의 버림이 날 때문임을 가른다. */
+    @Test
+    fun aRoundIsStillAliveJustBeforeMidnight() = runTest {
+        val prefs = MemoryPrefs()
+        leaveOnePendingBehind(prefs)
+        advanceTimeBy((9 * 3_600 + 50 * 60) * 1_000L)
+        val (h, restarted) = make(prefs = prefs)
+        restarted.retryPendingSubmitIfAny()
+        advanceUntilIdle()
+        assertEquals(listOf(11), h.submitScores(), "rpcs=${h.server.requests.map { it.rpcName ?: it.path }} pending=${restarted.pendingSubmits} notice=${restarted.submitNotice}")
+        assertEquals(emptyList(), restarted.pendingSubmits)
+    }
+
+    /** 기준선: 토큰 TTL 안(29분)이면 **같은 토큰**으로 보낸다(되돌리지 않는다 — 멱등). */
     @Test
     fun aPendingInsideTheTtlIsStillAlive() = runTest {
         val prefs = MemoryPrefs()
@@ -153,6 +188,32 @@ class MiniGamePendingSubmitTest {
         restarted.retryPendingSubmitIfAny()
         advanceUntilIdle()
         assertEquals(listOf("t1"), h.submitTokens())
+    }
+
+    /** 〔12-18〕 망이 돌아오면(PhoneAppModel.networkDidReturn → GamesStore.networkDidReturn) 백오프를 기다리지 않고 바로 민다. */
+    @Test
+    fun theNetworkReturningPushesThePending() = runTest {
+        val prefs = MemoryPrefs()
+        leaveOnePendingBehind(prefs)
+        val stub = Stub()
+        val h = StoreHarness(this, prefs = prefs, route = stub::route)
+        h.signIn()
+        val store = GamesStore(h.context)
+        assertEquals(0, h.server.count("minigame_submit_score"), "전제: 아직 안 나갔다")
+        store.networkDidReturn()
+        advanceUntilIdle()
+        assertEquals(listOf("t1"), h.submitTokens())
+        assertNull(prefs.getString(key))
+    }
+
+    /** 〔12-18〕 끊김이 길면 두드리는 간격을 늘린다 — 앞 세 번은 그대로(2 · 8 · 30초), 열 번을 넘기면 2분, 스무 번을 넘기면 5분. */
+    @Test
+    fun aLongOutageSlowsTheRetries() {
+        assertEquals(listOf(2.0, 8.0, 30.0, 30.0), (1..4).map { GamesMiniGameHub.pendingRetryDelay(it) })
+        assertEquals(30.0, GamesMiniGameHub.pendingRetryDelay(10), 0.0)
+        assertEquals(120.0, GamesMiniGameHub.pendingRetryDelay(11), 0.0)
+        assertEquals(120.0, GamesMiniGameHub.pendingRetryDelay(20), 0.0)
+        assertEquals(300.0, GamesMiniGameHub.pendingRetryDelay(21), 0.0)
     }
 
     /** ★ 다른 계정 인편을 제출하지 않는다: 앞 사람의 키에 인편이 있어도 지금 계정은 안 본다 · 앞 사람의 값은 지우지도 않는다 · 나중에 그 사람이 돌아오면 이어서 올린다. */
@@ -297,6 +358,22 @@ class MiniGamePendingSubmitTest {
         assertNull(hub.submitNotice, "올라갔는데 문구가 남았다")
     }
 
+    /** 〔12-18〕 `token_expired` 도 한 번 되살린다(오래 끊긴 뒤 30분을 넘긴 토큰 — 그 판은 그날 안이면 새 토큰으로 올라간다). */
+    @Test
+    fun anExpiredTokenIsRecoveredOnceWithAFreshToken() = runTest {
+        val stub = Stub()
+        stub.submits += Stub.status("token_expired")
+        val (h, hub) = make(stub)
+        hub.openScreen(MiniGameKind.flappy)
+        advanceUntilIdle()
+        hub.recordScore(MiniGameKind.flappy, 13)
+        advanceUntilIdle()
+        assertEquals(listOf("t1", "t2"), h.submitTokens(), "새 토큰으로 다시 보내지 않았다")
+        assertEquals(listOf(13, 13), h.submitScores())
+        assertEquals(emptyList(), hub.pendingSubmits)
+        assertNull(hub.submitNotice, "올라갔는데 문구가 남았다")
+    }
+
     /** 되살리기는 한 번뿐이고 재시작으로 새로 생기지 않는다 — 두 번째 `no_token` 은 인편을 놓아 주고 사실대로 말한다(안 놓으면 그 게임의 선발급이 영영 막힌다). */
     @Test
     fun aDeadTokenIsNotRecoveredTwiceEvenAcrossARestart() = runTest {
@@ -375,5 +452,90 @@ class MiniGamePendingSubmitTest {
         advanceUntilIdle()
         assertEquals(emptyList(), hub.pendingSubmits)
         assertNull(prefs.getString(key))
+    }
+
+    // ---------------------------------------------------------------- 〔12-18 맞춤 · 맥 · 아이폰 b9657ec20 과 같은 규칙〕
+
+    /** ③ 인편 토큰은 29분(TTL − 1분)에 늙었다고 본다 — 29분 1초 뒤엔 새 토큰으로 · 기준선 28분 59초엔 같은 토큰(t1)으로. */
+    @Test
+    fun aTokenIsTreatedAsStaleAt29Minutes() = runTest {
+        for ((wait, expectFresh) in listOf(29 * 60 + 1 to true, 28 * 60 + 59 to false)) {
+            val prefs = MemoryPrefs()
+            leaveOnePendingBehind(prefs)
+            advanceTimeBy(wait * 1_000L)
+            val (h, restarted) = make(Stub().apply { tokens = 10 }, prefs)
+            restarted.retryPendingSubmitIfAny()
+            advanceUntilIdle()
+            val sent = h.submitTokens()
+            assertEquals(1, sent.size, "${wait}초")
+            assertEquals(expectFresh, sent.single() != "t1", "${wait}초 — 보낸 토큰 ${sent.single()}")
+            assertEquals(emptyList(), restarted.pendingSubmits)
+        }
+    }
+
+    /**
+     * ⑥ 보내기 **바로 직전** 자정 확인: 밀기는 자정 전에 통과했는데 보내는 순간 날이 바뀌었다 → 서버에 안 보내고 버리며, 다음에 화면을 열면
+     * '그사이 날짜가 바뀌었어요'. 밀기(버림)를 거치지 않고 보내 그 사이를 재현한다. 기준선: 같은 인편을 자정 전에 보내면 올라간다.
+     */
+    @Test
+    fun theDayIsCheckedRightBeforeSending() = runTest {
+        for (crossMidnight in listOf(true, false)) {
+            val prefs = MemoryPrefs()
+            leaveOnePendingBehind(prefs)
+            val (h, restarted) = make(prefs = prefs)
+            assertTrue(restarted.hasPendingSubmit(MiniGameKind.flappy), "전제: 인편을 읽었다")
+            val entry = requireNotNull(restarted.pendingSubmit)
+            // 14:05 판 → 다음 날 00:00:05 (기준선: 23:59:00).
+            advanceTimeBy(if (crossMidnight) (9 * 3_600 + 55 * 60 + 5) * 1_000L else (9 * 3_600 + 54 * 60) * 1_000L)
+            restarted.performSubmit(entry)
+            runCurrent()
+            if (crossMidnight) {
+                assertEquals(0, h.server.count("minigame_submit_score"), "자정을 넘긴 판을 보냈다")
+                assertEquals(emptyList(), restarted.pendingSubmits, "자정을 넘긴 인편이 남았다")
+                restarted.openScreen(MiniGameKind.flappy)
+                assertEquals(GamesMiniGameText.submitDayPassed, restarted.submitNotice)
+            } else {
+                assertEquals(listOf("t1"), h.submitTokens(), "기준선: 자정 전이면 같은 토큰으로 올라간다")
+            }
+            restarted.reset()
+        }
+    }
+
+    /**
+     * ⑦ 백오프가 그 KST 날의 끝을 넘기면 끝 30초 전에 한 번 더 본다 — 23:58 에 5분 백오프를 받은 판이 23:59:30 에 다시 나가 올라간다.
+     * 옛 규칙이면 자정을 넘기는 재시도는 안 잡아 23:58 한 번에서 끝났다(자정에 버려짐).
+     */
+    @Test
+    fun aBackoffPastMidnightGetsALastChanceAt235930() = runTest {
+        val prefs = MemoryPrefs()
+        // 23:57 에 끝낸 판(토큰 t1 · 망 실패로 남음).
+        val first = Stub()
+        first.submits += Reply.Offline
+        val (_, hub) = make(first, prefs)
+        advanceTimeBy((9 * 3_600 + 52 * 60) * 1_000L) // 14:05 → 23:57
+        hub.openScreen(MiniGameKind.flappy)
+        advanceUntilIdle()
+        hub.recordScore(MiniGameKind.flappy, 11)
+        runCurrent()
+        hub.reset()
+        // 끊김이 길었다 — 실패 수 25(다음 망 실패 뒤 백오프 5분).
+        prefs.putString(key, requireNotNull(prefs.getString(key)).replace("\"attempts\":1", "\"attempts\":25"))
+        advanceTimeBy(60_000L) // 23:58
+        val stub = Stub()
+        stub.submits += Reply.Offline
+        val (h, restarted) = make(stub, prefs)
+        assertTrue(restarted.hasPendingSubmit(MiniGameKind.flappy), "전제: 인편을 읽었다")
+        assertEquals(25, restarted.pendingSubmit?.attempts, "전제: 실패 수를 읽었다")
+        restarted.retryPendingSubmitIfAny()
+        runCurrent()
+        assertEquals(1, h.server.count("minigame_submit_score"), "전제: 23:58 에 한 번 실패")
+        advanceTimeBy(89_000L) // 23:59:29
+        runCurrent()
+        assertEquals(1, h.server.count("minigame_submit_score"), "마지막 기회보다 먼저 나갔다")
+        advanceTimeBy(2_000L) // 23:59:31
+        runCurrent()
+        assertEquals(2, h.server.count("minigame_submit_score"), "자정 30초 전 마지막 기회에 안 나갔다")
+        assertEquals(listOf("t1", "t1"), h.submitTokens())
+        assertEquals(emptyList(), restarted.pendingSubmits)
     }
 }

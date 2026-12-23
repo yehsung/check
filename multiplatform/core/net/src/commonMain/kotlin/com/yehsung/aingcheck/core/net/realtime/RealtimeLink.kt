@@ -92,6 +92,9 @@ object RealtimeLinkConstants {
      */
     const val bumpSoccerBroadcastEvent = "bump_soccer"
 
+    /** 아잉 탱크 1:1 초인종(12-18 — 탱크 계약 · 축구와 같은 꼴 `{v:1, m:<판 uuid>, s:0}`). 본문은 믿지 않고 "판 · 로비를 다시 읽어라"로만 쓴다. */
+    const val tankDuelBroadcastEvent = "tank_duel"
+
     /**
      * 〔판 10〕 그룹 개편 신호 셋(계약 server-contract.md §5-1 · checkcore-group-layer.md §3-6). 새 채널 없이 개인 채널 `poke:<uid>` 에 더해진 이름이다.
      * 본문(`{v:1, team_id, message_id, at}` · `{v:1, team_id, change, user_id?}` · `{v:1, mode, gate}`)은 지금처럼 **버리고 이름만** 본다 —
@@ -108,6 +111,12 @@ object RealtimeLinkConstants {
      */
     const val teamChatUpdateBroadcastEvent = "team_chat_update"
     const val messageReactionBroadcastEvent = "message_reaction"
+
+    /** 〔판 16 다음 · A06 계약 §4〕 1:1 글이 바뀜(`{v:1, message_id, peer, what:"unsent"}`) — 이름만 본다. 열린 대화 · 목록을 다시 읽는다. */
+    const val messageUpdateBroadcastEvent = "message_update"
+
+    /** 〔판 16 다음 · A11 계약〕 서버 예약이 내 집중을 바꿈(`{v:1, focus_mode, by:"schedule", until}`) — 이름만 본다. 집중 · 예약을 다시 읽는다. */
+    const val focusUpdateBroadcastEvent = "focus_update"
 }
 
 /** Swift `RealtimeTransportEvent`. */
@@ -175,6 +184,8 @@ sealed interface RealtimeEffect {
     data object HillDuelSignal : RealtimeEffect
     /** 아잉 박치기 축구 1:1 초인종('bump_soccer'). 스토어 `handleSignal` 이 받는다. **take_pokes 가 아니다.** 받을 스토어가 없으면 빈 가지. */
     data object BumpSoccerSignal : RealtimeEffect
+    /** 아잉 탱크 1:1 초인종('tank_duel'). 스토어 `handleSignal` 이 받는다. **take_pokes 가 아니다.** 받을 스토어가 없으면 빈 가지. */
+    data object TankDuelSignal : RealtimeEffect
     data object MessageReadSignal : RealtimeEffect
 
     /** 확성기 신호('megaphone')를 받았다 → 배너 목록 재조회 1회(겹치면 배너 스토어 refresh 가 하나로 모은다). **take_pokes 가 아니다.** */
@@ -191,6 +202,12 @@ sealed interface RealtimeEffect {
 
     /** 〔판 13〕 1:1 글 반응('message_reaction') → 열린 대화의 받아 둔 글 `message_reactions`. **take_pokes 도 메시지 조회도 아니다.** */
     data object MessageReactionSignal : RealtimeEffect
+
+    /** 〔판 16 다음 · A06〕 1:1 글 지움('message_update') → 열린 대화 · 목록 다시 읽기. **take_pokes 가 아니다.** */
+    data object MessageUpdateSignal : RealtimeEffect
+
+    /** 〔판 16 다음 · A11〕 서버 예약이 내 집중을 바꿈('focus_update') → 집중 · 예약 다시 읽기. **take_pokes 도 메시지 조회도 아니다.** */
+    data object FocusUpdateSignal : RealtimeEffect
 
     /** 〔판 10〕 운영자 방송('app_config' — 켜는 날 · 되돌리는 날) → `client_release` + `app_bootstrap` 다시 묻기(세션 재확인). */
     data object AppConfigSignal : RealtimeEffect
@@ -404,6 +421,8 @@ class RealtimeLink(transportAvailable: Boolean = false) {
                     RealtimeLinkConstants.teamChatBroadcastEvent -> listOf(RealtimeEffect.TeamChatSignal)
                     RealtimeLinkConstants.teamChatUpdateBroadcastEvent -> listOf(RealtimeEffect.TeamChatUpdateSignal)
                     RealtimeLinkConstants.messageReactionBroadcastEvent -> listOf(RealtimeEffect.MessageReactionSignal)
+                    RealtimeLinkConstants.messageUpdateBroadcastEvent -> listOf(RealtimeEffect.MessageUpdateSignal)
+                    RealtimeLinkConstants.focusUpdateBroadcastEvent -> listOf(RealtimeEffect.FocusUpdateSignal)
                     RealtimeLinkConstants.teamBroadcastEvent -> listOf(RealtimeEffect.TeamSignal)
                     RealtimeLinkConstants.appConfigBroadcastEvent -> listOf(RealtimeEffect.AppConfigSignal)
                     // 알까기 · 1:1 길건너 · 마작은 뒤집기 줄 **앞**에 선다(Swift 1.0.18 과 같은 순서).
@@ -414,6 +433,7 @@ class RealtimeLink(transportAvailable: Boolean = false) {
                     RealtimeLinkConstants.yutBroadcastEvent -> listOf(RealtimeEffect.YutSignal)
                     RealtimeLinkConstants.tugBroadcastEvent -> listOf(RealtimeEffect.TugSignal)
                     RealtimeLinkConstants.bumpSoccerBroadcastEvent -> listOf(RealtimeEffect.BumpSoccerSignal)
+                    RealtimeLinkConstants.tankDuelBroadcastEvent -> listOf(RealtimeEffect.TankDuelSignal)
                     // 아잉 뒤집기는 큐브 줄 **앞**에 선다(Swift 와 같은 순서). 이 줄이 없으면 수마다 아래 기본값으로 떨어진다.
                     RealtimeLinkConstants.reversiBroadcastEvent -> listOf(RealtimeEffect.ReversiSignal)
                     RealtimeLinkConstants.rummyBroadcastEvent -> listOf(RealtimeEffect.RummySignal)

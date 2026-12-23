@@ -111,6 +111,7 @@ object MahjongNoticeText {
         // 〔판 14 · CONTRACT-GGL §4-1〕 내가 막힘 = 이름 모를 때의 한 줄(스토어의 setNotice 가 내 blocked_games 의 이름으로 바꾸고 막힘을 다시 읽는다) ·
         //   상대가 막힘 = 그룹 이름 · 까닭을 넣지 않는다.
         MahjongRPCStatus.gameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback
+        MahjongRPCStatus.gameOff -> com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off
         MahjongRPCStatus.targetGameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.targetBlocked
         MahjongRPCStatus.unknown -> tryAgain
     }

@@ -1,5 +1,5 @@
 {
-  "exportTests": 127,
+  "exportTests": 128,
   "generatedBy": "scripts/golden-export.sh 가 영수증으로 조립한다 — 손으로 고치지 않는다",
   "goldens": [
     {
@@ -1049,6 +1049,49 @@
       "swiftSources": [
         "Sources/CheckCore/AingSticker.swift",
         "Sources/CheckCore/SupabaseWorkModels.swift"
+      ]
+    },
+    {
+      "cases": 11,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportTankDuel.swift",
+      "golden": "tank-duel/duel-scripts",
+      "path": "contract/golden/tank-duel/duel-scripts.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/TankDuelEngine.swift",
+        "Sources/CheckCore/TankDuelRules.swift",
+        "Sources/CheckCore/TankDrive.swift",
+        "Sources/CheckCore/TankRules.swift",
+        "Sources/CheckCore/TankMath.swift"
+      ]
+    },
+    {
+      "cases": 13,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportTankDuel.swift",
+      "golden": "tank-duel/lockstep",
+      "path": "contract/golden/tank-duel/lockstep.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/LockstepSession.swift",
+        "Sources/CheckCore/TankDuelLockstep.swift",
+        "Sources/CheckCore/TankDuelEngine.swift",
+        "Sources/CheckCore/TankDuelRules.swift",
+        "Sources/CheckCore/TankDrive.swift",
+        "Sources/CheckCore/TankRules.swift",
+        "Sources/CheckCore/TankMath.swift"
+      ]
+    },
+    {
+      "cases": 21,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportTankDuel.swift",
+      "golden": "tank-duel/wire",
+      "path": "contract/golden/tank-duel/wire.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/LockstepWire.swift"
       ]
     },
     {

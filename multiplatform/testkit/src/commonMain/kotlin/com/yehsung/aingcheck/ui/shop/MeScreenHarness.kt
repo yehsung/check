@@ -106,6 +106,8 @@ data class MeScene(
     val weekly: String? = MeScreenFixtures.weekly,
     val equipped: String? = MeScreenFixtures.equipped,
     val giftPending: String? = null,
+    /** 산타 보스전 상태 답(`event_boss_state`) — 주면 판 화면이 있는 조립(안드로이드)으로 선다. null 이면 지금처럼 묻지 않는다. */
+    val santaBoss: String? = null,
 )
 
 /**
@@ -163,7 +165,7 @@ fun loadedMeStore(scene: MeScene, drawable: Set<String> = MeScreenFixtures.allPo
             newCleanupID = { "cleanup-1" },
         )
         val store = MeStore(
-            context = MeContext(session, AppConfig(), RubyBalanceCell(), MeLinks.None),
+            context = MeContext(session, AppConfig(), RubyBalanceCell(), if (scene.santaBoss != null) SantaScreenLinks else MeLinks.None),
             parentScope = storeScope,
             drawableCharacters = DrawableCharacterSource.of(drawable),
             computeContext = StandardTestDispatcher(testScheduler),
@@ -194,8 +196,13 @@ private fun route(scene: MeScene, r: RecordedRequest): String? = when {
     r.rpcName == "achievements_status" -> scene.achievements
     r.rpcName == "weekly_work_status" -> scene.weekly
     r.rpcName == "character_gift_pending" -> scene.giftPending
+    r.rpcName == "event_boss_state" -> scene.santaBoss
     r.method == "GET" && r.path == "/rest/v1/profiles" && r.queryValue("select") == "character" -> scene.equipped
     else -> null
+}
+
+private object SantaScreenLinks : MeLinks by MeLinks.None {
+    override val santaBossPlayable: Boolean get() = true
 }
 
 private class MemoryPrefs : KeyValueStore {

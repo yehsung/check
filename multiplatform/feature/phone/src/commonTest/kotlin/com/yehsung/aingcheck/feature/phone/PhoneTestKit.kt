@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.core.foundation.platform.InstallationIdentity
 import com.yehsung.aingcheck.core.foundation.platform.KeyValueStore
 import com.yehsung.aingcheck.core.foundation.platform.SingleInstanceGuard
 import com.yehsung.aingcheck.core.net.SupabaseWorkService
+import com.yehsung.aingcheck.core.net.realtime.BroadcastFrameSocket
 import com.yehsung.aingcheck.core.net.realtime.RealtimeLinkConstants
 import com.yehsung.aingcheck.core.net.realtime.RealtimeTransport
 import com.yehsung.aingcheck.core.net.realtime.TeamChangeSignal
@@ -262,6 +263,8 @@ class PhoneHarness(
     runsTimers: Boolean = false,
     /** 〔판 14 · A48〕 내 주간 목표(null = 읽지 않는 조립 — 기본). false = 출시 빌드 · true = 디버그 미리 보기. */
     weeklyGoalPreview: Boolean? = null,
+    /** 판 입력 둘째 소켓(null = 안 만든다 — 기본). 앱이 실제로 엮는 채널([PhoneAppModel] 의 makeChannel)을 재는 시험만 준다. */
+    frameSocketFactory: (() -> BroadcastFrameSocket?)? = null,
     route: (RecordedRequest) -> Reply? = { null },
 ) {
     /** 시험이 고르는 응답(없으면 로그인 기본 응답). */
@@ -312,6 +315,7 @@ class PhoneHarness(
         drawableCharacters = DrawableCharacterSource.of(drawableCharacters),
         knownCharacterIDs = drawableCharacters,
         weeklyGoalPreview = weeklyGoalPreview,
+        frameSocketFactory = frameSocketFactory,
     )
     val app = PhoneAppModel(env)
     private var mark = 0
@@ -395,6 +399,9 @@ class PhoneHarness(
         // 확성기 배너(a6791165): 메시지 스토어가 앞으로 올 때 `megaphone_inbox` 를 한 번 묻는다. 기본은 옛 서버(함수 없음 = 필터 끔 · 지금처럼 메시지)다 —
         // 배너를 재는 시험(MegaphoneBannerPhoneTest)은 자기 응답을 준다.
         r.rpcName == "megaphone_inbox" -> Reply.missingFunction
+        // 〔판 15 · 게임 스위치〕 앱을 켤 때 · 게임 탭을 볼 때 `game_switches` 를 한 번 묻는다(60초에 한 번). 기본은 운영 지금 모습(꺼진 게임 없음) —
+        // 끄는 시험(PhoneHubGameSwitchTest 등)은 자기 응답을 준다.
+        r.rpcName == "game_switches" -> Reply.Json("""{"v":1,"off":[],"keys":[]}""")
         else -> null
     }
 

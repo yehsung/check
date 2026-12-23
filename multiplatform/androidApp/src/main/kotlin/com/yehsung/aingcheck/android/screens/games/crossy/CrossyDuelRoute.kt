@@ -26,13 +26,17 @@ fun CrossyDuelRoute(
         LaunchedEffect(Unit) { onBack() }
         return
     }
+    // 〔판 16 · 3번〕 판이 흐르면(카운트다운 · 판) 뒤로 가기가 '나가면 져요'를 먼저 묻는다.
+    val back = com.yehsung.aingcheck.android.screens.games.rememberDuelLeaveGuard(
+        com.yehsung.aingcheck.core.stores.games.DuelLeaveRules.crossy(duel.phase), onBack,
+    )
     GamesCrossyDuelScreen(
         store = store,
         duel = duel,
         myUserID = myUserID,
         refreshHz = rememberDisplayRefreshHz(),
         modifier = modifier,
-        onBack = onBack,
+        onBack = back,
         reduceMotion = rememberReduceMotion(),
         myCharacterID = meCharacterID,
     )

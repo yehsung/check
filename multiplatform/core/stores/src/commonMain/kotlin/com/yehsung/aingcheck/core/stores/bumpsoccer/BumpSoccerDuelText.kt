@@ -173,6 +173,7 @@ object BumpSoccerDuelText {
         BumpSoccerDuelStatus.disputeHold -> "최근 무효가 된 판이 많아 7일 동안 판돈 대결을 할 수 없어요 · 판돈 없는 판은 돼요"
         BumpSoccerDuelStatus.pairHold -> "이 상대와는 7일 동안 판돈 대결을 할 수 없어요"
         BumpSoccerDuelStatus.gameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback
+        BumpSoccerDuelStatus.gameOff -> com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off
         BumpSoccerDuelStatus.targetGameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.targetBlocked
         BumpSoccerDuelStatus.serverBusy -> serverBusy
         BumpSoccerDuelStatus.busy, BumpSoccerDuelStatus.targetBusy -> "지금 다른 판 중이에요"

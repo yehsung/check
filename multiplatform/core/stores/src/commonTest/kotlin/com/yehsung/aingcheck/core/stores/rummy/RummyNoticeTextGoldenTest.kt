@@ -38,7 +38,8 @@ class RummyNoticeTextGoldenTest {
         // 따로 재던 제외를 걷었다(글자는 `DuelGroupText.suspended` 그대로 아래 표 대조가 잰다).
         // 〔판 14 · CONTRACT-GGL §4-1〕 `game_blocked` · `target_game_blocked` 는 안드로이드가 먼저 더했다 — Swift `RummyRPCStatus` 에 들어와 골든을 다시 뽑으면
         //   이 빼기를 걷는다. 두 글자(`RummyNoticeText.status`)는 `GameBlockRefusalTextTest` 가 잰다.
-        val androidAhead = setOf("game_blocked", "target_game_blocked")
+        // 〔판 15 · 게임 스위치〕 `game_off` 도 안드로이드가 먼저(CONTRACT-game-switch) — 글자는 GameSwitchText.off.
+        val androidAhead = setOf("game_blocked", "target_game_blocked", "game_off")
         assertEquals(RummyRPCStatus.entries.map { it.rawValue }.toSet() - androidAhead, cases.map { it.string("status") }.toSet(), "status 어휘가 갈렸다")
         for (case in cases) {
             val status = RummyRPCStatus.entries.first { it.rawValue == case.string("status") }

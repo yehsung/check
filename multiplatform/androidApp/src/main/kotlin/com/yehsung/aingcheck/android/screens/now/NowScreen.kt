@@ -160,6 +160,12 @@ interface NowWorkActions {
     /** 알림 권한이 거절됐다(폰이 연 근무면 "확인 알림 없이 끝날 수 있어요" 경고). 알림 문은 W2-f · 셸 몫. */
     val isPushDenied: Boolean
 
+    /** 〔판 16 · 24번〕 '근무 확인' 알림 종류만 꺼졌다(같은 경고 자리 — 새 줄 없음). */
+    val isWorkCheckOff: Boolean get() = false
+
+    /** 〔판 16 · 2번〕 '아직 근무 중' 답을 끝내 못 보냈다(같은 경고 자리). */
+    val isCheckUnsent: Boolean get() = false
+
     suspend fun clockIn()
 
     suspend fun clockOut()
@@ -278,7 +284,7 @@ fun NowScreen(
                         groups = profile?.groups.orEmpty(),
                     )
                 } else {
-                    NowPersonalGuideCard(groupNav, cardModifier, entriesOpen = gate.groupEntriesOpen)
+                    NowPersonalGuideCard(groupNav, cardModifier, entriesOpen = gate.groupEntriesOpen, pendingJoin = com.yehsung.aingcheck.core.stores.now.NowPendingJoin.line(profile?.requestsOut.orEmpty()))
                 }
             }
             NowTodoSection(store)
@@ -501,7 +507,7 @@ private fun WorkControlRow(store: NowStore, work: NowWorkActions, onStop: () -> 
                 isBusy = store.isWorkBusy, enabled = !store.isWorkBusy && !store.blocksWorkForNoTeam, icon = sf("play.fill", AppIcon.PlayArrowFill))
         }
         // 무소속 막기는 legacy 만(짝 게이트 — 스토어 쪽 PhoneWorkController 와 같은 값 NowStore.blocksWorkForNoTeam). group 개인은 단추가 켜진다.
-        NowWorkLines.notice(store.blocksWorkForNoTeam, working, origin, work.isPushDenied, store.workNotice)?.let { (text, warning) ->
+        NowWorkLines.notice(store.blocksWorkForNoTeam, working, origin, work.isPushDenied, store.workNotice, store.autoEndLine, work.isWorkCheckOff, work.isCheckUnsent)?.let { (text, warning) ->
             InlineNotice(text, if (warning) NoticeKind.Warning else NoticeKind.Info, Modifier.testTag(NowTags.WORK_NOTICE))
         }
     }
@@ -510,12 +516,19 @@ private fun WorkControlRow(store: NowStore, work: NowWorkActions, onStop: () -> 
 /** 버튼 아래 안내(Swift `NowWorkControlRow`). 순수 — 시험이 잰다. */
 object NowWorkLines {
     /**
-     * 〔B4〕 근무 단추 아래 **최대 한 줄**(글 · 경고인가). 차례: ① 폰 근무 중 알림 꺼짐 경고 ② 방금 누른 결과(시작 실패 · 소속 없음 등 — 스토어 [workNotice])
-     * ③ legacy 무소속(단추가 꺼진 까닭). 그 밖(폰 · 맥 · PC 근무 설명)은 없다 — 설정 '근무' 묶음 설명 줄([NowText.settingsWorkFooter]).
+     * 〔B4〕 근무 단추 아래 **최대 한 줄**(글 · 경고인가). 차례: ① 폰 근무 중 알림 꺼짐 경고(〔판 16 · 24번〕 '근무 확인' 종류만 꺼져도) ② 방금 누른 결과(시작 실패 · 소속 없음 등 — 스토어 [workNotice])
+     * ③ 〔판 16 · 13번〕 근무가 저절로 끝난 '언제 · 왜'([autoEnded] — 근무 안 함일 때만) ④ legacy 무소속(단추가 꺼진 까닭).
+     * 그 밖(폰 · 맥 · PC 근무 설명)은 없다 — 설정 '근무' 묶음 설명 줄([NowText.settingsWorkFooter]).
      */
-    fun notice(hasNoTeam: Boolean, working: Boolean, origin: NowWorkOrigin, pushDenied: Boolean, result: String?): Pair<String, Boolean>? = when {
+    fun notice(
+        hasNoTeam: Boolean, working: Boolean, origin: NowWorkOrigin, pushDenied: Boolean, result: String?, autoEnded: String? = null,
+        workCheckOff: Boolean = false, checkUnsent: Boolean = false,
+    ): Pair<String, Boolean>? = when {
         working && origin == NowWorkOrigin.phone && pushDenied -> NowText.pushOffWarning to true
+        working && origin == NowWorkOrigin.phone && workCheckOff -> NowText.workCheckOffWarning to true
+        working && origin == NowWorkOrigin.phone && checkUnsent -> NowText.workCheckUnsent to true
         result != null -> result to false
+        !working && autoEnded != null -> autoEnded to false
         hasNoTeam -> NowText.workNeedsTeam to false
         else -> null
     }

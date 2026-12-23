@@ -131,11 +131,11 @@ class WP11MessagesReachTest {
     fun groupingFollowsTeamMineOrderAndSharedPeopleStandOnlyInTheFirstOverlap() {
         fun p(id: String, vararg teams: String) = PokeDirectoryEntry(id, "이름$id", null, isWorking = false, teamIDs = teams.toList())
         val people = listOf(p("a", "g-1"), p("b", "g-1", "g-2"), p("c", "g-9"), p("d", "g-3"), p("e", "g-2"))
-        val groups = listOf(GroupSummary("G-2", "주말 스터디"), GroupSummary("g-1", "소마 15기"), GroupSummary("g-3", null), GroupSummary("g-4", "빈 그룹"))
+        val groups = listOf(GroupSummary("G-2", "주말 스터디"), GroupSummary("g-1", "호두 연구소"), GroupSummary("g-3", null), GroupSummary("g-4", "빈 그룹"))
         val sections = MessagesDirectoryGrouping.sections(people, groups, "이름 없는 그룹")
         assertEquals(listOf("G-2", "g-1", "g-3", null), sections.map { it.teamID }, "team_mine 순서 · 빈 그룹 절 없음 · 겹치지 않는 사람은 맨 끝")
         assertEquals(listOf(listOf("b", "e"), listOf("a"), listOf("d"), listOf("c")), sections.map { s -> s.people.map { it.userID } })
-        assertEquals(listOf("주말 스터디 · 2명", "소마 15기 · 1명", "이름 없는 그룹 · 1명", "그 밖의 사람 · 1명"), sections.map { it.title })
+        assertEquals(listOf("주말 스터디 · 2명", "호두 연구소 · 1명", "이름 없는 그룹 · 1명", "그 밖의 사람 · 1명"), sections.map { it.title })
         assertEquals(people.size, sections.sumOf { it.people.size }, "한 사람은 한 번만 선다")
         // 기준선: 같은 사람 · 그룹 순서만 바꿈 — 두 그룹에 든 b 가 처음 겹치는 g-1 절로 간다.
         val swapped = MessagesDirectoryGrouping.sections(people, listOf(groups[1], groups[0], groups[2]), "이름 없는 그룹")
@@ -152,7 +152,7 @@ class WP11MessagesReachTest {
         ReachServer.person("u-jadu", "자두", working = false, teamIds = emptyList()),
     )
 
-    private fun groupTeamMine() = ReachServer.teamMine(GroupNowServer.group("g-2", "주말 스터디"), GroupNowServer.group("g-1", "소마 15기"))
+    private fun groupTeamMine() = ReachServer.teamMine(GroupNowServer.group("g-2", "주말 스터디"), GroupNowServer.group("g-1", "호두 연구소"))
 
     @Test
     fun newConversationSheetGroupsByTeamMineOrderKeepingSortFilterAndSearch(): Unit = runTest {
@@ -162,7 +162,7 @@ class WP11MessagesReachTest {
         }
         loadAll(r)
         val all = r.store.directorySections(r.store.visibleDirectory(""))!!
-        assertEquals(listOf("주말 스터디 · 2명", "소마 15기 · 1명", "그 밖의 사람 · 1명"), all.map { it.title })
+        assertEquals(listOf("주말 스터디 · 2명", "호두 연구소 · 1명", "그 밖의 사람 · 1명"), all.map { it.title })
         // 절 안 순서는 지금 정렬 그대로(근무 중 먼저 → 이름) · 라임은 처음 겹치는 g-2 절에만.
         assertEquals(listOf(listOf("u-bori", "u-lime"), listOf("u-mint"), listOf("u-jadu")), all.map { s -> s.people.map { it.userID } })
         // 근무 칸(빼기만) AND 이름 찾기.
@@ -204,7 +204,7 @@ class WP11MessagesReachTest {
 
         r.h.serverMode = TestServerMode.group
         r.server.directory = ReachServer.directory(ReachServer.person("u-in", "안", teamIds = listOf("g-1")))
-        r.server.teamMine = ReachServer.teamMine(GroupNowServer.group("g-1", "소마 15기"))
+        r.server.teamMine = ReachServer.teamMine(GroupNowServer.group("g-1", "호두 연구소"))
         r.h.session.recheckServerGate(ServerGateRecheckReason.appConfig)?.join()
         advanceUntilIdle()
         r.h.session.refreshProfile()
@@ -217,7 +217,7 @@ class WP11MessagesReachTest {
         advanceUntilIdle()
         assertEquals(loads + 1, r.h.count("app_user_directory"), "모드가 바뀌었는데 시간 문에 막혀 옛 명부를 쥐고 있다")
         assertTrue(r.store.directoryIsCurrentMode)
-        assertEquals(listOf("소마 15기 · 1명"), r.store.directorySections(r.store.visibleDirectory(""))!!.map { it.title })
+        assertEquals(listOf("호두 연구소 · 1명"), r.store.directorySections(r.store.visibleDirectory(""))!!.map { it.title })
         assertFalse(r.store.canReach("u-out"), "group 명부에 없는 사람(칸 없는 줄 · 줄 없음)은 읽기만")
         r.h.assertClean()
     }

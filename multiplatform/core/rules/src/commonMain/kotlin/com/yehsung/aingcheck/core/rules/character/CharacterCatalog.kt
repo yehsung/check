@@ -1,6 +1,9 @@
 // 원본: Sources/CheckCore/CharacterKit/CharacterCatalog.swift @ e4995a3a(이슬 · 빼빼로 · 흑우 · 루비 · 개발 · 지역 아잉이 · 선물 목록)
 package com.yehsung.aingcheck.core.rules.character
 
+import com.yehsung.aingcheck.core.rules.santa.SantaBossCopy
+import com.yehsung.aingcheck.core.rules.achievements.EventMission
+
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.character.BuiltInCharacterIds
 import com.yehsung.aingcheck.core.wire.character.RegionAingNames
@@ -145,28 +148,46 @@ class CharacterCatalog(entries: List<Entry>) {
         /** 조각 교환으로만 얻는 내장(흑우) — 뽑기 전용의 부분집합(얻는 길 문구 "조각 N개로 교환"). */
         fun isShardOnlyBuiltIn(id: String?): Boolean = BuiltInCharacterIds.isShardOnlyBuiltIn(id)
 
-        /** 미션 보상으로만 얻는 내장 — 도전 미션(개발 아잉이) · 이벤트 미션(순록 아잉이). */
+        /** 미션 보상으로만 얻는 내장 — 도전 미션(개발 아잉이) · 이벤트 미션(순록 아잉이) · 〔판 16〕 얻는 길이 아직 없는 잠긴 칸(눈사람). */
         fun isMissionRewardBuiltIn(id: String?): Boolean = BuiltInCharacterIds.isMissionRewardBuiltIn(id)
+        /** 〔판 16〕 잠긴 칸으로 먼저 보이는 캐릭터(눈사람 — '1월 공개 예정'). 미션 보상 갈래의 부분집합. */
+        fun isShowcaseLockedBuiltIn(id: String?): Boolean = BuiltInCharacterIds.isShowcaseLockedBuiltIn(id)
         fun isReindeerAing(id: String?): Boolean = BuiltInCharacterIds.isReindeerAing(id)
         /** 기간 이벤트 미션 보상으로만 얻는 내장(순록 아잉이) — 미션 보상의 부분집합. */
         fun isEventRewardBuiltIn(id: String?): Boolean = BuiltInCharacterIds.isEventRewardBuiltIn(id)
+        /** 〔12-21 · 번호 15〕 산타 보스전 보상(산타 아잉이) — 미션 보상의 부분집합. 잠긴 칸 글자는 [SantaBossCopy]. */
+        fun isSantaBossReward(id: String?): Boolean = BuiltInCharacterIds.isSantaBossReward(id)
         /** 이벤트 보상(순록 — 번호 12) 뜻 자리 목록. */
         val eventRewardBuiltInIDs: List<String> = BuiltInCharacterIds.eventRewardBuiltInIDs
 
-        /** 미션 보상 잠긴 칸의 아래 줄(자물쇠 옆) — 캐릭터마다(개발 = [DevAingMission] · 순록 = [ReindeerAingEvent]). */
-        fun missionRewardLockedCaption(id: String?): String =
-            if (isEventRewardBuiltIn(id)) ReindeerAingEvent.lockedCaption else DevAingMission.lockedCaption
+        /**
+         * 미션 보상 잠긴 칸의 아래 줄(자물쇠 옆) — 캐릭터마다(개발 = [DevAingMission] · 순록 = [ReindeerAingEvent] · 눈사람 = [SnowmanAingShowcase]).
+         * [event] = 그 캐릭터를 주는 이벤트 미션 줄(눈사람만 본다 — 행사 줄이 오면 '겨울 이벤트').
+         */
+        fun missionRewardLockedCaption(id: String?, event: EventMission? = null): String = when {
+            isShowcaseLockedBuiltIn(id) -> SnowmanAingShowcase.caption(event)
+            isSantaBossReward(id) -> SantaBossCopy.lockedCaption
+            isEventRewardBuiltIn(id) -> ReindeerAingEvent.lockedCaption
+            else -> DevAingMission.lockedCaption
+        }
 
         /**
          * 미션 보상 잠긴 칸의 얻는 길(누를 때 · 말풍선 · 읽기 이름) — 캐릭터마다. 개발 아잉이 글자('누적 근무 100시간')를 순록 칸에 쓰면 거짓이다.
          * 순록은 날짜로 갈린다(기간 중 '12/14~12/25 근무 20시간이면 받아요' · 끝난 뒤 '2026 크리스마스 이벤트 보상이에요').
          */
-        fun missionRewardLockedHint(id: String?, now: SwiftDate): String =
-            if (isEventRewardBuiltIn(id)) ReindeerAingEvent.lockedHint(now) else DevAingMission.lockedHint
+        fun missionRewardLockedHint(id: String?, now: SwiftDate, event: EventMission? = null): String = when {
+            isShowcaseLockedBuiltIn(id) -> SnowmanAingShowcase.hint(event)
+            isSantaBossReward(id) -> SantaBossCopy.lockedHint
+            isEventRewardBuiltIn(id) -> ReindeerAingEvent.lockedHint(now)
+            else -> DevAingMission.lockedHint
+        }
 
         /** [missionRewardLockedHint] 가 돌려줄 수 있는 글자 전부 — 미션 보상 캐릭터나 날짜 갈래를 더하면 여기에도 더한다. */
         val missionRewardLockedHints: List<String> =
-            listOf(DevAingMission.lockedHint, ReindeerAingEvent.lockedHintDuring, ReindeerAingEvent.lockedHintAfter)
+            listOf(
+                DevAingMission.lockedHint, ReindeerAingEvent.lockedHintDuring, ReindeerAingEvent.lockedHintAfter, SnowmanAingShowcase.lockedHint,
+                SantaBossCopy.lockedHint,
+            )
 
         /** 조각 교환 전용(흑우 — 번호 7) · 상점(루비 — 번호 8) · 개발(번호 9) 뜻 자리 목록. */
         val shardOnlyBuiltInIDs: List<String> = BuiltInCharacterIds.shardOnlyBuiltInIDs

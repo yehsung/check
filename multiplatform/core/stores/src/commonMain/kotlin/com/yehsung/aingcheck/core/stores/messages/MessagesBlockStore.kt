@@ -67,6 +67,7 @@ fun MessagesStore.blockPeer(peerID: String) {
             blockingPeerID = null
             // 차단 목록 화면은 다음에 설 때 서버에서 다시 받는다(지어내 넣지 않는다 — 별명·시각을 모른다).
             blocksLoaded = false
+            onPeerBlocked?.invoke(peerID)
         } catch (error: Throwable) {
             if (generation != context.generation) return@launch
             blockingPeerID = null
@@ -79,6 +80,18 @@ fun MessagesStore.blockPeer(peerID: String) {
             }
         }
     }
+}
+
+/**
+ * 〔판 15 · 배너 ··· §2-3〕 결과 한 줄을 화면 뿌리로 옮긴다 — 배너에서 연 신고 · 차단의 결과는 셸 토스트가 그리므로 메시지 탭 안에서 또 보이지 않게
+ * 스토어 문구를 비우고 돌려준다(글 · 오류인가). 문구가 없으면 null.
+ */
+fun MessagesStore.takeBlockNotice(): Pair<String, Boolean>? {
+    val text = blockNotice ?: return null
+    val isError = blockNoticeIsError
+    blockNotice = null
+    blockNoticeIsError = false
+    return text to isError
 }
 
 /** 차단 목록의 [차단 해제]. 성공하면 목록에서 그 줄을 빼고 숨김도 푼다. */

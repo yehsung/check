@@ -96,6 +96,25 @@ object TugRules {
 
     enum class Reason(val rawValue: String) { pull("pull"), time("time"), none("none") }
 
+    // 세 판 두 판(대표 #d_6SQBVdnxN5ur "한 판 20초 그대로, 세 판 중 두 판 이기기" · #d_kH9fVK4xqz7l "비긴 판도 한 판으로 치고, 세 판 끝나 같으면 비김")
+
+    /** 한 대결의 판 수 — 서버 `tug_rounds` · 맥 `TugRules.rounds` 와 같다. 먼저 두 판을 이기면 끝 · 세 판 뒤 이긴 판 수가 같으면 비김. */
+    const val rounds: Int = 3
+    /** 판 사이 쉼(ms) — 서버 `tug_round_break_ms` 와 같다(점수 · 3초 세기 포함). */
+    const val roundBreakMs: Int = 4_000
+
+    /** 세 판 승부 — 서버 `tug__rounds_judge` · 기준 `gen_judge.rounds_result`(rounds.tsv) · 맥 `TugRules.roundsResult` 와 같다. */
+    fun roundsResult(results: List<Result>, rounds: Int = TugRules.rounds): Result {
+        val need = rounds / 2 + 1
+        val played = results.filter { it != Result.none }
+        val c = played.count { it == Result.challengerWin }
+        val o = played.count { it == Result.opponentWin }
+        if (c >= need) return Result.challengerWin
+        if (o >= need) return Result.opponentWin
+        if (played.size >= rounds) return if (c > o) Result.challengerWin else if (o > c) Result.opponentWin else Result.draw
+        return Result.none
+    }
+
     /** [beat] = 결판 박자(pull) · 40(time) · −1(없음). [pos] = 그 시점 줄 자리(+ = 신청자 쪽). */
     data class Judgement(val result: Result, val reason: Reason, val beat: Int, val pos: Int)
 

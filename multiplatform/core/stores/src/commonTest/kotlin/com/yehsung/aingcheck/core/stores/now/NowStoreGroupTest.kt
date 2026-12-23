@@ -116,6 +116,27 @@ class NowStoreGroupTest {
 
     private val me = GroupNowServer.ME
 
+    /** 〔판 16 · 12-18 기능 조사 13번〕 근무가 저절로 끝났으면 근무 단추 아래 '언제 · 왜' 한 줄 — 옛 서버 · 근무 중 · 모르는 시각이면 없다. */
+    @Test
+    fun aWorkThatEndedByItselfSaysWhenAndWhy(): Unit = runTest {
+        fun off(lastAutoEnd: String) = Reply.Json(GroupNowServer.MY_WORK_OFF.dropLast(1) + ",\"last_auto_end\":$lastAutoEnd}")
+        // 13:20 KST = 04:20 UTC(서버는 +00:00 으로 싣는다).
+        val abandoned = rig { it.myWork = off("""{"ended_at":"2026-09-17T04:20:00+00:00","reason":"abandoned"}""") }
+        assertEquals("연결이 끊겨 13:20에 자동 종료됐어요", abandoned.store.autoEndLine)
+        val phone = rig { it.myWork = off("""{"ended_at":"2026-09-17T00:05:00+00:00","reason":"phone_no_reply"}""") }
+        assertEquals("확인 알림에 답이 없어 9:05에 자동 종료됐어요", phone.store.autoEndLine)
+        val unknown = rig { it.myWork = off("""{"ended_at":"2026-09-17T04:20:00+00:00","reason":"meteor"}""") }
+        assertEquals("13:20에 근무가 저절로 끝났어요", unknown.store.autoEndLine, "모르는 까닭은 접는다(아이폰과 같게)")
+        // 옛 서버(칸 없음) · null · 모양 틀림 · 시각 없음 — 아무것도 안 그린다.
+        assertNull(rig { it.myWork = Reply.Json(GroupNowServer.MY_WORK_OFF) }.store.autoEndLine)
+        assertNull(rig { it.myWork = off("null") }.store.autoEndLine)
+        assertNull(rig { it.myWork = off("\"sleep\"") }.store.autoEndLine)
+        assertNull(rig { it.myWork = off("""{"reason":"sleep"}""") }.store.autoEndLine)
+        // 근무 중이면(서버가 칸을 실어 보내도) 없다.
+        val working = rig { it.myWork = Reply.Json(GroupNowServer.MY_WORK_WORKING.dropLast(1) + ""","last_auto_end":{"ended_at":"2026-09-17T00:05:00+00:00","reason":"sleep"}}""") }
+        assertNull(working.store.autoEndLine)
+    }
+
     @Test
     fun boardMapsToMembershipCardsAndWorkingList(): Unit = runTest {
         val rig = rig { s ->
@@ -313,7 +334,7 @@ class NowStoreGroupTest {
     @Test
     fun selectingAnotherGroupLoadsItsBoardAndKeepsMyCard(): Unit = runTest {
         val rig = rig { s ->
-            s.groups = listOf(GroupNowServer.group("g-1", "주말 스터디", goal = 20), GroupNowServer.group("g-2", "소마 15기", goal = 40, adminManaged = true))
+            s.groups = listOf(GroupNowServer.group("g-1", "주말 스터디", goal = 20), GroupNowServer.group("g-2", "호두 연구소", goal = 40, adminManaged = true))
             s.boards["g-1"] = Reply.Json(GroupNowServer.board("g-1", listOf(GroupNowServer.member("u-mint", "민트", GroupNowServer.working("2026-09-17T00:55:00Z", 1, 1)))))
             s.boards["g-2"] = Reply.Json(GroupNowServer.board("g-2", listOf(GroupNowServer.member("u-coral", "코랄", GroupNowServer.working("2026-09-17T03:00:00Z", 1, 1)))))
         }
@@ -324,7 +345,7 @@ class NowStoreGroupTest {
         assertTrue(store.selectGroup("g-2"))
         advanceUntilIdle()
         assertEquals(listOf("g-1", "g-2"), rig.boardTeams(), "고르기 → 그 그룹 현황")
-        assertEquals(NowMembership("g-2", "소마 15기", 40, "member", adminManaged = true), store.membership)
+        assertEquals(NowMembership("g-2", "호두 연구소", 40, "member", adminManaged = true), store.membership)
         assertEquals(listOf("u-coral"), store.workingPeople(h.now()).filter { it.isTeammate }.map { it.id })
         assertEquals(40, store.myCard(h.now())?.goalHours, "목표 막대는 고른 그룹 목표를 따른다")
         assertEquals("g-2", h.session.profile?.selectedGroupID, "값의 주인은 세션 — 순위 탭 칩과 함께 움직인다")
@@ -347,7 +368,7 @@ class NowStoreGroupTest {
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         val gate3 = kotlinx.coroutines.CompletableDeferred<Unit>()
         val rig = rig { s ->
-            s.groups = listOf(GroupNowServer.group("g-1", "주말 스터디"), GroupNowServer.group("g-2", "소마 15기"), GroupNowServer.group("g-3", "야간반"))
+            s.groups = listOf(GroupNowServer.group("g-1", "주말 스터디"), GroupNowServer.group("g-2", "호두 연구소"), GroupNowServer.group("g-3", "야간반"))
             s.boards["g-1"] = Reply.Json(GroupNowServer.board("g-1", listOf(GroupNowServer.member("u-mint", "민트", GroupNowServer.working("2026-09-17T00:55:00Z", 1, 1)))))
             s.boards["g-2"] = Reply.Gate(gate, Reply.Json(GroupNowServer.board("g-2", listOf(GroupNowServer.member("u-coral", "코랄", GroupNowServer.working("2026-09-17T03:00:00Z", 1, 1))))))
         }
@@ -442,10 +463,10 @@ class NowStoreGroupTest {
     fun notMemberRereadsTeamMineAndMovesToTheFirstGroup(): Unit = runTest {
         var kicked = false
         val rig = rig { s ->
-            s.groups = listOf(GroupNowServer.group("g-1", "주말 스터디"), GroupNowServer.group("g-2", "소마 15기"))
+            s.groups = listOf(GroupNowServer.group("g-1", "주말 스터디"), GroupNowServer.group("g-2", "호두 연구소"))
             s.boards["g-2"] = Reply.Json(GroupNowServer.board("g-2", listOf(GroupNowServer.member("u-coral", "코랄", GroupNowServer.working("2026-09-17T03:00:00Z", 1, 1)))))
             s.teamMine = {
-                val rows = if (kicked) listOf(GroupNowServer.group("g-2", "소마 15기")) else s.groups
+                val rows = if (kicked) listOf(GroupNowServer.group("g-2", "호두 연구소")) else s.groups
                 Reply.Json("""{"status":"ok","mode":"group","teams":[${rows.joinToString(",")}],"requests_out":[]}""")
             }
         }
@@ -508,7 +529,7 @@ class NowStoreGroupTest {
         assertEquals(0, member.count("team_update"))
         member.h.assertClean()
 
-        val admin = rig { s -> s.groups = listOf(GroupNowServer.group("g-9", "소마 15기", role = "owner", adminManaged = true)) }
+        val admin = rig { s -> s.groups = listOf(GroupNowServer.group("g-9", "호두 연구소", role = "owner", adminManaged = true)) }
         assertFalse(admin.store.canEditGoal, "운영자 관리 그룹은 그룹장이어도 연필이 없다")
         admin.h.assertClean()
     }

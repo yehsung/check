@@ -198,8 +198,8 @@ fun EmptyStateView(
 /** 시트 머리: 왼쪽 ✕(닫는 길 하나) · 가운데 제목 — 새 키트 대리. ✕ 의 시험 표식 [KitTags.SHEET_CLOSE] 는 그대로. */
 @Deprecated("새 키트 components.kit.SheetHeader 로 옮긴다(COMPONENTS §5)", ReplaceWith("SheetHeader(title, onClose, closeLabel = closeLabel, closeEnabled = enabled)", "com.yehsung.aingcheck.ui.components.kit.SheetHeader"))
 @Composable
-fun SheetHeader(title: String, onClose: () -> Unit, closeLabel: String = "닫기", enabled: Boolean = true) =
-    KitSheetHeader(title, onClose, closeLabel = closeLabel, closeEnabled = enabled, closeModifier = Modifier.testTag(KitTags.SHEET_CLOSE))
+fun SheetHeader(title: String, onClose: () -> Unit, closeLabel: String = "닫기", enabled: Boolean = true, liquid: Boolean = false) =
+    KitSheetHeader(title, onClose, closeLabel = closeLabel, closeEnabled = enabled, closeModifier = Modifier.testTag(KitTags.SHEET_CLOSE), liquid = liquid)
 
 /** 목록 절 머리 — 새 키트 [KitSectionHeader] 대리(13/600 label2 · 글 시작 = 화면 20). 화면 가장자리에 바로 놓이는 자리라 옆 여백 16 을 더한다. */
 @Deprecated("새 키트 components.kit.SectionHeader 로 옮긴다(COMPONENTS §5)", ReplaceWith("SectionHeader(title, modifier, trailingText = trailing)", "com.yehsung.aingcheck.ui.components.kit.SectionHeader"))

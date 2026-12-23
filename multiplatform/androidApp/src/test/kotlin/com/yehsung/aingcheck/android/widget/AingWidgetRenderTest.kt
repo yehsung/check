@@ -113,12 +113,16 @@ class AingWidgetRenderTest {
     @Test
     fun facesRenderTheirValues() {
         AingWidgetRuntime.faces = sample
+        // 〔판 16 · 5번〕 큰 시계는 스스로 흐르는 Chronometer — 렌더 순간 = 시작 + 5시간 10분.
+        AingWidgetRuntime.nowMillis = { 1_789_610_000_000 + 18_600_000 }
         val small = texts(render(WorkingNowWidget(), AingWidgetSizes.small, "working-now-small"))
         assertTrue(small.toString(), small.containsAll(listOf("지금 근무 중", "6명", "새벽, 라떼, 구름 외 3명", "우리 팀 3 · 외 3명", "2분 전")))
         val medium = texts(render(WorkingNowWidget(), AingWidgetSizes.medium, "working-now-medium"))
         assertTrue(medium.toString(), medium.containsAll(listOf("근무 중", "6명", "우리 팀 3", "다른 팀 3", "새벽", "단비", "2:10", "부산")))
-        val today = texts(render(MyTodayWidget(), AingWidgetSizes.small, "my-today"))
+        val todayView = render(MyTodayWidget(), AingWidgetSizes.small, "my-today")
+        val today = texts(todayView)
         assertTrue(today.toString(), today.containsAll(listOf("근무 중", "5:10:00", "이번 주 24.8/40시간", "62%")))
+        assertEquals("큰 시계는 스스로 흐른다(Chronometer)", "5:10:00", allViews(todayView).filterIsInstance<android.widget.Chronometer>().single().text.toString())
         val todosM = texts(render(TodosWidget(), AingWidgetSizes.medium, "todos-medium"))
         assertTrue(todosM.toString(), todosM.containsAll(listOf("오늘 할 일", "남은 2개", "주간 보고 쓰기", "디자인 리뷰", "어제")))
         val todosL = texts(render(TodosWidget(), AingWidgetSizes.large, "todos-large"))
@@ -179,6 +183,17 @@ class AingWidgetRenderTest {
         assertTrue(todos.toString(), todos.containsAll(listOf("9월 17일 목 · 5개 중 1개 완료", "어제", "3일 전", "9일 전", "2분 전")))
         val limits = texts(render(AILimitsWidget(), AingWidgetSizes.medium, "snapshot-ai-limits"))
         assertTrue(limits.toString(), limits.containsAll(listOf("· Mac mini (A1B2)", "10분 전", "Claude", "27%", "0%", "56%", "없음", "8%")))
+
+        // 〔판 16 · 12-18 5번〕 근무가 끝났을 수 있는 때(스냅숏 + 2시간 30분)를 지나면 상태 줄 대신 한 마디 · 시계는 멈춘 값 · 명단은 그리지 않는다.
+        AingWidgetRuntime.nowMillis = { (at(-120.0 + 9_000.0).timeIntervalSince1970 * 1000).toLong() }
+        val lateView = render(MyTodayWidget(), AingWidgetSizes.small, "snapshot-my-today-expired")
+        val late = texts(lateView)
+        assertTrue(late.toString(), late.containsAll(listOf(AingWidgetText.reopenToRefresh, "7시간 38분")))
+        assertFalse(late.toString(), late.contains("근무 중"))
+        assertTrue("멈춘 값은 흐르지 않는다", allViews(lateView).none { it is android.widget.Chronometer })
+        val stale = texts(render(WorkingNowWidget(), AingWidgetSizes.medium, "snapshot-working-now-stale"))
+        assertTrue(stale.toString(), stale.contains(AingWidgetText.reopenToRefresh))
+        assertFalse(stale.toString(), stale.any { it == "민트" || it == "6명" })
 
         AingWidgetRuntime.faces = AingWidgetSnapshotFaces { null }
         val signedOut = texts(render(WorkingNowWidget(), AingWidgetSizes.medium, "snapshot-working-now-signed-out"))

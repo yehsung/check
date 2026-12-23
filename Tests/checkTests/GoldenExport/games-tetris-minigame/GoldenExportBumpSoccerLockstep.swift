@@ -25,7 +25,7 @@ extension GoldenExportBumpSoccer {
         ])
     }
 
-    static func digits(_ values: [UInt8]) -> J { .string(values.map { String($0) }.joined()) }
+    static func digits(_ values: [UInt16]) -> J { .string(values.map { String($0) }.joined()) }
 
     static func pair(_ a: Int64, _ b: Int64) -> J { J.ints([a, b]) }
 
@@ -33,21 +33,21 @@ extension GoldenExportBumpSoccer {
 
     /// 손으로 짠 장(파이썬 고정물의 같은 id 와 같은 값 — 잘리기 전 입력).
     static func wireHandFrames() -> [(String, LockstepWireFrame)] {
-        func f(_ side: Int64, _ seq: Int64, _ cur: Int64, _ m: Int64, _ e: Int64, _ h: Int64, _ g0: (Int64, [UInt8], Int64),
-               _ g1: (Int64, [UInt8], Int64), _ k: LockstepCheckpoint? = nil) -> LockstepWireFrame {
+        func f(_ side: Int64, _ seq: Int64, _ cur: Int64, _ m: Int64, _ e: Int64, _ h: Int64, _ g0: (Int64, [UInt16], Int64),
+               _ g1: (Int64, [UInt16], Int64), _ k: LockstepCheckpoint? = nil) -> LockstepWireFrame {
             LockstepWireFrame(side: side, seq: seq, cur: cur, lead10: m, echo: e, holdMs: h, acks: [g0.2, g1.2],
                               held: LockstepWireRun(start: g0.0, values: g0.1), edge: LockstepWireRun(start: g1.0, values: g1.1), checkpoint: k)
         }
-        let z: [UInt8] = []
-        func rep(_ v: UInt8, _ n: Int) -> [UInt8] { Array(repeating: v, count: n) }
+        let z: [UInt16] = []
+        func rep(_ v: UInt16, _ n: Int) -> [UInt16] { Array(repeating: v, count: n) }
         return [
             ("empty-both", f(0, 1, 0, 0, -1, 0, (1, z, 0), (1, z, 0))),
             ("empty-mid", f(1, 7, 55, 3, 4, 12, (60, z, 59), (64, z, 63))),
             ("countdown-first", f(0, 1, 0, 0, -1, 0, (1, rep(0, 4), 4), (1, rep(0, 8), 8))),
             ("single", f(1, 12, 300, -5, 11, 9, (296, [3], 300), (300, [2], 304))),
             ("jump-kick-same", f(0, 40, 1_200, 14, 38, 17, (1_190, rep(2, 5) + rep(1, 3), 1_196), (1_194, [0, 0, 3, 0, 1, 2], 1_200))),
-            ("alternating", f(0, 99, 2_400, 0, 98, 33, (2_390, Array([[UInt8]](repeating: [0, 1], count: 10).joined()), 2_400),
-                              (2_394, Array([[UInt8]](repeating: [1, 0], count: 10).joined()), 2_404))),
+            ("alternating", f(0, 99, 2_400, 0, 98, 33, (2_390, Array([[UInt16]](repeating: [0, 1], count: 10).joined()), 2_400),
+                              (2_394, Array([[UInt16]](repeating: [1, 0], count: 10).joined()), 2_404))),
             ("max-128", f(1, 500, 9_000, 200, 499, 0, (8_870, rep(1, 40) + rep(2, 40) + rep(0, 48), 8_990), (8_874, rep(0, 127) + [2], 8_994))),
             ("clip-oldest", f(0, 501, 9_100, -200, 500, 400, (8_900, rep(1, 60) + rep(3, 80), 8_990), (8_904, [1] + rep(0, 128) + [2], 8_994))),
             ("k-max", f(1, 31, 721, 7, 30, 16, (712, rep(2, 13), 717), (716, rep(0, 13), 721), LockstepCheckpoint(tick: 720, fingerprint: .max))),
@@ -63,11 +63,11 @@ extension GoldenExportBumpSoccer {
     static func wireRandomFrames() -> [(String, LockstepWireFrame)] {
         var r = SimRandom(20_261_207)
         return (0..<8).map { i in
-            var v0: [UInt8] = []
+            var v0: [UInt16] = []
             let n0 = Int(r.next() % 141)
-            while v0.count < n0 { v0 += Array(repeating: UInt8(r.next() % 4), count: Int(1 + r.next() % 30)) }
+            while v0.count < n0 { v0 += Array(repeating: UInt16(r.next() % 4), count: Int(1 + r.next() % 30)) }
             v0 = Array(v0.prefix(n0))
-            let v1: [UInt8] = (0..<Int(r.next() % 60)).map { _ in [0, 0, 0, 0, 1, 2, 3][Int(r.next() % 7)] }
+            let v1: [UInt16] = (0..<Int(r.next() % 60)).map { _ in [0, 0, 0, 0, 1, 2, 3][Int(r.next() % 7)] }
             let s0 = Int64(r.next() % 9_000) + 1
             let s1 = Int64(r.next() % 9_000) + 1
             let k = r.next() % 3 == 0 ? LockstepCheckpoint(tick: 120 * Int64(1 + r.next() % 90), fingerprint: r.next()) : nil

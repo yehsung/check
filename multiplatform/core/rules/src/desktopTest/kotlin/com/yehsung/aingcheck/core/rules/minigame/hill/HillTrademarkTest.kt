@@ -22,8 +22,11 @@ class HillTrademarkTest {
     )
     private val skippedDirs = setOf("build", ".gradle", ".kotlin", ".idea", "out", "node_modules")
 
+    /** 안에 넣은 그림(data:…;base64,…)의 글자는 이름이 아니다 — 무작위 글자에 우연히 낀 조각을 지운 뒤 센다(12-21 산타 판 그림에서 실측). */
+    private val embeddedImage = Regex("""data:[a-z0-9/+.-]+;base64,[A-Za-z0-9+/=]+""")
+
     private fun hits(text: String): Int {
-        val folded = text.lowercase()
+        val folded = embeddedImage.replace(text, "").lowercase()
         var count = 0
         for (needle in needles) {
             var from = folded.indexOf(needle)
@@ -72,6 +75,9 @@ class HillTrademarkTest {
     @Test
     fun detectorCatchesEveryForm() {
         assertEquals(1, hits("HILL" + " CLIMB"))
+        // 그림 글자 속 우연한 조각은 세지 않되, 그림 밖의 이름은 그대로 잡는다.
+        assertEquals(0, hits("const IMG={\"bg\": \"data:image/webp;base64,AbW" + "iiQ9+/xY=\"}"))
+        assertEquals(1, hits("data:image/png;base64,AAAA \"W" + "ii Sports\""))
         assertEquals(1, hits("Hill" + "Climb Racing"))
         assertEquals(1, hits("힐" + "클라임"))
         assertEquals(1, hits("HEAD" + " SOCCER"))

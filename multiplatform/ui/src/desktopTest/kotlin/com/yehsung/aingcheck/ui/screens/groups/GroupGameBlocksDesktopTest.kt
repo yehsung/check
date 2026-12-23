@@ -98,10 +98,11 @@ class GroupGameBlocksDesktopTest {
             setContent { frame { GroupSettingsScreen(r.store, actions) }() }
             waitForIdle()
             onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsNotEnabled()
-            // 〔12-11 내림〕 내린 게임(윷놀이 · 줄다리기)은 줄이 없다. 〔12-12〕 언덕 드라이브 · 박치기 축구도.
-            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.yut)).assertCountEquals(0)
-            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.tug)).assertCountEquals(0)
-            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.hill)).assertCountEquals(0)
+            // 〔12-12〕 내린 언덕 드라이브 · 박치기 축구는 줄이 없다. 〔12-18 다시 엶 · #d_uplcKyndgOiX〕 윷놀이 · 줄다리기 줄은 다시 선다.
+            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.yut)).assertCountEquals(1)
+            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.tug)).assertCountEquals(1)
+            // 〔판 18 다시 엶 · #d_I46mw2DgbD4Q〕 언덕 드라이브 줄도 다시 선다 — 남은 내림은 박치기 축구.
+            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.hill)).assertCountEquals(1)
             onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.bumpSoccer)).assertCountEquals(0)
             onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.gomoku)).performScrollTo().assertIsOff().performClick()
             onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.tetris)).performScrollTo().performClick()
@@ -153,13 +154,13 @@ class GroupGameBlocksDesktopTest {
      */
     @Test
     fun newThreeAlreadyBlockedStayOnTheServerButNeverShow() = runTest {
-        val owner = rig("owner", blocks = """["hill","bump_soccer"]""")
-        val member = rig("member", blocks = """["hill","bump_soccer"]""")
-        val memberMixed = rig("member", blocks = """["chess","hill"]""")
+        // 〔판 18〕 언덕은 다시 열어 남은 내린 게임은 박치기 축구 하나다.
+        val owner = rig("owner", blocks = """["bump_soccer"]""")
+        val member = rig("member", blocks = """["bump_soccer"]""")
+        val memberMixed = rig("member", blocks = """["chess","bump_soccer"]""")
         runComposeUiTest {
             setContent { frame { GroupSettingsScreen(owner.store, actions) }() }
             waitForIdle()
-            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.hill)).assertCountEquals(0)
             onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.bumpSoccer)).assertCountEquals(0)
             for (key in listOf("tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong")) {
                 onNodeWithTag(GroupGameBlockTags.row(key)).performScrollTo().assertIsOff()
@@ -170,7 +171,7 @@ class GroupGameBlocksDesktopTest {
         }
         advanceUntilIdle()
         assertEquals(1, owner.patches().size)
-        assertEquals(true, owner.patches()[0].contains(""""p_patch":{"game_blocks":["gomoku","hill","bump_soccer"]}"""), owner.patches()[0])
+        assertEquals(true, owner.patches()[0].contains(""""p_patch":{"game_blocks":["gomoku","bump_soccer"]}"""), owner.patches()[0])
         runComposeUiTest {
             setContent { frame { GroupSettingsScreen(member.store, actions) }() }
             waitForIdle()
@@ -191,8 +192,9 @@ class GroupGameBlocksDesktopTest {
      */
     @Test
     fun allOffKeepsAlreadyBlockedTakenDownKeys() = runTest {
-        val onlyHidden = rig("owner", blocks = """["hill","bump_soccer"]""")
-        val mixed = rig("owner", blocks = """["chess","hill","bump_soccer"]""")
+        // 〔판 18〕 언덕은 다시 열어 남은 내린 게임은 박치기 축구 하나다.
+        val onlyHidden = rig("owner", blocks = """["bump_soccer"]""")
+        val mixed = rig("owner", blocks = """["chess","bump_soccer"]""")
         runComposeUiTest {
             setContent { frame { GroupSettingsScreen(onlyHidden.store, actions) }() }
             waitForIdle()
@@ -215,8 +217,8 @@ class GroupGameBlocksDesktopTest {
         advanceUntilIdle()
         assertEquals(emptyList(), onlyHidden.patches())
         assertEquals(1, mixed.patches().size)
-        assertEquals(true, mixed.patches()[0].contains(""""p_patch":{"game_blocks":["hill","bump_soccer"]}"""), mixed.patches()[0])
-        assertEquals(listOf("hill", "bump_soccer"), mixed.store.gameBlocks)
+        assertEquals(true, mixed.patches()[0].contains(""""p_patch":{"game_blocks":["bump_soccer"]}"""), mixed.patches()[0])
+        assertEquals(listOf("bump_soccer"), mixed.store.gameBlocks)
     }
 
     // 없으면: 그룹원에게 체크 · 저장이 서거나(서버 forbidden) · 막은 게임을 볼 길이 없거나 · 스위치가 꺼졌는데 칸이 선다.

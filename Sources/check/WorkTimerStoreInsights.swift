@@ -43,7 +43,7 @@ extension WorkTimerStore {
     /// 2026-09-22 사고: CFPrefs 가 죽은 맥에서 읽기가 nil 을 주자 이 함수가 새 UUID 를 만들었고,
     /// `defaults.set` 도 조용히 실패해(앱 로그 `Couldn't write values for keys ("check.deviceID") …
     /// Path not accessible`) 실행마다 새 ID 가 났다. 그 유령 ID 로 토큰 사용량이 올라가
-    /// `token_usage_board` 의 기기 합산(group by user_id)이 128.9억을 258억으로 두 배 부풀렸다.
+    /// `token_usage_board` 의 기기 합산(group by user_id)이 실제의 두 배로 부풀렸다.
     /// 유령 기기 행 하나가 순위표를 두 배로 만드는 데 비해, 그 실행에서 집계를 한 번 거르는 비용은 싸다.
     ///
     /// 확인은 두 단계다. 되읽기만으로는 부족하다 — CFPrefs 는 디스크 쓰기가 실패해도 방금 `set` 한 값을

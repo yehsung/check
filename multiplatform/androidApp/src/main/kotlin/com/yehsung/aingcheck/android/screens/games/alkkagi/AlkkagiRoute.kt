@@ -19,5 +19,9 @@ fun AlkkagiRoute(store: GamesStore, myUserID: String?, myName: String?, onBack: 
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    GamesAlkkagiScreen(store, alkkagi, myUserID, myName, rememberDisplayRefreshHz(), modifier, onBack, rememberReduceMotion(), myCharacterID = myCharacterID)
+    // 〔판 16 · 3번〕 내 판이 흐르면(놓기 · 겨누기 · 구르기) 뒤로 가기가 '나가면 져요'를 먼저 묻는다(연습 · 관전 · 끝난 판은 묻지 않는다).
+    val back = com.yehsung.aingcheck.android.screens.games.rememberDuelLeaveGuard(
+        com.yehsung.aingcheck.core.stores.games.DuelLeaveRules.alkkagi(alkkagi.state), onBack,
+    )
+    GamesAlkkagiScreen(store, alkkagi, myUserID, myName, rememberDisplayRefreshHz(), modifier, back, rememberReduceMotion(), myCharacterID = myCharacterID)
 }

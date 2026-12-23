@@ -7,6 +7,9 @@
 //  ④ 서버에 기능이 없으면 그 절이 통째로 빠진다(INV-MeMissionsView-ea2bbdd7): 일일 없는 응답 → 일일 카드 0
 package com.yehsung.aingcheck.ui.missions
 
+import com.yehsung.aingcheck.core.stores.me.dailyMissionSection
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.performClick
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -129,6 +132,37 @@ class MissionsScreenDesktopTest {
         shows = true
         waitForIdle()
         onNodeWithTag(MissionTags.RUBY_BALANCE).assertContentDescriptionEquals("루비 ${s.rubyBalance}개")
+    }
+
+    /** 〔판 16 · 12-18 기능 조사 17번〕 아직 안 한 일일 줄을 누르면 그 게임으로 — 받을 수 있는 줄 · 받은 줄 · 손잡이가 없는 조립은 누를 수 없다. */
+    @Test
+    fun unfinishedDailyRowsOpenTheirGameAndTheRestStayPut() = runDesktopComposeUiTest(W, 3200) {
+        val s = store()
+        val opened = mutableListOf<com.yehsung.aingcheck.core.stores.me.MissionDestination>()
+        var withOpener by mutableStateOf(true)
+        val opener = MissionOpener(isOpen = { true }, open = { opened += it })
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalMissionOpener provides (if (withOpener) opener else null)) {
+                W4cDesktopSnapshots.frame(false, W, 3200) { MeMissionsContent(s, scrolls = false) }()
+            }
+        }
+        waitForIdle()
+        val rows = (s.dailyMissionSection as com.yehsung.aingcheck.core.stores.me.MeDailyMissionSection.Loaded).rows
+        val inProgress = com.yehsung.aingcheck.core.rules.achievements.AchievementStatus.RowState.inProgress
+        val expected = rows.filter { it.row.state == inProgress }.mapNotNull { m ->
+            com.yehsung.aingcheck.core.stores.me.MissionDestinations.daily(m.game) { k -> com.yehsung.aingcheck.core.stores.me.MissionDestinations.hasDoor(k, s.context.meLinks) }?.let { m.key to it }
+        }
+        assertTrue(expected.isNotEmpty(), "픽스처에 아직 안 한 게임 줄이 하나는 있어야 잰다")
+        for ((key, destination) in expected) {
+            opened.clear()
+            onNodeWithTag(MissionTags.row(key)).performClick()
+            assertEquals(listOf(destination), opened, key)
+        }
+        val clickable = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        for (m in rows.filter { it.row.state != inProgress }) onNodeWithTag(MissionTags.row(m.key)).assert(clickable.not())
+        withOpener = false
+        waitForIdle()
+        for ((key, _) in expected) onNodeWithTag(MissionTags.row(key)).assert(clickable.not())
     }
 
     @Test

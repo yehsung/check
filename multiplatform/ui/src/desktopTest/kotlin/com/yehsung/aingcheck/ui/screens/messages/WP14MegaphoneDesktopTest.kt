@@ -124,7 +124,7 @@ internal object WP14Scenes {
         return store
     }
 
-    val twoGroups = { second: String -> listOf(group("g-1", "소마 15기"), group("g-2", second, role = "owner")) }
+    val twoGroups = { second: String -> listOf(group("g-1", "호두 연구소"), group("g-2", second, role = "owner")) }
 }
 
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -154,7 +154,7 @@ class WP14MegaphoneDesktopTest {
 
     /** 지난 확성기([내 그룹 전부]): 칩 · 줄 그룹 꼬리표 · g-2 그룹장의 [내리기]. [ownerOfSecond] 가 기준선 손잡이(역할 하나). */
     private fun feedStore(ownerOfSecond: Boolean) = WP14Scenes.store(
-        groups = listOf(WP14Scenes.group("g-1", "소마 15기"), WP14Scenes.group("g-2", "주말 스터디", role = if (ownerOfSecond) "owner" else "member")),
+        groups = listOf(WP14Scenes.group("g-1", "호두 연구소"), WP14Scenes.group("g-2", "주말 스터디", role = if (ownerOfSecond) "owner" else "member")),
         select = "g-2",
         feed = feedRows(),
     )
@@ -224,7 +224,7 @@ class WP14MegaphoneDesktopTest {
 
     @Test
     fun singleGroupIsFixedAndPersonalIsOff() {
-        val single = WP14Scenes.store(groups = listOf(WP14Scenes.group("g-1", "소마 15기")))
+        val single = WP14Scenes.store(groups = listOf(WP14Scenes.group("g-1", "호두 연구소")))
         runComposeUiTest {
             setContent { sheet(single)() }
             waitForIdle()

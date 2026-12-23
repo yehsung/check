@@ -291,13 +291,14 @@ private fun ReversiActionBar(reversi: ReversiStore, chrome: GamesReversiMatchChr
                         reversi.restartAIMatch()
                     }
                 }
-                // 두 단추는 같은 높이 — 한 줄에 안 들어가는 큰 글자에서는 위아래로.
-                if (row.showsPlayAgain && reversiLargeFont()) {
+                // 두 단추는 같은 높이 — 한 줄에 안 들어가는 큰 글자에서는 위아래로. 〔판 15〕 쉬는 중인 게임은 [다시] 없이.
+                val showsAgain = row.showsPlayAgain && !com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff.current
+                if (showsAgain && reversiLargeFont()) {
                     Column(padding, verticalArrangement = Arrangement.spacedBy(10.dp)) { again(Modifier); lobby(Modifier) }
                 } else {
                     Row(padding, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         lobby(Modifier.weight(1f))
-                        if (row.showsPlayAgain) again(Modifier.weight(1.4f))
+                        if (showsAgain) again(Modifier.weight(1.4f))
                     }
                 }
             }

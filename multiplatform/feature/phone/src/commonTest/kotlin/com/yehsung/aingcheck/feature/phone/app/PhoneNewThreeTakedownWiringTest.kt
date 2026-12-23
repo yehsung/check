@@ -4,6 +4,8 @@
 //  ② 폰 허브가 여는 미니게임 목록에서 언덕 드라이브가 빠진다(PhoneAppModel 조립) → 게임 탭을 열어도 언덕 순위표 · 문 · 로비를 묻지 않는다.
 //  ③ `games/hill` 링크는 화면을 쌓지 않고 게임 탭 첫 화면으로 접힌다.
 // 기준선: 같은 하네스에서 깃발을 켜면(내리기 전 조립) 두 스토어가 서고 허브 목록에 언덕이 있다 — 위 단언이 늘 참인 게 아니다.
+// 〔판 18 · #d_I46mw2DgbD4Q〕 언덕 묘기 코스를 다시 열었다 — 언덕은 코드 내림에서 빠지고 서버 스위치(hill_stunt · hill_duel)와 1:1 문이 막는다.
+//   그래서 이 묶음은 '박치기 축구만 코드로 내린 채 · 언덕은 다시 선다'를 잰다(아이폰 V1025NewThreeTakedownTests 는 언덕을 내린 동안만 돌아 저절로 쉰다).
 package com.yehsung.aingcheck.feature.phone.app
 
 import com.yehsung.aingcheck.core.net.realtime.RealtimeLinkConstants
@@ -68,8 +70,13 @@ class PhoneNewThreeTakedownWiringTest {
 
     @Test
     fun theThreeAreDownInTheSwitch() {
-        for (key in listOf(GameBlockKeys.hill, GameBlockKeys.bumpSoccer, "tank")) assertTrue(GamesTakedown.hides(key), "$key 가 내린 목록에 없다")
-        assertFalse(androidLike.hillDuelEnabled)
+        assertTrue(GamesTakedown.hides(GameBlockKeys.bumpSoccer), "박치기 축구가 내린 목록에 없다")
+        // 〔판 18〕 언덕은 코드 내림에서 빠졌다 — 막는 것은 서버 스위치 hill_stunt · hill_duel 과 1:1 문.
+        assertFalse(GamesTakedown.hides(GameBlockKeys.hill), "언덕이 아직 코드로 내려 있다")
+        // 〔12-18 · #d_n2D4WxXkAbNo〕 탱크는 혼자 판만 내린 채다(1:1 은 서버 게임 스위치 `tank_duel` 이 막는다 — 아이폰 hiddenSolo 와 같은 꼴).
+        assertTrue(GamesTakedown.hidesSolo("tank"), "혼자 탱크가 내린 목록에 없다")
+        assertFalse(GamesTakedown.hides("tank"), "탱크 1:1 까지 통째로 내렸다")
+        assertTrue(androidLike.hillDuelEnabled, "언덕 1:1 스토어가 다시 서야 한다(문은 서버가 막는다)")
         assertFalse(androidLike.bumpSoccerDuelEnabled)
     }
 
@@ -79,17 +86,16 @@ class PhoneNewThreeTakedownWiringTest {
         val transport = FakeTransport()
         val h = rig(androidLike, transport)
         val app = h.app
-        assertNull(app.hillDuel)
+        // 〔판 18〕 언덕 1:1 스토어 · 초인종 자리는 다시 선다(문 · 스위치는 서버) — 박치기 축구만 비어 있다.
+        assertNotNull(app.hillDuel)
         assertNull(app.bumpSoccer)
-        assertNull(app.realtime.hillDuel, "'hill_duel' 초인종 받는 자리가 이어졌다")
+        assertNotNull(app.realtime.hillDuel, "'hill_duel' 초인종 받는 자리가 없다")
         assertNull(app.realtime.bumpSoccer, "'bump_soccer' 초인종 받는 자리가 이어졌다")
-        assertNull(app.games.hillDuel)
+        assertNotNull(app.games.hillDuel)
         assertNull(app.games.bumpSoccer)
-        assertFalse(app.games.hillDuelEntryVisible)
         assertFalse(app.games.bumpSoccerEntryVisible)
         assertEquals(MiniGameExposure.phoneVisible, app.games.miniGames.visibleKinds, "폰 허브 목록 = 증거 깃발 − 내린 게임")
-        assertFalse(MiniGameKind.hill in app.games.miniGames.visibleKinds, "폰 허브 목록에 언덕 드라이브")
-        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy), app.games.miniGames.visibleKinds)
+        assertTrue(MiniGameKind.hill in app.games.miniGames.visibleKinds, "폰 허브 목록에 언덕 드라이브가 다시 서야 한다")
 
         app.games.appDidBecomeActive()
         app.games.hubDidAppear()
@@ -103,23 +109,20 @@ class PhoneNewThreeTakedownWiringTest {
         advanceTimeBy(3_000)
         runCurrent()
         val names = h.rpcNames()
-        assertTrue(names.none { it.startsWith("hill_duel") || it.startsWith("bump_soccer") }, "내린 게임 요청이 나갔다: $names")
+        assertTrue(names.none { it.startsWith("bump_soccer") }, "내린 게임 요청이 나갔다: $names")
         val boards = h.boardGames()
         assertTrue(boards.isNotEmpty(), "시험 조립: 게임 탭이 다른 게임 순위표는 받아야 한다(기준선)")
-        assertFalse("hill" in boards || "tank" in boards, "게임 탭이 내린 게임 순위표를 받았다: $boards")
-        // 미니게임 판을 열려 해도 허브가 받지 않는다(칸이 없는 게임 — 링크 · 남은 경로 대비).
-        app.games.miniGames.openScreen(MiniGameKind.hill)
-        assertNull(app.games.miniGames.activeKind, "언덕 판이 열렸다")
+        assertFalse("tank" in boards, "게임 탭이 내린 게임(혼자 탱크) 순위표를 받았다: $boards")
     }
 
-    /** ③ `games/hill` 링크는 화면을 쌓지 않고 게임 탭 첫 화면으로 · 다른 미니게임 링크는 그대로. */
+    /** ③ 〔판 18〕 `games/hill` 링크는 다시 언덕 판으로 간다(판 화면 문이 서버 스위치 hill_stunt 를 본다) · 다른 미니게임 링크도 그대로. */
     @Test
     fun hillLinkFoldsToTheGamesTab() = runTest {
         val h = rig(androidLike)
         val app = h.app
         app.router.drainRequests()
         app.openRoute(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.hill)))
-        assertEquals(listOf<PhoneNavRequest>(PhoneNavRequest.Open(PhoneRouteTarget.Games(GamesRouteRequest.Games))), app.router.drainRequests())
+        assertEquals(listOf<PhoneNavRequest>(PhoneNavRequest.Open(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.hill)))), app.router.drainRequests())
         app.openRoute(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.crossy)))
         assertEquals(listOf<PhoneNavRequest>(PhoneNavRequest.Open(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.crossy)))), app.router.drainRequests())
     }

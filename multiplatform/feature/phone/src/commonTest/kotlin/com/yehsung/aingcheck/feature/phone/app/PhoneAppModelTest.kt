@@ -131,7 +131,7 @@ class PhoneAppModelTest {
      */
     @Test
     fun assemblyWiresTheNowDirectoryToSettleTheTargetFocusedSentence() = runTest {
-        val focused = "3e240c02-8972-478e-a674-014f498a641b"
+        val focused = "3e111111-0000-4000-8000-0000000000b2"
         val directory7 = RepoFiles.readText("Tests/checkTests/Fixtures/directory-rpc/app_user_directory__current_7col.json")
         val directory8 = RepoFiles.readText("Tests/checkTests/Fixtures/directory-rpc/app_user_directory__draft_8col.json")
         var directory = directory7
@@ -171,7 +171,7 @@ class PhoneAppModelTest {
      */
     @Test
     fun assemblyHandsTheNowTabTheMessagesFocusSet() = runTest {
-        val focused = "3e240c02-8972-478e-a674-014f498a641b"
+        val focused = "3e111111-0000-4000-8000-0000000000b2"
         val directory7 = RepoFiles.readText("Tests/checkTests/Fixtures/directory-rpc/app_user_directory__current_7col.json")
         val directory8 = RepoFiles.readText("Tests/checkTests/Fixtures/directory-rpc/app_user_directory__draft_8col.json")
         var directory = directory7

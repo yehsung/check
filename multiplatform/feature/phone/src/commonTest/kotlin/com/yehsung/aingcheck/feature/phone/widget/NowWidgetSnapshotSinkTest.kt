@@ -77,6 +77,21 @@ class NowWidgetSnapshotSinkTest {
         assertFalse(assertNotNull(h.widgetFile.bytes).decodeToString().contains("scope"), "legacy 소속 있음 스냅숏에 범위 키를 싣지 않는다")
     }
 
+    /** 〔판 16 · 12-18 5번〕 이 폰이 연 근무면 늦어도 끝나는 때(다음 확인 + 10분)를 싣는다 — 맥 근무(출처 mac)는 싣지 않는다. */
+    @Test
+    fun phoneWorkCarriesItsLatestEnd() = runTest {
+        val h = rig()
+        h.app.now.refresh()
+        advanceUntilIdle()
+        assertNull(assertNotNull(snapshot(h).me).tickUntil, "폰이 연 근무가 아니면 싣지 않는다")
+        val checkAt = SwiftDate(1_789_628_000.0)
+        h.app.now.phoneSession = com.yehsung.aingcheck.core.stores.now.NowPhoneSession("s-1", com.yehsung.aingcheck.core.stores.now.NowWorkOrigin.phone, checkAt = checkAt)
+        h.app.now.refresh()
+        advanceUntilIdle()
+        assertEquals(checkAt.addingTimeInterval(600.0), assertNotNull(snapshot(h).me).tickUntil)
+        assertTrue(assertNotNull(h.widgetFile.bytes).decodeToString().contains("tickUntil"))
+    }
+
     /**
      * 사람 · 할 일 칸(W2-f 검증 7차 지적: 앞 시험은 이름과 달리 근무 중 사람을 빈 목록만 보고 할 일을 재지 않았다). 팀원은 경과 시작 시각과 얼굴
      * 캐릭터를 싣고, 다른 팀 사람은 근무 여부만(경과 시각 없음 — 남의 근무 길이를 위젯에 퍼뜨리지 않는다). 할 일은 지금 계정 파일의 줄.

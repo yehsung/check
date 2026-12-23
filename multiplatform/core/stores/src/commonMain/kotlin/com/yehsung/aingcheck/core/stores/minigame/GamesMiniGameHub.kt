@@ -5,6 +5,7 @@
 //  폰 1.0.14 허브에는 아직 없다. G §8-16·6차 지시 "길건너·역대 순위·[오늘|역대] 상태도 스토어에" 로 허브에 더했다.)
 package com.yehsung.aingcheck.core.stores.minigame
 
+import com.yehsung.aingcheck.core.net.sendMessage
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,6 +30,7 @@ import com.yehsung.aingcheck.core.stores.games.MobileLoadKnowledge
 import com.yehsung.aingcheck.core.stores.tetris.delayMillis
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.SwiftDate
+import com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal
 import com.yehsung.aingcheck.core.wire.models.MiniGameAllTimeEntry
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardEntry
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
@@ -93,11 +95,33 @@ data class GamesPendingSubmit(
     val nextRetryAt: SwiftDate? = null,
     val heldUntilTrigger: Boolean = false,
 ) {
-    /** 이 인편이 죽는 시각 — 토큰 발급 시각과 판이 끝난 시각 중 이른 쪽 + TTL. 토큰 없는 인편도 30분이 지나면 다른 날 순위표에 올라갈 수 있어 같은 수명이다. */
-    fun deadline(ttlSeconds: Double): SwiftDate = minOf(recordedAt, tokenIssuedAt ?: recordedAt).addingTimeInterval(ttlSeconds)
+    /**
+     * 〔12-18 미니게임 끊긴 점수 · 인계 minigame-offline-1218〕 이 인편이 죽는 시각 = **그 판이 끝난 한국 날의 끝(자정)**.
+     * 예전엔 토큰 발급 · 판 끝 + 30분이라, 서버가 몇 시간 멈춘 사이 끝낸 판(대표 테트리스 446,568점)이 다시 닿기 전에 버려졌다.
+     * 자정까지만 두는 까닭: 서버는 받은 날(오늘)에 적는다 — 어제 판이 오늘 순위에 들어가지 않게.
+     */
+    val dayEnd: SwiftDate get() = TeamWeeklyGoal.koreanDayStart(recordedAt).addingTimeInterval(86_400.0)
 
-    fun isExpired(now: SwiftDate, ttlSeconds: Double): Boolean = now >= deadline(ttlSeconds)
+    fun isExpired(now: SwiftDate): Boolean = now >= dayEnd
+
+    /** 실은 토큰이 서버 TTL(30분)에 닿을 참이다(〔12-18 맞춤 ③〕 [GamesMiniGameHub.tokenStaleAgeSeconds] = 29분) — 버리지 않고 토큰을 기다리는 인편으로 되돌린다. */
+    fun isTokenStale(now: SwiftDate, ttlSeconds: Double): Boolean =
+        token != null && now >= (tokenIssuedAt ?: recordedAt).addingTimeInterval(ttlSeconds)
+
+    /**
+     * 〔12-18 맞춤 ⑦ · 맥 · 아이폰 `retryDueAt`〕 백오프 타이머가 이 인편을 위해 돌아올 시각. 백오프가 **그 KST 날의 끝 30초 전**을 넘기면
+     * 그 '마지막 기회'로 당긴다 — 23:57 에 5분 백오프를 받은 인편이 23:58 에 돌아온 서버를 영영 안 보는 일이 없게.
+     */
+    val retryDueAt: SwiftDate?
+        get() {
+            val at = nextRetryAt ?: return null
+            val last = dayEnd.addingTimeInterval(-GamesMiniGameHub.lastChanceLeadSeconds)
+            return if (at < last) at else last
+        }
 }
+
+/** 〔12-18 맞춤 ⑥ · 맥 · 아이폰 `MiniGameSubmitRules.DayPassed`〕 보내기 바로 직전에 판이 끝난 KST 날이 지났다 — 망 실패가 아니다(그 인편은 자정 넘김으로 버린다). */
+class MiniGameDayPassed : Exception("mini game day passed before send")
 
 /** 인편의 영속 꼴(시각은 1970 기준 초). 기다림 표식 둘은 싣지 않는다. */
 @Serializable
@@ -201,8 +225,34 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
          */
         val pendingRetryDelaysSeconds: List<Double> = listOf(2.0, 8.0, 30.0)
 
-        /** 인편의 수명(초) = 서버 토큰 TTL(`minigame_round_ttl()` 30분). 넘긴 인편은 토큰이 죽었으므로 읽을 때 버린다. */
+        /**
+         * 서버 토큰 TTL(`minigame_round_ttl()` 30분). 〔12-18〕 인편의 수명이 아니다 — 이를 넘긴 **토큰**만 버리고 인편은 토큰을 기다리는 인편으로
+         * 되돌려 그날 안에 새 토큰으로 올린다(인편 수명은 [GamesPendingSubmit.dayEnd]).
+         */
         const val pendingSubmitTtlSeconds: Double = 30.0 * 60
+
+        /**
+         * 〔12-18 맞춤 ③ · 맥 · 아이폰 `tokenStaleAge`〕 인편 토큰을 늙었다고 보는 나이 = TTL − 1분. 앱은 토큰 나이를 응답을 받은 때부터,
+         * 서버는 요청이 닿은 때부터 잰다 — 29분 55초로 본 토큰이 서버에선 30분을 넘어 한 번뿐인 되살리기를 써 버리지 않게.
+         */
+        const val tokenStaleAgeSeconds: Double = pendingSubmitTtlSeconds - 60
+
+        /** 〔12-18 맞춤 ⑦〕 백오프가 그 KST 날의 끝을 넘기면 끝나기 이만큼 전에 한 번 더 본다([GamesPendingSubmit.retryDueAt]). */
+        const val lastChanceLeadSeconds: Double = 30.0
+
+        /**
+         * 〔12-18〕 끊김이 길 때의 백오프 — [pendingRetryDelaysSeconds] 를 다 쓴 뒤 실패가 [longOutageAfterAttempts] 번을 넘으면 2분,
+         * 그 두 배를 넘으면 5분마다(인편이 그날 끝까지 살게 되어 30초마다 몇 시간씩 두드리지 않게). 연결 회복 · 앞으로 오기 방아쇠는 그대로 바로 민다.
+         */
+        const val longOutageAfterAttempts: Int = 10
+        val longOutageDelaysSeconds: List<Double> = listOf(120.0, 300.0)
+
+        /** n번째 실패 뒤 기다릴 초. */
+        fun pendingRetryDelay(attempts: Int): Double = when {
+            attempts > longOutageAfterAttempts * 2 -> longOutageDelaysSeconds[1]
+            attempts > longOutageAfterAttempts -> longOutageDelaysSeconds[0]
+            else -> pendingRetryDelaysSeconds[minOf(maxOf(attempts, 1) - 1, pendingRetryDelaysSeconds.size - 1)]
+        }
 
         /** 토큰이 죽어 **그 판은 영영 못 올리는** 거절. 문구가 "다시 해 주세요"(복구된다는 뜻)와 갈린다. */
         val deadTokenStatuses: Set<String> = setOf("no_token", "token_expired")
@@ -280,6 +330,13 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
     /** 제출 실패·판 끝남 안내 한 줄. */
     var submitNotice: String? by mutableStateOf(null)
         private set
+
+    /** 〔판 16 · 16번〕 결과 칸의 자랑하기 한 줄(앞지른 사람이 있고 오늘 그 게임으로 아직 안 보냈을 때만). */
+    var brag: MiniGameBrag? by mutableStateOf(null)
+        private set
+
+    /** 〔판 15 · 게임 끄고 켜기〕 서버가 판 시작을 `game_off` 로 거절했을 때(조립이 스위치 곧바로 다시 읽기를 꽂는다 · 기본 없음 — 시험 · Windows). */
+    var onSwitchedOff: (() -> Unit)? = null
 
     /** 로컬 최고(계정별 — 관찰용 미러). 읽기는 [best]. */
     var localBest: Map<MiniGameKind, Long> by mutableStateOf(emptyMap())
@@ -539,6 +596,7 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         // 떠 있는 앞 로그인의 조회는 세대 가드가 버린다 — 이 깃발이 남으면 다음 로그인의 인편이 묻지도 못하고 멈춘다.
         isCheckingPublicForPending = false
         submitNotice = null
+        brag = null
         exitNoticeIsSticky = false
         localBest = emptyMap()
         roundToken = null
@@ -638,6 +696,8 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         exitNoticeIsSticky = false
         if (!isPublic || !isSignedIn) return
         submitNotice = null
+        // 새 판이 시작되면 앞 판의 자랑하기 줄은 접는다(보낸 줄도 — 결과 칸이 새 판을 말한다).
+        if (brag?.state != MiniGameBrag.State.sending) brag = null
         if (hasUsableRoundToken(kind)) return
         // INV-GamesMiniGameHub-71a14b0b 이식: 이 게임의 인편이 살아 있으면 토큰을 받는 대신 **인편부터 밀어낸다**. 이번 판이 토큰 없이 시작될 수는 있다 —
         //   그러면 이 판의 점수는 토큰을 기다리는 인편이 되어 앞 인편이 비워진 뒤 토큰을 받는다. 앞 판을 확실히 버리는 것보다 싸다.
@@ -709,6 +769,15 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
                 // INV-GamesMiniGameHub-f4222af8 이식: 늦게 온 응답은 버린다 — 내 뒤에 나간 요청이 있었다면 내 토큰은 이미 죽었다.
                 if (requested != roundGeneration) return
                 val token = response.token
+                if (response.status == com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.status) {
+                    // 〔판 15 · 게임 끄고 켜기〕 꺼진 게임 — 토큰을 다시 기다리지 않는다(아래 갈래로 가면 인편 수명 동안 백오프로 거듭 부른다).
+                    // 그 게임의 토큰 기다리는 인편을 지우고 안내 한 줄 + 스위치 곧바로 다시 읽기(조립이 [onSwitchedOff] 를 꽂는다 — 받으면 칸이 숨는다).
+                    log("round token refused status=game_off game=${kind.rawValue}")
+                    pendingSubmits.filter { it.kind == kind && it.token == null }.forEach { removePendingSubmit(it.id) }
+                    submitNotice = com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off
+                    onSwitchedOff?.invoke()
+                    return
+                }
                 if (response.status != "ok" || token == null) {
                     log("round token refused status=${response.status} game=${kind.rawValue}")
                     // 〔판 14 · GGL v2〕 혼자 판(판 표)은 그룹이 막지 않는다 — v1 의 game_blocked 갈래는 걷었다(v2 서버는 판 표를 거절하지 않는다).
@@ -728,8 +797,8 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
                 if (e is CancellationException && !AuthErrorRules.isTransport(e)) throw e
                 if (requested != roundGeneration) return
                 log("round token request failed game=${kind.rawValue}")
-                // 토큰이 없는 채로 둔다. 토큰을 기다리는 인편이 있으면 백오프 뒤 다시 받는다.
-                deferPendingTokenWait(kind)
+                // 토큰이 없는 채로 둔다. 토큰을 기다리는 인편이 있으면 백오프 뒤 다시 받는다(망 실패 — 끊김이 길면 간격을 늘린다).
+                deferPendingTokenWait(kind, outage = true)
             }
         } finally {
             if (requested == roundGeneration) roundTokenInFlightKind = null
@@ -752,19 +821,9 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         var issuedAt: SwiftDate? = null
         val held = roundToken
         if (held != null && roundTokenKind == kind) {
-            // 폰: 정지·복귀로 토큰이 이미 서버 TTL 을 넘겼다(상한 없는 플래피·타이밍 바를 오래 얼려 둔 판). 보내 봐야 `token_expired` 다.
-            // "연결을 확인해 주세요"(인편 TTL 문구)가 아니라 **그 판은 못 올라간다**를 말한다. 새 토큰으로 되살리지 않는다 — 그 점수가 다른 날 순위표에 올라갈 수 있다.
-            val heldSince = roundTokenAt
-            if (phonePauseRules && heldSince != null && now.timeIntervalSince(heldSince) >= pendingSubmitTtlSeconds) {
-                roundToken = null
-                roundTokenKind = null
-                roundTokenAt = null
-                submitNotice = GamesMiniGameText.submitTokenDead
-                exitNoticeIsSticky = false
-                retryPendingSubmitIfAny(fromTrigger = false)
-                prefetchAfterSubmit(kind)
-                return
-            }
+            // 〔12-18 맞춤 ① · 맥 · 아이폰과 같은 길〕 정지 · 복귀로 토큰이 이미 서버 TTL 을 넘겼어도(오래 얼려 둔 판 · 끊긴 채 긴 판) **버리지 않고 그대로 적는다.**
+            // 아래 밀기의 늙은 토큰 되돌림이 토큰만 버리고 새 토큰으로 올린다 — 서버 시간 하한은 새 토큰부터 다시 재므로 방어는 그대로고,
+            // 다른 날 순위표에 들어가는 일은 인편의 수명(그 KST 날의 끝)이 막는다. 예전에는 여기서 submitTokenDead 로 버렸다.
             // 한 토큰에 한 점수 — 여기서 비워 두면 같은 토큰이 두 번 나가지 않는다. 인편이 그 토큰의 유일한 주인이 된다.
             token = held
             issuedAt = roundTokenAt ?: now
@@ -773,7 +832,7 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
             roundTokenAt = null
         } else {
             log("submit waiting for token game=${kind.rawValue}")
-            submitNotice = GamesMiniGameText.submitRetrying
+            showRetrying()
             exitNoticeIsSticky = false
         }
         pendingSubmits = pendingSubmits + GamesPendingSubmit(nextPendingID++, kind, score, token, issuedAt, now)
@@ -867,6 +926,8 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         // ★ 다른 계정 인편을 제출하지 않는다: 지금 세션의 주인과 인편 목록의 주인이 같고 목록에 그 인편이 그대로 있을 때만 — 아래 첫 왕복까지 멈춤점이 없다.
         val owner = myUserID
         if (owner == null || pendingOwner != owner || pendingSubmits.none { it.id == entry.id && it.token == token }) return
+        // 〔판 16 · 16번〕 제출 전 오늘 순위(화면이 쥐고 있던 것) — 제출 뒤 다시 읽은 순위와 견줘 앞지른 사람을 찾는다. 못 읽은 표면 견주지 않는다.
+        val boardBefore = boards[kind]?.takeIf { it.loaded && !it.failed }?.entries
         submittingKinds += kind
         val sessionGeneration = context.generation
         val generation = resetGeneration
@@ -878,7 +939,11 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         }
         try {
             val service = context.service
+            val clock = context.clock
             val response = context.withSessionRetry { session ->
+                // ★ 〔12-18 맞춤 ⑥〕 보내기 **바로 직전** 자정 확인 — 밀기의 버림 뒤로 세션 갱신 왕복이 끼어 자정을 넘길 수 있다.
+                //   닫힘 **안**이라 갱신 뒤의 재시도도 다시 잰다(맥 · 아이폰 `ensureSendable` 과 같은 자리).
+                if (entry.isExpired(clock.now())) throw MiniGameDayPassed()
                 service.submitMiniGameScore(session.accessToken, kind.rawValue, entry.score.toLong(), token)
             }
             // 세대가 밀렸으면 이 응답으로 상태를 건드리지 않는다. 인편은 **남는다** — 영속본이 같은 계정의 다음 로그인을 기다린다(키가 계정별이라 남의 계정으로는 안 나간다).
@@ -904,9 +969,10 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
             } else if (response.status in terminalSubmitStatuses) {
                 log("submit refused status=${response.status} game=${kind.rawValue}")
                 // `no_token` 은 **한 번은 되살린다.** 그 판은 진짜로 있었고 점수도 진짜다 — 죽은 것은 토큰뿐이다(토큰을 기다리는 인편으로 되돌리면 새 토큰을 받아 다시 올라간다).
-                if (response.status == "no_token" && !entry.recoveredFromDeadTokenOnce) {
+                // 〔12-18〕 `token_expired` 도 같은 길(오래 끊긴 뒤 30분을 넘긴 토큰 — 판은 그날 안이면 살린다 · 자정을 넘긴 인편은 읽을 때 버린다).
+                if (response.status in deadTokenStatuses && !entry.recoveredFromDeadTokenOnce) {
                     demotePendingToTokenWait(entry.id)
-                    submitNotice = GamesMiniGameText.submitRetrying
+                    showRetrying()
                     exitNoticeIsSticky = false
                     retryPendingSubmitIfAny()
                     return
@@ -920,13 +986,13 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
                 // INV-GamesMiniGameHub-e849bf8a 이식: 새 토큰 요청은 **지금 되보낼 토큰을 죽인다** — 인편이 남아 있어 꼬리의 선발급이 비켜 간다.
                 log("submit too early — will retry status=${response.status} game=${kind.rawValue}")
                 deferPendingRetry(entry.id)
-                submitNotice = GamesMiniGameText.submitRetrying
+                showRetrying()
                 exitNoticeIsSticky = false
             } else {
                 // 모르는 status(신버전 서버). 이해 못 한 거절을 두드리지는 않되 점수를 버리지도 않는다 — 타이머 없이 남기고 방아쇠에서만 다시 보낸다. TTL 이 끝을 낸다.
                 log("submit refused (unknown status) status=${response.status} game=${kind.rawValue}")
                 pendingSubmits = pendingSubmits.map { if (it.id == entry.id) it.copy(heldUntilTrigger = true) else it }
-                submitNotice = GamesMiniGameText.submitRetrying
+                showRetrying()
                 exitNoticeIsSticky = false
             }
             // 다음 인편(토큰을 기다리는 것)에 토큰을 받아 주고, 이 게임의 인편이 다 비었으면 다음 판 토큰을 미리 받아 둔다(방금 쓴 토큰은 죽었다). 이 꼬리는 방아쇠가 아니다.
@@ -937,10 +1003,22 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
             context.refreshAchievementsAfterGameResult(kind.rawValue)
             // 순위 재조회는 **화면을 떠난 뒤에도** 한다(activeKind 로 막으면 뒤로가기로 끝낸 판이 반영되지 않는다). 다음 판 토큰 뒤에 — 앞에 두면 그만큼 토큰이 늦는다.
             loadBoard(kind, withWinner = false)
+            noteOvertake(kind, boardBefore)
             // 역대 — [역대] 를 보는 중일 때만, 오늘 순위 **뒤에** 받는다.
             if (boardScope == MiniGameBoardScope.allTime && activeKind == kind) performLoadAllTimeBoard()
         } catch (e: Exception) {
             if (e is CancellationException && !AuthErrorRules.isTransport(e)) throw e
+            if (e is MiniGameDayPassed) {
+                // 보내기 직전에 그 KST 날이 끝났다 — 서버에는 한 글자도 안 나갔다. 망 실패가 아니라 자정 넘김이다: 밀기와 같은 길(지우고 한 줄 ·
+                // 화면이 닫혀 있으면 표식)로 버리고 다음 인편 · 다음 판 토큰을 민다.
+                release()
+                if (generation != resetGeneration) return
+                log("submit skipped (day ended before send) game=${kind.rawValue}")
+                dropExpiredPendingSubmits()
+                retryPendingSubmitIfAny(fromTrigger = false)
+                prefetchAfterSubmit(kind)
+                return
+            }
             if (AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled) return
             if (sessionGeneration != context.generation || generation != resetGeneration) {
                 release()
@@ -949,9 +1027,9 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
             }
             release()
             log("submit failed (network) game=${kind.rawValue}")
-            // 네트워크 실패는 인편을 **남긴다** — 백오프 뒤, 그리고 다음 방아쇠에 같은 토큰으로 한 번 더 보낸다.
-            deferPendingRetry(entry.id)
-            submitNotice = GamesMiniGameText.submitRetrying
+            // 네트워크 실패는 인편을 **남긴다** — 백오프 뒤, 그리고 다음 방아쇠에 같은 토큰으로 한 번 더 보낸다(끊김이 길면 간격을 늘린다).
+            deferPendingRetry(entry.id, outage = true)
+            showRetrying()
             exitNoticeIsSticky = false
             // 인편이 살아 있으면 새 토큰은 안 받는다. 인편이 방금 TTL 로 버려졌을 때만 다음 판의 토큰을 미리 받는다.
             prefetchAfterSubmit(kind)
@@ -970,13 +1048,23 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         if (!hasPendingSubmit(next)) prefetchRoundToken(next)
     }
 
-    /** 화면을 닫아 둔 사이에 인편이 TTL 로 죽었다면 한 줄로 말하고 표식을 지운다(한 번만 말한다). */
+    /**
+     * 〔12-18 맞춤 ⑧ · 맥 `noteMiniGameSubmitPending` · 아이폰 `showRetrying`〕 '올리는 중' 한 줄을 세운다 — 단 **자정을 넘겨 버린 판의 한 줄은 덮지 않는다.**
+     * 00:10 에 어제 판을 버리며 세운 그 줄을 같은 밀기에서 오늘 판의 망 실패가 곧바로 덮으면 사용자는 그 한 줄을 영영 못 본다.
+     * 그 줄은 다음 성공(인편이 비면 null) · 판 시작 · 다른 거절 문장이 바꾼다.
+     */
+    private fun showRetrying() {
+        if (submitNotice == GamesMiniGameText.submitDayPassed) return
+        submitNotice = GamesMiniGameText.submitRetrying
+    }
+
+    /** 화면을 닫아 둔 사이에 인편이 수명(그 KST 날의 끝)을 넘겨 죽었다면 한 줄로 말하고 표식을 지운다(한 번만 말한다). */
     private fun showLostNoticeIfAny() {
         loadPendingIfNeeded()
         val owner = pendingOwner ?: return
         if (context.keyValueStore.getBoolean(lostNoticeKey(owner)) != true) return
         context.keyValueStore.remove(lostNoticeKey(owner))
-        submitNotice = GamesMiniGameText.submitExpired
+        submitNotice = GamesMiniGameText.submitDayPassed
     }
 
     /** 죽은 토큰(`no_token`)을 받은 인편을 **토큰을 기다리는 인편으로 되돌린다.** 백오프는 0 으로 — 새 토큰을 받는 일은 앞의 실패와 다른 일이다. 표식을 세워 두 번은 오지 않는다. */
@@ -993,28 +1081,30 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         loadPendingIfNeeded()
         val head = pendingSubmits.firstOrNull { it.kind == kind && it.token == null } ?: return false
         val now = context.clock.now()
-        pendingSubmits = pendingSubmits.map { if (it.id == head.id) it.copy(token = token, tokenIssuedAt = now, nextRetryAt = null) else it }
+        // 〔12-18 맞춤 ②〕 서버에 닿았으므로 백오프 단계를 0 으로 — 4시간 끊김 뒤 실패 수가 남으면 다시 이어진 뒤 첫 too_fast 가 2초가 아니라 5분을 기다린다.
+        pendingSubmits = pendingSubmits.map { if (it.id == head.id) it.copy(token = token, tokenIssuedAt = now, attempts = 0, nextRetryAt = null) else it }
         persistPendingSubmits()
         return true
     }
 
     /** 실패한 인편의 백오프를 한 단계 올리고 타이머를 다시 잡는다(n번째 실패 → [pendingRetryDelaysSeconds] 의 n번째, 끝은 반복). */
-    private fun deferPendingRetry(id: Long) {
+    private fun deferPendingRetry(id: Long, outage: Boolean = false) {
         val now = context.clock.now()
         pendingSubmits = pendingSubmits.map {
             if (it.id != id) return@map it
             val attempts = it.attempts + 1
-            val delays = pendingRetryDelaysSeconds
-            it.copy(attempts = attempts, nextRetryAt = now.addingTimeInterval(delays[minOf(attempts - 1, delays.size - 1)]))
+            // 〔12-18〕 망 실패만 끊김이 길면 간격을 늘린다 — `too_fast` 는 눈먼 고정 표 그대로(하한까지 몇 분 걸리는 판이 늦게 올라가지 않게).
+            val delay = if (outage) pendingRetryDelay(attempts) else pendingRetryDelaysSeconds[minOf(attempts - 1, pendingRetryDelaysSeconds.size - 1)]
+            it.copy(attempts = attempts, nextRetryAt = now.addingTimeInterval(delay))
         }
         persistPendingSubmits()
         schedulePendingRetry()
     }
 
     /** 토큰 요청이 실패했는데 그 게임에 토큰을 기다리는 인편이 있으면 — 그 인편의 백오프를 올린다(다음 요청은 타이머가 띄운다). */
-    private fun deferPendingTokenWait(kind: MiniGameKind) {
+    private fun deferPendingTokenWait(kind: MiniGameKind, outage: Boolean = false) {
         val head = pendingSubmits.firstOrNull { it.kind == kind && it.token == null } ?: return
-        deferPendingRetry(head.id)
+        deferPendingRetry(head.id, outage)
     }
 
     /** 백오프 타이머 한 개 — 가장 먼저 돌아오는 인편의 시각에 맞춘다. TTL 을 넘겨서 돌아오는 재시도는 잡지 않는다. 기다릴 것이 없으면 거둔다. */
@@ -1022,15 +1112,18 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         pendingRetryJob?.cancel()
         pendingRetryJob = null
         val now = context.clock.now()
-        val next = pendingSubmits.mapNotNull { entry ->
-            entry.nextRetryAt?.takeIf { it > now && it < entry.deadline(pendingSubmitTtlSeconds) }
-        }.minOrNull() ?: return
+        // 〔12-18 맞춤 ⑦〕 그 KST 날의 끝을 넘기는 백오프는 끝 30초 전으로 당겨 마지막 한 번을 본다(retryDueAt). 그것도 지났으면 잡지 않는다.
+        val next = pendingSubmits.mapNotNull { entry -> entry.retryDueAt?.takeIf { it > now } }.minOrNull() ?: return
         val generation = resetGeneration
         val wait = sleep
         pendingRetryJob = context.scope.launch {
             wait(next.timeIntervalSince(now))
             if (generation != resetGeneration) return@launch
             pendingRetryJob = null
+            // 이 타이머가 돌아온 것이 곧 '그 시각이 됐다'다 — 그때까지 돌아오기로 한 인편(당겨 잡은 마지막 기회 포함)의 기다림을 푼다(맥 · 아이폰 releaseRetries).
+            if (pendingSubmits.any { e -> e.retryDueAt?.let { it <= next } == true }) {
+                pendingSubmits = pendingSubmits.map { e -> if (e.retryDueAt?.let { it <= next } == true) e.copy(nextRetryAt = null) else e }
+            }
             retryPendingSubmitIfAny(fromTrigger = false)
         }
     }
@@ -1041,17 +1134,31 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         persistPendingSubmits()
     }
 
-    /** TTL 을 넘긴 인편을 버린다(토큰이 죽었다). 화면이 열려 있으면 그 사실을 말하고, 닫혀 있으면 표식을 남겨 다음에 화면을 열 때 말한다 — 사용자가 그 판이 사라진 것을 영영 모르면 안 된다. */
+    /**
+     * 〔12-18〕 토큰이 30분을 넘긴 인편은 **토큰을 기다리는 인편으로 되돌리고**(새 토큰으로 그날 안에 올린다 · 되살리기 한 번 표식은 건드리지 않는다 —
+     * 서버의 거절이 아니라 시간이 지난 것이다), 그 판이 끝난 날을 넘긴 인편만 버린다. 버리면 화면이 열려 있을 때 말하고, 닫혀 있으면 표식을 남겨
+     * 다음에 화면을 열 때 말한다 — 사용자가 그 판이 사라진 것을 영영 모르면 안 된다. 제출이 떠 있는 게임의 인편은 응답이 정리한다(건드리지 않는다).
+     */
     private fun dropExpiredPendingSubmits() {
         val now = context.clock.now()
-        val expired = pendingSubmits.filter { it.isExpired(now, pendingSubmitTtlSeconds) }
+        if (pendingSubmits.any { it.kind !in submittingKinds && it.isTokenStale(now, tokenStaleAgeSeconds) }) {
+            pendingSubmits = pendingSubmits.map {
+                if (it.kind !in submittingKinds && it.isTokenStale(now, tokenStaleAgeSeconds)) {
+                    log("pending submit token aged out — waiting for a fresh token game=${it.kind.rawValue}")
+                    // 〔12-18 맞춤 ②〕 토큰만 비운다(백오프 · 붙듦은 그대로 — 새 토큰을 받는 순간 adopt 가 0 으로 되돌린다).
+                    it.copy(token = null, tokenIssuedAt = null)
+                } else it
+            }
+            persistPendingSubmits()
+        }
+        val expired = pendingSubmits.filter { it.isExpired(now) }
         if (expired.isEmpty()) return
         for (entry in expired) log("pending submit expired game=${entry.kind.rawValue}")
         val gone = expired.map { it.id }.toSet()
         pendingSubmits = pendingSubmits.filterNot { it.id in gone }
         persistPendingSubmits()
         if (activeKind != null) {
-            submitNotice = GamesMiniGameText.submitExpired
+            submitNotice = GamesMiniGameText.submitDayPassed
             exitNoticeIsSticky = false
         } else {
             pendingOwner?.let { context.keyValueStore.putBoolean(lostNoticeKey(it), true) }
@@ -1346,6 +1453,52 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
             roundToken = null
             roundTokenKind = null
             roundTokenAt = null
+        }
+    }
+
+    // MARK: 〔판 16 · 12-18 기능 조사 16번〕 자랑하기
+
+    /** 오늘(KST) 날짜 "2026-12-18". */
+    private fun bragDay(): String = com.yehsung.aingcheck.core.stores.messages.MessagesTime.localDate(
+        context.clock.now().timeIntervalSince1970, com.yehsung.aingcheck.core.stores.messages.MessagesTime.kst,
+    ).toString()
+
+    /** 제출 뒤 다시 읽은 오늘 순위로 앞지른 사람을 찾아 한 줄을 세운다. 오늘 그 게임으로 이미 보냈으면 세우지 않는다. */
+    private fun noteOvertake(kind: MiniGameKind, before: List<MiniGameBoardEntry>?) {
+        val me = myUserID ?: return
+        val after = boards[kind]?.takeIf { it.loaded && !it.failed }?.entries ?: return
+        val day = bragDay()
+        if (context.keyValueStore.getBoolean(MiniGameBragRules.sentKey(me, kind, day)) == true) return
+        val peer = MiniGameBragRules.overtaken(before, after, me) { context.isBlockedPeer(it) } ?: return
+        brag = MiniGameBrag(kind, day, peer.userID.lowercase(), peer.name, MiniGameBrag.State.ready)
+    }
+
+    /** [자랑하기] — 정해 둔 한마디를 지금 있는 1:1 메시지로 보낸다. 성공하면 오늘 그 게임은 다시 세우지 않는다(기기 저장). */
+    fun sendBrag() {
+        val current = brag ?: return
+        if (current.state == MiniGameBrag.State.sending || current.state == MiniGameBrag.State.sent) return
+        val me = myUserID ?: return
+        val generation = resetGeneration
+        brag = current.copy(state = MiniGameBrag.State.sending, failure = null)
+        context.scope.launch {
+            val outcome = try {
+                val response = context.withSessionRetry { session ->
+                    context.service.sendMessage(session.accessToken, current.peerID, MiniGameBragText.message(current.kind, current.peerName))
+                }
+                com.yehsung.aingcheck.core.wire.models.MessageSendOutcome.of(response) to response.maxLength
+            } catch (e: Exception) {
+                if (e is CancellationException && !AuthErrorRules.isTransport(e)) throw e
+                null
+            }
+            if (generation != resetGeneration || brag?.peerID != current.peerID || brag?.kind != current.kind) return@launch
+            if (outcome?.first == com.yehsung.aingcheck.core.wire.models.MessageSendOutcome.Ok) {
+                context.keyValueStore.putBoolean(MiniGameBragRules.sentKey(me, current.kind, current.day), true)
+                brag = current.copy(state = MiniGameBrag.State.sent, failure = null)
+            } else {
+                val why = outcome?.let { com.yehsung.aingcheck.core.stores.messages.MessagesSendRules.notice(it.first, it.second) }
+                    ?: com.yehsung.aingcheck.core.stores.messages.MessagesSendRules.connectionNotice
+                brag = current.copy(state = MiniGameBrag.State.failed, failure = why)
+            }
         }
     }
 

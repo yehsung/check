@@ -138,7 +138,7 @@ private class HdrServer(val clock: HdrClock, users: List<String>, val minMsPerM:
         match?.let { m ->
             if (m.status == "pending" && now < m.createdAt + 60_000) {
                 val row = obj(
-                    "match_id" to m.id, "stake" to m.stake, "expires_at_ms" to m.createdAt + 60_000, "terrain_version" to 1, "physics_version" to 1,
+                    "match_id" to m.id, "stake" to m.stake, "expires_at_ms" to m.createdAt + 60_000, "terrain_version" to 2, "physics_version" to 2,
                     "from" to obj("id" to m.challenger, "display_name" to "도전자", "character" to "fox"),
                     "to" to obj("id" to m.opponent, "display_name" to "받는사람", "character" to "aing"),
                 )
@@ -154,7 +154,7 @@ private class HdrServer(val clock: HdrClock, users: List<String>, val minMsPerM:
         val record: Long? = if (users) 0 else null
         return obj(
             "status" to "ok", "server_now_ms" to now, "stakes" to listOf(3, 5, 10), "goal_m" to goalM, "limit_s" to limitS,
-            "terrain_version" to 1, "physics_version" to 1,
+            "terrain_version" to 2, "physics_version" to 2,
             "me" to obj(
                 "ruby_balance" to (ruby[caller] ?: 0), "wins" to record, "losses" to record, "draws" to record,
                 "active_match_id" to active, "incoming" to incoming, "outgoing" to outgoing,
@@ -290,7 +290,7 @@ private class HdrServer(val clock: HdrClock, users: List<String>, val minMsPerM:
         val final = if (m.status == "finished") obj("me_m" to (m.players[caller]?.dist ?: 0), "opponent_m" to (m.players[peer]?.dist ?: 0)) else null
         return obj(
             "match_id" to m.id, "status" to m.status, "stake" to m.stake, "seed" to if (m.acceptedAt == null) null else seed,
-            "terrain_version" to 1, "physics_version" to 1, "goal_m" to goalM, "limit_s" to limitS, "server_now_ms" to now,
+            "terrain_version" to 2, "physics_version" to 2, "goal_m" to goalM, "limit_s" to limitS, "server_now_ms" to now,
             "accepted_at_ms" to m.acceptedAt, "ready_deadline_ms" to m.acceptedAt?.plus(30_000), "start_at_ms" to m.startAt,
             "end_at_ms" to end, "grace_end_ms" to end?.plus(3_000), "finished_at_ms" to m.finishedAt, "report_ms" to 1_000,
             "checkpoint_ms" to 3_000, "silence_ms" to 15_000, "countdown_ms" to 3_000, "frame_ms" to 200, "me" to person(caller),
@@ -313,6 +313,8 @@ class HillDuelRoundTripTest {
         val wall = { SwiftDate(clock.wall) }
         val host = FakeDuelHost(stub.service(wall), userID, AppConfig(duelsEnabled = true), wall)
         val store = HillDuelStore(host, storeScope(), wall)
+        // 가속만 밟는 대본(1,000 m 결승)은 고전 코스 판에서 잰다 — 묘기 코스는 HillStuntGoldenTest.
+        store.course = HillGame.Course.classic
         store.uptime = { clock.up }
         store.loopStepSeconds = 3_600.0
         store.pollStepSeconds = 3_600.0

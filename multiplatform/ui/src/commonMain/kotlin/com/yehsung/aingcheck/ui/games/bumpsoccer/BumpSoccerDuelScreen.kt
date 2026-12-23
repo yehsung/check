@@ -686,7 +686,7 @@ private fun DuelPeopleRow(left: BumpSoccerDuelView.Person, right: BumpSoccerDuel
 
 /** 캔버스 위 덮개(아이폰 GamesSoccerCoverView) — 준비 기다림 · 느린 연결 · 두 화면 같이 멈춤 · 잠깐 · 결과 확인. 판 안 색은 시안 고정. */
 @Composable
-private fun CoverView(cover: BumpSoccerDuelView.Cover, onSlowAnswer: (Boolean) -> Unit) {
+internal fun CoverView(cover: BumpSoccerDuelView.Cover, onSlowAnswer: (Boolean) -> Unit) {
     val colors = AingTheme.colors
     when (cover) {
         BumpSoccerDuelView.Cover.None -> Unit

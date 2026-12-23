@@ -64,6 +64,7 @@ import com.yehsung.aingcheck.core.stores.me.versionLine
 import com.yehsung.aingcheck.core.stores.me.showsSignedInDevicesMenu
 import com.yehsung.aingcheck.core.stores.me.signedInDeviceCountText
 import com.yehsung.aingcheck.core.wire.models.SignedInDeviceText
+import com.yehsung.aingcheck.core.stores.messages.FocusScheduleText
 import com.yehsung.aingcheck.core.stores.now.WeeklyGoalStore
 import com.yehsung.aingcheck.core.wire.models.WeeklyGoalText
 import com.yehsung.aingcheck.core.stores.messages.MessagesFocusText
@@ -96,6 +97,9 @@ interface SettingsActions {
 
     /** 〔판 14 · A48〕 '내 주간 목표' 화면을 연다(줄은 서버 스위치가 켜졌거나 디버그 빌드일 때만 선다). */
     fun openWeeklyGoal() {}
+
+    /** 〔판 16 다음 · A11〕 '시간 정해 두기' 화면을 연다(줄은 서버가 예약을 받을 때만 선다). */
+    fun openFocusSchedule() {}
 
     fun openUrl(url: String)
 
@@ -345,12 +349,24 @@ private fun SafetySection(actions: SettingsActions, focus: MessagesStore?) {
             InsetGroup {
                 val value = focus.myFocusMode
                 val notice = focus.focusModeNotice
-                GroupRow(divider = if (notice != null) RowDivider.Card else RowDivider.None, minHeight = AingDimens.rowHeightTwoLine) {
+                // 〔A11〕 서버가 예약을 받으면 바로 아래 '시간 정해 두기' 줄 · 예약으로 켜져 있으면 설명 자리가 '정한 시간이라 7:00까지 켜져 있어요'.
+                val showsSchedule = focus.focusScheduleAvailable == true
+                GroupRow(divider = if (notice != null || showsSchedule) RowDivider.Card else RowDivider.None, minHeight = AingDimens.rowHeightTwoLine) {
                     ToggleRow(
-                        MessagesFocusText.settingsTitle, MessagesFocusText.settingsDetail, value == true, value != null && !focus.isSavingFocusMode,
+                        MessagesFocusText.settingsTitle, focus.focusScheduleDetail() ?: MessagesFocusText.settingsDetail, value == true,
+                        value != null && !focus.isSavingFocusMode,
                         onCheckedChange = { focus.setMyFocusMode(it) },
                         modifier = Modifier.testTag(SettingsTags.FOCUS_MODE),
                     )
+                }
+                if (showsSchedule) {
+                    GroupRow(
+                        divider = if (notice != null) RowDivider.Card else RowDivider.None,
+                        onClick = actions::openFocusSchedule,
+                        modifier = Modifier.testTag(FocusScheduleTags.ROW),
+                    ) {
+                        ChevronRowContent(FocusScheduleText.row, FocusScheduleText.summary(focus.focusSchedule))
+                    }
                 }
                 notice?.let { GroupRow(divider = RowDivider.None) { InlineNotice(it, NoticeKind.Error) } }
             }

@@ -194,6 +194,8 @@ class BumpSoccerDuelStore(
 
     /** 〔판 14 · CONTRACT-GGL §4-2〕 수락하다 서버가 `game_blocked` 로 거절한 받은 신청(소문자 id) — 그 카드는 까닭 + [거절]만 그린다. */
     var acceptRefusedIDs: Set<String> by mutableStateOf(emptySet())
+    /** 〔판 15 · 게임 스위치〕 수락했다가 서버가 `game_off`(쉬는 중인 게임)로 거절한 신청 — 카드를 감춘다(같은 거절 되풀이 방지). 로그아웃 때 비운다. */
+    var switchedOffInviteIDs: Set<String> by mutableStateOf(emptySet())
         internal set
     var isWorking: Boolean by mutableStateOf(false)
         internal set
@@ -439,6 +441,7 @@ class BumpSoccerDuelStore(
             val current = match?.id?.lowercase()
             return (lobby?.me?.incoming ?: emptyList()).filter { row ->
                 if (current != null && row.matchId.lowercase() == current) return@filter false
+                if (row.matchId.lowercase() in switchedOffInviteIDs) return@filter false
                 !hiddenPeerIDs.contains((row.from?.id ?: "").lowercase())
             }
         }
@@ -846,6 +849,7 @@ class BumpSoccerDuelStore(
         val response = act { service, token -> service.bumpSoccerRespond(token, matchID, accept, platform) }
         if (accept && response?.status == BumpSoccerDuelStatus.ok) openWindow()
         if (accept && response?.status == BumpSoccerDuelStatus.gameBlocked) acceptRefusedIDs = acceptRefusedIDs + matchID.lowercase()
+        if (accept && response?.status == BumpSoccerDuelStatus.gameOff) switchedOffInviteIDs = switchedOffInviteIDs + matchID.lowercase()
         loadLobby(users = false)
     }
 
@@ -1231,6 +1235,7 @@ class BumpSoccerDuelStore(
         ranking = null
         notice = null
         acceptRefusedIDs = emptySet()
+        switchedOffInviteIDs = emptySet()
         isWorking = false
         updateRequired = false
         serverMissing = false

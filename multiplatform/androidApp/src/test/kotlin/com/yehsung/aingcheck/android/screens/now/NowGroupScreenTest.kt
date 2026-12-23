@@ -276,7 +276,7 @@ class NowGroupScreenTest {
         teams = listOf(
             group("g-1", "주말 스터디", role = "owner", unread = 3, inviteCode = "ABCD2345"),
             // 운영자 관리 그룹은 코드가 실려 와도 [초대]가 없다(B안).
-            group("g-2", "소마 15기", role = "member", adminManaged = true, unread = 12, inviteCode = "SOMA0015"),
+            group("g-2", "호두 연구소", role = "member", adminManaged = true, unread = 12, inviteCode = "SOMA0015"),
         )
         load()
         assertTrue(store.groupsOpen)
@@ -295,7 +295,7 @@ class NowGroupScreenTest {
                 onAllNodes(hasTestTagStartingWith("now-group-picker-")).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
                     .filter { it != NowGroupTags.PICKER_MENU },
             )
-            onNodeWithText("소마 15기 12").assertDoesNotExist() // 팝업 줄은 이름만(인원 · 안 읽은 수 없음)
+            onNodeWithText("호두 연구소 12").assertDoesNotExist() // 팝업 줄은 이름만(인원 · 안 읽은 수 없음)
             Espresso.pressBack()
             waitForIdle()
             onNodeWithTag(NowGroupTags.PICKER_MENU).assertDoesNotExist()
@@ -323,14 +323,14 @@ class NowGroupScreenTest {
             // [초대] = 그 그룹의 초대 시트(공유 시트는 시트 안 [초대 링크 보내기] — 서버 링크 그대로, ◇38).
             assertEquals(listOf("chat:g-1", "invite:g-1", "rankings", "groups"), opened)
 
-            // 이름 팝업으로 소마 15기(운영자 관리 · 그룹원)를 고른다 → 카드 이름이 바뀜 · 연필 없음 · [초대] 없음 · 배지 '운영자 관리'.
+            // 이름 팝업으로 호두 연구소(운영자 관리 · 그룹원)를 고른다 → 카드 이름이 바뀜 · 연필 없음 · [초대] 없음 · 배지 '운영자 관리'.
             onNodeWithTag(NowGroupTags.PICKER).performClick()
             waitForIdle()
             onNodeWithTag(NowGroupTags.pickerItem("g-2")).performClick()
             waitForIdle()
             runBlocking(dispatcher) { withTimeout(10_000) { while (store.membership?.teamID != "g-2" || store.isRefreshing) delay(10) } }
             waitForIdle()
-            onNodeWithTag(NowGroupTags.PICKER).assert(hasContentDescription("소마 15기"))
+            onNodeWithTag(NowGroupTags.PICKER).assert(hasContentDescription("호두 연구소"))
             onNodeWithTag(NowGroupTags.PICKER).performClick()
             waitForIdle()
             onNodeWithTag(NowGroupTags.pickerItem("g-2")).assertIsSelected()
@@ -585,7 +585,7 @@ class NowGroupScreenTest {
     fun evidenceNowGroupHeader() {
         teams = listOf(
             group("g-1", "주말 스터디", role = "owner", unread = 3, inviteCode = "ABCD2345"),
-            group("g-2", "소마 15기", role = "member", adminManaged = true, unread = 12),
+            group("g-2", "호두 연구소", role = "member", adminManaged = true, unread = 12),
         )
         load()
         val dir = System.getenv("AINGCHECK_EVIDENCE_DIR")?.let(::File)

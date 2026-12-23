@@ -126,14 +126,19 @@ class GroupPreJoinGameBlocksDesktopTest {
             // 〔12-11 내림〕 내린 게임(윷놀이 · 줄다리기)은 이름을 말하지 않는다 — 함께 막은 체스만.
             runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("yut", "tug", "chess")) }
             waitForIdle()
-            onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("체스는 이 그룹 사람끼리 할 수 없어요")
-            // 〔12-12 새 게임 셋 내림〕 언덕 드라이브 · 박치기 축구도 이름을 말하지 않는다 — 그 둘만 막은 그룹이면 줄이 없다.
-            runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("hill", "gomoku", "bump_soccer")) }
+            // 〔12-18 다시 엶 · #d_uplcKyndgOiX〕 윷 · 줄다리기 이름도 말한다(정본 차례 — 체스 · 윷 · 줄).
+            onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("체스·아잉 윷놀이·아잉 줄다리기는 이 그룹 사람끼리 할 수 없어요")
+            // 〔12-12 새 게임 셋 내림〕 내린 박치기 축구는 이름을 말하지 않는다 — 그것만 막은 그룹이면 줄이 없다.
+            runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("gomoku", "bump_soccer")) }
             waitForIdle()
             onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("오목은 이 그룹 사람끼리 할 수 없어요")
-            runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("hill", "bump_soccer")) }
+            runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("bump_soccer")) }
             waitForIdle()
             onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertDoesNotExist()
+            // 〔판 18 다시 엶 · #d_I46mw2DgbD4Q〕 언덕 드라이브는 이름을 다시 말한다.
+            runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("hill", "bump_soccer")) }
+            waitForIdle()
+            onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("언덕 드라이브는 이 그룹 사람끼리 할 수 없어요")
             runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open") }
             waitForIdle()
             onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertDoesNotExist()

@@ -56,11 +56,11 @@ object HillDuelWire {
     /** 대기방 게임 id(`duel_room_open('hill_duel', …)`). */
     const val roomGame = "hill_duel"
 
-    /** 이 앱 엔진의 판 번호(신청 · 수락 인자) — `HillTerrain.hillTerrainVersion` 과 같은 값. 서버 · 상대와 다르면 `version_mismatch`. */
-    const val terrainVersion: Long = 1
+    /** 이 앱 엔진의 판 번호(신청 · 수락 인자) — `HillCourse.terrainVersion` 과 같은 값(12-18 묘기 코스 = 2). 서버 · 상대와 다르면 `version_mismatch`. */
+    const val terrainVersion: Long = 2
 
-    /** 이 앱 엔진의 물리 번호 — `HillCar.hillPhysicsVersion` 과 같은 값. */
-    const val physicsVersion: Long = 1
+    /** 이 앱 엔진의 물리 번호 — `HillCourse.physicsVersion` 과 같은 값(12-18 묘기 코스 = 2 — 공중 돌기 · 고리). */
+    const val physicsVersion: Long = 2
 
     /** 열어도 되는 토픽인가 — `hill_duel:` 로 시작하고 그 뒤가 비지 않았다. */
     fun isFrameTopic(topic: String): Boolean = topic.startsWith(frameTopicPrefix) && topic.length > frameTopicPrefix.length
@@ -79,7 +79,7 @@ enum class HillDuelRPCStatus(override val rawValue: String) : SwiftRawValued {
     insufficient("insufficient"), notPending("not_pending"), expired("expired"), notActive("not_active"), stale("stale"),
     otherDevice("other_device"), notFound("not_found"),
     /** 〔판 14 · CONTRACT-GGL §4-1〕 내가 든 그룹이 이 게임을 막았다 · 상대가 이 게임을 할 수 없다(옛 판은 unknown 으로 접었다). */
-    gameBlocked("game_blocked"), targetGameBlocked("target_game_blocked"),
+    gameBlocked("game_blocked"), gameOff("game_off"), targetGameBlocked("target_game_blocked"),
     unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<HillDuelRPCStatus>("HillDuelRPCStatus", entries, unknown)

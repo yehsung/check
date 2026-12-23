@@ -77,7 +77,7 @@ enum class BumpSoccerDuelStatus(override val rawValue: String) : SwiftRawValued 
     targetFocused("target_focused"), disputeHold("dispute_hold"), pairHold("pair_hold"),
 
     /** 내가 든 그룹이 박치기 축구를 막아 둠(그룹 게임 막기 스위치 켜짐 — 계약 §14). */
-    gameBlocked("game_blocked"),
+    gameBlocked("game_blocked"), gameOff("game_off"),
 
     /** 상대가 든 그룹이 막아 둠(상대 문구에 그룹 이름을 넣지 않는다). */
     targetGameBlocked("target_game_blocked"),

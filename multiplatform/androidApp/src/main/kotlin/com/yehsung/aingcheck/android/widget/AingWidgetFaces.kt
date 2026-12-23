@@ -13,6 +13,9 @@ data class WorkingPersonFace(val name: String, val isTeammate: Boolean, val deta
 sealed interface WorkingNowFace {
     data class SignedOut(val hint: String = AingWidgetText.signedOutWorkingHint) : WorkingNowFace
 
+    /** 〔판 16 · 12-18 5번〕 2시간 30분 넘게 낡은 명단 — 명단 대신 '앱을 열면 새로 받아요'(반나절 전 '근무 중'을 지금처럼 보이지 않게). */
+    data class Message(val text: String) : WorkingNowFace
+
     /**
      * @param shown 그릴 사람(S 는 얼굴 더미 6 · M 은 2×3 칸 — 열 먼저, 왼쪽 열이 우리 팀).
      * @param footer S 아래 줄 "우리 팀 3 · 외 3명"(없으면 null).
@@ -57,6 +60,8 @@ sealed interface MyTodayFace {
         val progress: Float,
         val isGoalComplete: Boolean,
         val hasGoal: Boolean = true,
+        /** 〔판 16 · 12-18 5번〕 근무가 끝났을 수 있는 때를 지났다 — 상태 두 줄 대신 '앱을 열면 새로 받아요'(아래 값은 멈춘 채로). */
+        val isExpired: Boolean = false,
     ) : MyTodayFace
 }
 
@@ -122,6 +127,9 @@ interface AingWidgetFaceSource {
     fun myToday(nowMillis: Long): MyTodayFace
     fun todos(nowMillis: Long): TodosFace
     fun aiLimits(nowMillis: Long): AILimitsFace
+
+    /** 〔판 16 · 12-18 5번〕 이 위젯을 다음에 다시 그릴 때(epoch ms — [AingWidgetRefreshPlan]). null = 앱이 새로 쓸 때까지 그대로. */
+    fun nextRefreshMillis(kind: AingWidgetKind, nowMillis: Long): Long? = null
 }
 
 /** 스냅숏이 없을 때(로그아웃 · 조립 전). 남의 지난 값을 그리지 않는다. */

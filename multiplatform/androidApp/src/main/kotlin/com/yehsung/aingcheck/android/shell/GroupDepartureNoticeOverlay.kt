@@ -39,6 +39,15 @@ internal object GroupDepartureNoticeMetrics {
 }
 
 /**
+ * 〔12-22 · 입력 연결 검토 안드로이드 4번〕 판 화면(대결 · 미니 1:1 — [com.yehsung.aingcheck.core.stores.games.GamesStore.isAnyMatchScreenVisible])이
+ * 떠 있는 동안은 이 한 줄을 미룬다 — 바닥 토스트(누르면 닫힘)가 조작 띠(탱크 막대 · 지뢰 등)를 덮어 판 중 누름을 먹지 않게. 확성기 배너 미룸과 같은 잣대다.
+ * 화면을 나가면 그때 떠서 4초(스토어 값은 그대로 남아 있다 — 지우는 것은 4초 · 누름뿐).
+ */
+object GroupDepartureNoticeRules {
+    fun shownText(notice: String?, matchScreenUp: Boolean): String? = if (matchScreenUp) null else notice
+}
+
+/**
  * 〔판 14 · B43 · #d_oyD6razea9xz〕 내 그룹이 끝났다는 한 줄 — '‘주말 스터디’ 그룹에서 나가게 됐어요' · '‘주말 스터디’ 그룹이 해산됐어요'.
  *
  * 셸(AingShell)의 바닥 덮개로 **어느 화면에 있든** 한 번 그린다 — 그룹 화면은 그 순간 닫히므로 그 안의 안내로는 못 본다.

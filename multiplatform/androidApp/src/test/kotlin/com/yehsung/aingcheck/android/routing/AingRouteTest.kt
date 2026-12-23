@@ -124,8 +124,13 @@ class AingRouteTest {
     @Test
     fun inviteLinkParsesLikeIphone() {
         val want = AingRoute.GroupInvite("K7Q2M9XA")
-        assertEquals("aing-check.vercel.app", AingRoute.INVITE_HOST)
+        assertEquals(listOf("aing-check.vercel.app", "aing-check.com"), AingRoute.INVITE_HOSTS)
         for (url in listOf(
+            // 판 16(#d_LCBeItklxsfC): 새 주소 aing-check.com 도 같은 판정.
+            "https://aing-check.com/g/K7Q2M9XA",
+            "https://AING-CHECK.COM/g/K7Q2M9XA/",
+            "https://aing-check.com/g/K7Q2M9XA/?utm=kakao#top",
+            "https://aing-check.com:443/g/K7Q2M9XA",
             "https://aing-check.vercel.app/g/K7Q2M9XA",
             "https://AING-CHECK.vercel.app/g/K7Q2M9XA/",
             "https://aing-check.vercel.app/g/K7Q2M9XA?utm=kakao",
@@ -146,6 +151,13 @@ class AingRouteTest {
             "https://evil.example/g/K7Q2M9XA", // 다른 호스트
             "https://aing-check.vercel.app.evil.example/g/K7Q2M9XA", // 꼬리 붙은 호스트
             "https://www.aing-check.vercel.app/g/K7Q2M9XA",
+            "http://aing-check.com/g/K7Q2M9XA", // 새 주소도 평문은 아니다
+            "https://www.aing-check.com/g/K7Q2M9XA", // www 는 바깥 주소로 넘기기만 한다(App Links 확인 밖)
+            "https://aing-check.com.evil.example/g/K7Q2M9XA",
+            "https://evil-aing-check.com/g/K7Q2M9XA",
+            "https://aing-check.co/g/K7Q2M9XA",
+            "https://aing-check.com/x/K7Q2M9XA",
+            "https://aing-check.com/g/",
             "https://aing-check.vercel.app/g", // 코드 없음
             "https://aing-check.vercel.app/g/", // 코드 없음(끝 /)
             "https://aing-check.vercel.app/g/A/B", // 두 토막

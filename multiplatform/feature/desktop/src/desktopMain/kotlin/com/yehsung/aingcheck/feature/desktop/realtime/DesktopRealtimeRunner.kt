@@ -260,6 +260,8 @@ class DesktopRealtimeRunner(
                 RealtimeEffect.HillDuelSignal -> Unit
                 // 박치기 축구 1:1 은 Windows 에 없다(입구 없음). 신호는 빈 가지.
                 RealtimeEffect.BumpSoccerSignal -> Unit
+                // 〔12-18 탱크 1:1〕 아잉 탱크 1:1 도 Windows 에 없다(기능 동결 · 입구 없음). 신호는 빈 가지(`Drain` 으로 떨어뜨리지 않는다).
+                RealtimeEffect.TankDuelSignal -> Unit
                 // 확성기 배너(2026-10-30)는 아직 데스크톱 화면이 없다(데스크톱 세션 몫) — 같은 묶음의 `ring` 이 메시지를 갚는다.
                 RealtimeEffect.MegaphoneSignal -> Unit
                 // 〔판 10〕 그룹 개편 신호 셋 — 윈도우는 개편 밖(동결 · 계약 §0-5 6)이라 받을 스토어가 없다. 빈 가지(`Drain` 으로 떨어뜨리면 울릴 때마다
@@ -267,6 +269,10 @@ class DesktopRealtimeRunner(
                 RealtimeEffect.TeamChatSignal, RealtimeEffect.TeamSignal, RealtimeEffect.AppConfigSignal -> Unit
                 // 〔판 13〕 반응 · 가림 신호 — Windows v1 은 기능 동결이라 받을 화면이 없다(drain 으로 떨어뜨리면 누를 때마다 메시지 조회가 나간다).
                 RealtimeEffect.TeamChatUpdateSignal, RealtimeEffect.MessageReactionSignal -> Unit
+                // 〔판 16 다음 · A06〕 1:1 글 지움 신호 — Windows v1 동결(빠짐없는 when 이라 이 한 줄만).
+                RealtimeEffect.MessageUpdateSignal -> Unit
+                // 〔판 16 다음 · A11〕 예약 집중 신호 — Windows v1 동결.
+                RealtimeEffect.FocusUpdateSignal -> Unit
                 is RealtimeEffect.PushAccessToken -> transport?.pushAccessToken(effect.token)
                 is RealtimeEffect.ScheduleTokenRefresh -> scheduleTokenRefresh(effect.at, now)
                 is RealtimeEffect.RefreshToken -> startTokenRefresh()

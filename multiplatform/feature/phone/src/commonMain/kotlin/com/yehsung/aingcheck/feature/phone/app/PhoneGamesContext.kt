@@ -45,6 +45,8 @@ class PhoneGamesContext(private val phone: PhoneContext, override val gomoku: Ph
     override val hillDuel: com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore? get() = phone.hillDuel
     /** 박치기 축구 1:1(12-08). 떼어 내기 깃발이 꺼진 조립은 null. */
     override val bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore? get() = phone.bumpSoccer
+    /** 아잉 탱크 1:1(12-18). */
+    override val tankDuel: com.yehsung.aingcheck.core.stores.tankduel.TankDuelStore? get() = phone.tankDuel
     /** 1:1 알까기(판 8). */
     override val alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore? get() = phone.alkkagi
     /** 아잉 마작(판 8). */
@@ -55,6 +57,9 @@ class PhoneGamesContext(private val phone: PhoneContext, override val gomoku: Ph
     /** 아잉 윷놀이. 떼어 내기 깃발이 꺼진 조립은 null. */
     override val yut: com.yehsung.aingcheck.core.stores.yut.YutStore? get() = phone.yut
     override val router: GamesRouter get() = phone.router
+
+    /** 〔판 15 · 게임 끄고 켜기〕 서버가 꺼 둔 게임 키(앱에 하나 — [PhoneAppModel] 이 만들어 꽂는다). null = 모두 켜짐. */
+    override var gameSwitches: com.yehsung.aingcheck.core.stores.games.GameSwitchStore? = null
 
     /** 메시지 탭이 차단해 숨긴 상대(Swift `context.links.messages?.hiddenBlockedPeerIDs`). 메시지 스토어가 없으면 빈 집합. */
     override val hiddenBlockedPeerIDs: Set<String> get() = phone.links.messages?.hiddenBlockedPeerIDs ?: emptySet()

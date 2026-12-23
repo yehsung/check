@@ -37,4 +37,25 @@ class GamesOnboardingDeferralTest {
         games.gomokuScreenDidDisappear()
         assertFalse(games.defersOnboardingPrompt)
     }
+
+    /** 〔12-22 입력 연결 검토 AND-F1〕 산타 보스전 판 화면도 대결 화면과 같은 대접 — 배너 · 선물 시트 · 한 번 확인이 판 위로 내려오지 않는다. */
+    @Test
+    fun santaBossScreenDefersLikeAMatchScreen() = runTest {
+        val h = StoreHarness(this, AppConfig(duelsEnabled = true)) { r ->
+            when {
+                r.path == "/rest/v1/profiles" -> Reply.Json("""[{"minigame_public":true}]""")
+                r.rpcName == "minigame_board" || r.rpcName == "minigame_yesterday_winner" -> Reply.Json("[]")
+                else -> null
+            }
+        }
+        h.signIn()
+        val games = GamesStore(h.context)
+        assertFalse(games.isAnyMatchScreenVisible, "기준선: 판 화면 없음")
+        assertFalse(games.defersOnboardingPrompt)
+        games.isSantaBossScreenVisible = true
+        assertTrue(games.isAnyMatchScreenVisible, "산타 판 화면 — 확성기 · 새 글 배너 · 생일 선물 시트가 이 값을 본다")
+        assertTrue(games.defersOnboardingPrompt, "산타 판 화면 위에 한 번 확인(나이 · 약관)을 덮지 않는다")
+        games.isSantaBossScreenVisible = false
+        assertFalse(games.isAnyMatchScreenVisible, "화면이 닫히면 다시 띄운다")
+    }
 }

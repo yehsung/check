@@ -516,7 +516,7 @@ package enum TokenDailyMerge {
     /// **이 맥의 로컬 계정 스냅샷**(`CodexAccountUsage.monthTotal`)인데, **폰에는 로컬 스캐너가 없다** — `CodexAccountUsage`
     /// 자체가 만들어지지 않는다. 폰이 계정 사용량을 관측하는 유일한 통로가 서버 일별 버킷이라 그것으로 분모를 만든다.
     /// (서버가 주는 `share_ratio` 를 그대로 쓰면 안 된다 — 그쪽 분모는 그룹 max 스냅샷이라 내 버킷에 곱하면 어긋난다.
-    ///  2026-09-22 실측으로 11명 중 3명이 갈렸다: 맥주 0.0522 vs 0.0508 · 수 빈 0.3341 vs 0.2708 · 킹재영 0.5960 vs 0.4357.)
+    ///  두 비율은 실제로 갈린다.)
     ///
     /// 달 가르기는 **날짜 키 문자열 접두어**(`day.hasPrefix(month + "-")`)다. 분자(`codex_account_month`)도
     /// `CodexAccountUsage.monthTotal` 의 같은 접두어 합이고 서버 재료도 `like p_month || '-%'` 다 — 셋이 한 규칙이라

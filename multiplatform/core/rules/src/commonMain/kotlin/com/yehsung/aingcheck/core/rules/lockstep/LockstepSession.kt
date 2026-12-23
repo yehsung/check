@@ -83,7 +83,13 @@ data class LockstepConfig(
     val smoothFastUntilPoints: Double = 1.0,
     val remoteHorizonTicks: Long = 1_024,
     val faults: LockstepFaults = LockstepFaults.none,
+    /** 입력 장 판(`v`). 1 = 축구(갈래 0 값 0…3), 2 = 탱크(갈래 0 값 0…8191). 다른 판 장은 받지 않는다(12-18). */
+    val wireVersion: Long = LockstepWireFrame.version,
 ) {
+    /** 갈래 0 · 1 값 상한(장 판에 따라). */
+    val heldMax: Int get() = LockstepWire.heldMax(wireVersion)
+    val edgeMax: Int get() = LockstepWire.maxValue
+
     init {
         require(inputDelay >= 1 && edgeDelay >= inputDelay && rollbackMax >= 1 && sendHz >= 1) { "되감기 값이 범위 밖" }
     }
@@ -104,6 +110,14 @@ data class LockstepConfig(
     }
 }
 
+/** 왕복 → 입력 지연 D · De 를 고르는 값(게임마다). 축구 120Hz = D 4…10 · De D+4 · 깊이 12, 탱크 60Hz = D 2…5 · De D+2 · 깊이 6. */
+data class LockstepDelayPolicy(val minInputDelay: Long, val maxInputDelay: Long, val edgeExtra: Long, val targetDepth: Long) {
+    companion object {
+        val soccer = LockstepDelayPolicy(minInputDelay = 4, maxInputDelay = 10, edgeExtra = 4, targetDepth = 12)
+        val tank = LockstepDelayPolicy(minInputDelay = 2, maxInputDelay = 5, edgeExtra = 2, targetDepth = 6)
+    }
+}
+
 /** 준비 때 잰 왕복으로 D · De 고르기(서버와 같은 정수 식). */
 object LockstepDelays {
     const val minInputDelay: Long = 4
@@ -113,13 +127,13 @@ object LockstepDelays {
     const val slowLinkRTTMs: Long = 300
 
     /** (D, De). */
-    fun choose(rttP90Ms: Long, sendHz: Long = 30, tickHz: Long = 120): Pair<Long, Long> {
+    fun choose(rttP90Ms: Long, sendHz: Long = 30, tickHz: Long = 120, policy: LockstepDelayPolicy = LockstepDelayPolicy.soccer): Pair<Long, Long> {
         val rtt = minOf(maxOf(0L, rttP90Ms), 60_000L)
         val num = (rtt * sendHz + 1_000) * tickHz
         val den = 2_000 * sendHz
         val need = (num + den - 1) / den
-        val d = minOf(maxOf(need - targetDepth, minInputDelay), maxInputDelay)
-        return d to d + edgeExtra
+        val d = minOf(maxOf(need - policy.targetDepth, policy.minInputDelay), policy.maxInputDelay)
+        return d to d + policy.edgeExtra
     }
 
     /** 핑 왕복 표본 → p90(오름차순 `samples[int(0.9·n) − 1]`, 한 개면 그것). 없으면 null. */
@@ -489,6 +503,10 @@ class LockstepSession<E : LockstepEngine<E>>(start: E, val side: Int, val config
             stats.foreignFrames += 1
             return
         }
+        if (f.wireVersion != config.wireVersion) {   // 다른 게임 · 다른 판 장(토픽이 갈라 두지만 한 번 더)
+            stats.foreignFrames += 1
+            return
+        }
         stats.framesReceived += 1
         if (f.seq > lastPeerSeq) {
             foldPeerQuiet(now)
@@ -524,7 +542,7 @@ class LockstepSession<E : LockstepEngine<E>>(start: E, val side: Int, val config
     private fun apply(run: LockstepWireRun, stream: Int) {
         for ((j, raw) in run.values.withIndex()) {
             val t = run.start + j
-            val v = minOf(raw, LockstepWire.maxValue)
+            val v = minOf(raw, if (stream == 0) config.heldMax else config.edgeMax)
             val isKnown = if (stream == 0) remoteHeld.known(t) != null else remoteEdge.known(t) != null
             if (t < 1 || isKnown) continue
             if (t > tick + config.remoteHorizonTicks) {
@@ -702,8 +720,8 @@ class LockstepSession<E : LockstepEngine<E>>(start: E, val side: Int, val config
                 break
             }
             val inp = local(k, engine)
-            localHeld.append(k + config.inputDelay, minOf(inp.held, LockstepWire.maxValue))
-            localEdge.append(k + config.edgeDelay, minOf(inp.edge, LockstepWire.maxValue))
+            localHeld.append(k + config.inputDelay, minOf(inp.held, config.heldMax))
+            localEdge.append(k + config.edgeDelay, minOf(inp.edge, config.edgeMax))
             out.predicted = out.predicted or stepTick(k)
             tick = k
             out.advanced += 1
@@ -817,7 +835,7 @@ class LockstepSession<E : LockstepEngine<E>>(start: E, val side: Int, val config
         return LockstepWireFrame(
             side = side.toLong(), seq = seq, cur = tick, lead10 = lead10, echo = lastPeerSeq,
             holdMs = if (lastPeerSeq >= 0) hold else 0, acks = listOf(remoteHeld.contig, remoteEdge.contig),
-            held = held, edge = edge, checkpoint = cp,
+            held = held, edge = edge, checkpoint = cp, wireVersion = config.wireVersion,
         )
     }
 

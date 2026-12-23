@@ -131,6 +131,8 @@ interface GamesContext : GamesMiniGameContext {
 
     /** 아잉 박치기 축구 1:1(12-08). 떼어 내기 깃발(`AppConfig.bumpSoccerDuelEnabled`)이 꺼지거나 Windows 조립이면 null — 화면은 연습만 돈다. */
     val bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore? get() = null
+    /** 아잉 탱크 1:1(12-18). Windows 조립이면 null. */
+    val tankDuel: com.yehsung.aingcheck.core.stores.tankduel.TankDuelStore? get() = null
 
     /** 1:1 알까기(판 8). 떼어 내기 깃발(`AppConfig.alkkagiEnabled`)이 꺼지면 null. */
     val alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore? get() = null
@@ -164,4 +166,10 @@ interface GamesContext : GamesMiniGameContext {
      * 이것으로 연다(`submitDuelReport` — group 은 report_target, legacy 는 report_content). 기본 null = 메뉴를 세우지 않는다(Windows 조립 · 시험).
      */
     val messagesSafety: com.yehsung.aingcheck.core.stores.messages.MessagesStore? get() = null
+
+    /**
+     * 〔판 15 · 게임 끄고 켜기 — 상시 규칙 #r_YBPkONiO6CrC〕 서버가 꺼 둔 게임 키(앱에 하나 · 폰 조립이 만든다). null = 모두 켜짐(Windows 조립 · 시험).
+     * 칸 · 받은 신청 배지 · 링크가 이 값을 읽는다. 스토어 · 판 · 신호 · 바쁨 판정은 그대로 둔다(내림 [com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown] 과 다르다).
+     */
+    val gameSwitches: GameSwitchStore? get() = null
 }

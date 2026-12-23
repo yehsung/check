@@ -47,7 +47,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val FIX = "Tests/checkTests/Fixtures/yut-rpc"
-private const val ME = "267a3495-643c-40cc-b1a7-14967166eae1"
+private const val ME = "26111111-0000-4000-8000-0000000000a1"
 
 private fun action(name: String): YutActionResponse = decodeFixture(FIX, name, YutActionResponse.serializer())
 
@@ -80,7 +80,7 @@ class YutStoreTest {
         val lobby = decodeFixture(FIX, "lobby", YutLobbyResponse.serializer())
         assertEquals(YutRPCStatus.ok, lobby.status)
         val invite = assertNotNull(lobby.invites?.firstOrNull())
-        assertTrue(invite.host?.displayName == "abto.app" && invite.seatsMax == 2L && invite.isPublic == false)
+        assertTrue(invite.host?.displayName == "acorn-01" && invite.seatsMax == 2L && invite.isPublic == false)
         assertTrue(invite.members?.any { it.state == "invited" } == true)
         val room = assertNotNull(lobby.publicRooms?.firstOrNull())
         assertTrue(room.isPublic == true && room.seatsMax == 2L && room.teams == false && room.joinedCount == 1L)
@@ -270,7 +270,7 @@ class YutStoreTest {
 
     @Test
     fun invitesSurfaceOnceHideBlockedAndExpire() = runTest {
-        val r = rig(me = "3e240c02-8972-478e-a674-014f498a641b")
+        val r = rig(me = "3e111111-0000-4000-8000-0000000000b2")
         r.server.respondWith("yut_lobby") { _, _ -> StubReply.Json(fixtureText(FIX, "lobby")) }
         val arrived = mutableListOf<String>()
         r.store.onInviteArrived = { arrived += it.id }

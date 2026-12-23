@@ -268,7 +268,7 @@ fun MessagesReportSheet(
                 // 판 7(폰만 — store.chatMarkdown): 서식 기호(`## ` · `**` · `[글](주소)`)도 벗긴다(맥 신고 인용 · 아이폰 1.0.17 과 같은 plainPreview — 이모티콘 규칙이 먼저다).
                 Text(
                     if (store.chatMarkdown) ChatMarkdown.plainPreview(body) else AingStickerText.preview(body), style = MaterialTheme.typography.bodyMedium, color = colors.label, maxLines = 3,
-                    modifier = Modifier.fillMaxWidth().background(colors.bubbleIn, RoundedCornerShape(AingDimens.innerRadius)).padding(AingDimens.cardPadding),
+                    modifier = Modifier.fillMaxWidth().background(colors.fill, RoundedCornerShape(AingDimens.innerRadius)).padding(AingDimens.cardPadding),
                 )
             }
             Header(BlockReportText.reportReasonHeader)

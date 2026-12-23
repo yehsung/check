@@ -43,7 +43,7 @@ class NowGroupRulesTest {
         assertTrue(NowGroupRules.showsInvite(GroupSummary("g-1", role = "owner", invite = GroupInvite(code = "ABCD2345")), entriesOpen = true, suspended = false))
 
         assertFalse(NowGroupRules.showsInvite(GroupSummary("g-1", role = "member"), entriesOpen = true, suspended = false), "그룹원 · 초대 허용 끔(invite 없음)")
-        val admin = GroupSummary("g-9", name = "소마 15기", role = "owner", adminManaged = true, invite = invite)
+        val admin = GroupSummary("g-9", name = "호두 연구소", role = "owner", adminManaged = true, invite = invite)
         assertFalse(NowGroupRules.showsInvite(admin, entriesOpen = true, suspended = false), "운영자 관리 그룹은 [초대] 없음(B안)")
         assertFalse(NowGroupRules.showsInvite(owner, entriesOpen = false, suspended = true), "정지 — 초대 입구를 끈다(WP-04)")
         assertFalse(NowGroupRules.showsInvite(owner, entriesOpen = true, suspended = true), "정지 깃발만으로도 끈다(역할표)")

@@ -9,6 +9,8 @@ package com.yehsung.aingcheck.ui.screens.messages
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -25,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -34,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.messages.MessagesScrollFollow
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.components.kit.liquidGlass
 
 /** 바닥 따라가기 한 벌 — 코어 판정([follow]) + 화면이 읽는 값(단추를 세우는가 · 개수). 코어 값을 바꾼 뒤 [sync] 로 화면 값에 옮긴다. */
 internal class ChatBottomFollow(val follow: MessagesScrollFollow = MessagesScrollFollow()) {
@@ -103,7 +108,8 @@ internal fun ChatNewMessagesButton(count: Int, tag: String, onTap: () -> Unit, m
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.heightIn(min = NEW_MESSAGE_PILL).background(colors.surface, CircleShape).glassEdge(CircleShape).padding(horizontal = 14.dp),
+                // 〔판 18 · 맑은 유리 2번〕 바탕 = 떠 있는 유리(반투명 + 밝은 테) — 캡슐 모양 그대로.
+                Modifier.heightIn(min = NEW_MESSAGE_PILL).liquidGlass(CircleShape, dense = true).padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(MessagesScrollFollow.newMessageButtonTitle(count), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = colors.accent)
@@ -125,3 +131,23 @@ internal fun ChatNewMessagesButton(count: Int, tag: String, onTap: () -> Unit, m
         Text(MessagesScrollFollow.newMessageButtonTitle(count), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = colors.accent)
     }
 }
+
+/**
+ * 〔판 18 · 맑은 유리 · 모바일 디자인 2차 확인 12-20〕 폰 대화방 바닥 흐려 사라짐 — 화면 바닥부터 입력 알약 위 [CHAT_BOTTOM_FADE_ABOVE] 까지
+ * 바탕색 그라데이션(아래 100% · 위 0%). 알약과 화면 바닥 사이 틈으로 말풍선 글이 잘린 채 보이지 않고 대화가 부드럽게 사라진다.
+ * 목록 위 · 알약 아래에 깐다(1:1 · 그룹 대화방 같은 꼴). [composerHeight] = 바닥에서 알약 줄 위 끝까지.
+ */
+@Composable
+internal fun ChatBottomFade(composerHeight: Dp, modifier: Modifier = Modifier) {
+    if (composerHeight <= 0.dp) return
+    val background = AingTheme.colors.background
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(composerHeight + CHAT_BOTTOM_FADE_ABOVE)
+            .background(Brush.verticalGradient(0f to background.copy(alpha = 0f), 1f to background)),
+    )
+}
+
+/** 바닥 흐림이 입력 알약 위로 더 올라가는 높이. */
+internal val CHAT_BOTTOM_FADE_ABOVE = 12.dp

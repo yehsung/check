@@ -39,6 +39,8 @@ class PhoneRealtimeRunnerTest {
         "hill_duel_android_min_build", "hill_duel_lobby" -> Reply.missingFunction
         // 박치기 축구 1:1(12-08): 실시간 조인마다 문(`bump_soccer_android_min_build`)을 묻는다 — 없는 서버로 답하면 문이 닫힌 채 로비는 안 나간다.
         "bump_soccer_android_min_build", "bump_soccer_lobby" -> Reply.missingFunction
+        // 아잉 탱크 1:1(12-18)도 같은 문(`tank_duel_android_min_build`)을 묻는다.
+        "tank_duel_android_min_build", "tank_duel_lobby" -> Reply.missingFunction
         else -> null
     }
 
@@ -335,6 +337,25 @@ class PhoneRealtimeRunnerTest {
      * 테트리스 로비와 오목 받은함을 **한 번씩** 긁는다 — 소켓이 내려가 있던 사이의 신청·수락·방해 줄은 재생되지 않는다. 기준선(다른 입력):
      * 러너의 두 칸을 뗀 조립은 같은 조인에 0건 — 위 1건이 러너 배선 때문임을 가른다.
      */
+    /**
+     * 〔12-18 미니게임 끊긴 점수 맞춤 ⑤ · 아이폰 .catchUp → miniGames?.retryPendingSubmitIfAny()〕 실시간이 다시 붙으면(서버에 다시 닿음) 못 올린 판을 민다 —
+     * 와이파이는 그대로인데 서버만 내려갔던 끊김은 망 돌아옴이 안 온다. 기준선: 소켓이 열리기만 하고 조인 전에는 0번.
+     */
+    @Test
+    fun joiningPushesPendingMiniGameScores() = runTest {
+        val (h, transport) = rig()
+        kotlin.test.assertNotNull(h.app.realtime.miniGamesPending, "앱 모델이 러너의 미니게임 칸을 안 붙였다")
+        var pushed = 0
+        h.app.realtime.miniGamesPending = { pushed += 1 }
+        h.app.realtime.appDidBecomeActive()
+        transport.emit(RealtimeTransportEvent.Opened)
+        advanceUntilIdle()
+        assertEquals(0, pushed, "조인 전에 밀었다")
+        transport.emit(RealtimeTransportEvent.Joined)
+        advanceUntilIdle()
+        assertEquals(1, pushed, "조인 따라잡기가 못 올린 판을 안 밀었다")
+    }
+
     @Test
     fun joiningCatchesUpTheTetrisLobbyAndGomokuInboxOnceEach() = runTest {
         fun TestScope.joinAndCount(detach: Boolean): Pair<Int, Int> {

@@ -17,22 +17,9 @@ import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 import kotlinx.coroutines.launch
 
 @Composable
-fun SignedInDevicesRouteScreen(store: MeStore, modifier: Modifier = Modifier) {
-    val scope = rememberCoroutineScope()
+fun SignedInDevicesRouteScreen(store: MeStore, modifier: Modifier = Modifier, signOutGuard: SignOutWorkGuard? = null) {
     var confirmingSignOut by rememberSaveable { mutableStateOf(false) }
     SignedInDevicesScreen(store, confirmSignOut = { confirmingSignOut = true }, modifier = modifier)
-    if (confirmingSignOut) {
-        // 〔새 디자인 4단계 · §10 C20〕 설정 로그아웃과 같은 아래 확인 시트(서버 빼기는 부르지 않는다 — 이 기기는 로그아웃).
-        ConfirmSheet(
-            title = MeText.signOutConfirmTitle,
-            message = MeText.signOutConfirmMessage,
-            confirmText = MeText.signOut,
-            cancelText = SettingsText.signOutCancel,
-            onConfirm = {
-                confirmingSignOut = false
-                scope.launch { store.signOut() }
-            },
-            onDismiss = { confirmingSignOut = false },
-        )
-    }
+    // 〔새 디자인 4단계 · §10 C20〕 설정 로그아웃과 같은 확인(서버 빼기는 부르지 않는다 — 이 기기는 로그아웃). 〔판 16 · 9번〕 근무 중이면 세 갈래.
+    if (confirmingSignOut) SignOutConfirm(store, signOutGuard, onClose = { confirmingSignOut = false })
 }

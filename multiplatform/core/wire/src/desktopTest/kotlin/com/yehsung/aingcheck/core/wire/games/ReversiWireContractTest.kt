@@ -283,8 +283,9 @@ class ReversiWireContractTest {
         assertEquals(ReversiRPCStatus.gameBlocked, decode(ReversiActionResponse.serializer(), """{"status":"game_blocked"}""").status)
         assertEquals(ReversiRPCStatus.targetGameBlocked, decode(ReversiActionResponse.serializer(), """{"status":"target_game_blocked"}""").status)
         assertEquals(
-            vocabulary + "suspended" + "game_blocked" + "target_game_blocked" + "unknown", ReversiRPCStatus.entries.map { it.rawValue },
-            "어휘 집합이 맥 ReversiRPCStatus 와 같다(순서까지 · 판 10 · 판 14 덧칸)",
+            // 〔판 15 · 게임 스위치〕 `game_off`(쉬는 중인 게임 — CONTRACT-game-switch)를 game_blocked 바로 뒤에 더했다(다른 대결 어휘와 같은 자리).
+            vocabulary + "suspended" + "game_blocked" + "game_off" + "target_game_blocked" + "unknown", ReversiRPCStatus.entries.map { it.rawValue },
+            "어휘 집합이 맥 ReversiRPCStatus 와 같다(순서까지 · 판 10 · 판 14 · 판 15 덧칸)",
         )
         val row = decode(ReversiMatchRow.serializer(), """{"status":"paused","end_reason":"timeout_new"}""")
         assertEquals(ReversiMatchStatus.unknown, row.matchStatus)

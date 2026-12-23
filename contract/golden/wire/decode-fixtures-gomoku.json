@@ -8,10 +8,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": ".................................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595438000"
             },
@@ -22,7 +22,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 0,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -31,7 +31,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958df08000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -45,11 +45,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -2216,10 +2216,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "b................................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a959548b000"
             },
@@ -2230,7 +2230,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 1,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -2239,7 +2239,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958df5b000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -2262,11 +2262,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -2696,10 +2696,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "b..............w.................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95954b6000"
             },
@@ -2710,7 +2710,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 2,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -2719,7 +2719,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958df86000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -2742,11 +2742,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -2797,10 +2797,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bb.............w.................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a959552f000"
             },
@@ -2811,7 +2811,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 3,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -2820,7 +2820,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958dfff000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -2843,11 +2843,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -5049,10 +5049,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bb.............w.................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a959552f000"
             },
@@ -5063,7 +5063,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 3,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -5072,7 +5072,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958dfff000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -5095,11 +5095,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -5123,10 +5123,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bb.............ww................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595559000"
             },
@@ -5137,7 +5137,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 4,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -5146,7 +5146,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e029000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -5169,11 +5169,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -5208,10 +5208,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bb.............ww................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595559000"
             },
@@ -5222,7 +5222,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 4,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -5231,7 +5231,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e029000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -5254,11 +5254,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -5324,10 +5324,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbb............ww................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95955d4000"
             },
@@ -5338,7 +5338,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 5,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -5347,7 +5347,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e0a4000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -5370,11 +5370,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -5398,10 +5398,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbb............ww................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95955d4000"
             },
@@ -5412,7 +5412,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 5,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -5421,7 +5421,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e0a4000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -5444,11 +5444,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -5472,10 +5472,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbb............www...............................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95955fe000"
             },
@@ -5486,7 +5486,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 6,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -5495,7 +5495,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e0ce000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -5518,11 +5518,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -5557,10 +5557,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbb............www...............................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95955fe000"
             },
@@ -5571,7 +5571,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 6,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -5580,7 +5580,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e0ce000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -5603,11 +5603,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -5642,10 +5642,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbbb...........www...............................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595627000"
             },
@@ -5656,7 +5656,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 7,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -5665,7 +5665,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e0f7000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -5688,11 +5688,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -5716,10 +5716,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbbb...........www...............................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595627000"
             },
@@ -5730,7 +5730,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 7,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -5739,7 +5739,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e0f7000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -5762,11 +5762,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -5790,10 +5790,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbbb...........wwww..............................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595650000"
             },
@@ -5804,7 +5804,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 8,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -5813,7 +5813,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e120000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -5836,11 +5836,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -5875,10 +5875,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbbb...........wwww..............................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595650000"
             },
@@ -5889,7 +5889,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 8,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -5898,7 +5898,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e120000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -5921,11 +5921,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -5949,10 +5949,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbbbb..........wwww..............................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": null,
             "endReason": "five",
             "finishedMs": {
@@ -5963,7 +5963,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 9,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": "black_win",
             "stake": 5,
             "startedMs": null,
@@ -5972,9 +5972,9 @@
             "turnStartedMs": {
               "$f64": "427a0a958e120000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
-            "winner": "3e240c02-8972-478e-a674-014f498a641b"
+            "winner": "3e111111-0000-4000-8000-0000000000b2"
           },
           "moves": [
             {
@@ -5995,11 +5995,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -7197,11 +7197,11 @@
               "capable": null,
               "center": null,
               "character": "aing",
-              "displayName": "abto.app",
+              "displayName": "acorn-01",
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+              "userId": "26111111-0000-4000-8000-0000000000a1"
             },
             "inviteExpiresMs": {
               "$f64": "427a0a959cf73000"
@@ -7253,11 +7253,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "stake": 5
         },
@@ -8555,11 +8555,11 @@
               "capable": null,
               "center": null,
               "character": "fox",
-              "displayName": "코덱스토큰도둑지유",
+              "displayName": "코코넛나무밑호랑이",
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
+              "userId": "54111111-0000-4000-8000-0000000000c3"
             },
             "b": {
               "avatarUrl": null,
@@ -8571,7 +8571,7 @@
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+              "userId": "f4111111-0000-4000-8000-0000000000d4"
             },
             "matchId": "8afbef7d-7d2e-40d0-b29c-288378a12189",
             "stake": 3,
@@ -8610,7 +8610,7 @@
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+            "userId": "f4111111-0000-4000-8000-0000000000d4"
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
@@ -8618,11 +8618,11 @@
             "capable": true,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": false,
             "isWorking": true,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
@@ -8630,11 +8630,11 @@
             "capable": true,
             "center": null,
             "character": "fox",
-            "displayName": "코덱스토큰도둑지유",
+            "displayName": "코코넛나무밑호랑이",
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
+            "userId": "54111111-0000-4000-8000-0000000000c3"
           },
           {
             "avatarUrl": null,
@@ -8658,7 +8658,7 @@
             "inMatch": false,
             "isWorking": false,
             "teamIds": null,
-            "userId": "785b5732-75fe-4a71-931a-2e3f06e63505"
+            "userId": "78111111-0000-4000-8000-0000000000e5"
           }
         ]
       },
@@ -9979,11 +9979,11 @@
               "capable": null,
               "center": null,
               "character": "fox",
-              "displayName": "코덱스토큰도둑지유",
+              "displayName": "코코넛나무밑호랑이",
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
+              "userId": "54111111-0000-4000-8000-0000000000c3"
             },
             "b": {
               "avatarUrl": null,
@@ -9995,7 +9995,7 @@
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+              "userId": "f4111111-0000-4000-8000-0000000000d4"
             },
             "matchId": "8afbef7d-7d2e-40d0-b29c-288378a12189",
             "stake": 3,
@@ -10030,11 +10030,11 @@
             "capable": true,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": false,
             "isWorking": true,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           {
             "avatarUrl": null,
@@ -10046,7 +10046,7 @@
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+            "userId": "f4111111-0000-4000-8000-0000000000d4"
           },
           {
             "avatarUrl": null,
@@ -10054,11 +10054,11 @@
             "capable": true,
             "center": null,
             "character": "fox",
-            "displayName": "코덱스토큰도둑지유",
+            "displayName": "코코넛나무밑호랑이",
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
+            "userId": "54111111-0000-4000-8000-0000000000c3"
           },
           {
             "avatarUrl": null,
@@ -10082,7 +10082,7 @@
             "inMatch": false,
             "isWorking": false,
             "teamIds": null,
-            "userId": "785b5732-75fe-4a71-931a-2e3f06e63505"
+            "userId": "78111111-0000-4000-8000-0000000000e5"
           }
         ]
       },
@@ -10133,11 +10133,11 @@
               "capable": null,
               "center": null,
               "character": "fox",
-              "displayName": "코덱스토큰도둑지유",
+              "displayName": "코코넛나무밑호랑이",
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
+              "userId": "54111111-0000-4000-8000-0000000000c3"
             },
             "b": {
               "avatarUrl": null,
@@ -10149,7 +10149,7 @@
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+              "userId": "f4111111-0000-4000-8000-0000000000d4"
             },
             "matchId": "8afbef7d-7d2e-40d0-b29c-288378a12189",
             "stake": 3,
@@ -10188,7 +10188,7 @@
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+            "userId": "f4111111-0000-4000-8000-0000000000d4"
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
@@ -10196,11 +10196,11 @@
             "capable": true,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": false,
             "isWorking": true,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
@@ -10208,11 +10208,11 @@
             "capable": true,
             "center": null,
             "character": "fox",
-            "displayName": "코덱스토큰도둑지유",
+            "displayName": "코코넛나무밑호랑이",
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
+            "userId": "54111111-0000-4000-8000-0000000000c3"
           },
           {
             "avatarUrl": null,
@@ -10236,7 +10236,7 @@
             "inMatch": false,
             "isWorking": false,
             "teamIds": null,
-            "userId": "785b5732-75fe-4a71-931a-2e3f06e63505"
+            "userId": "78111111-0000-4000-8000-0000000000e5"
           }
         ]
       },
@@ -10256,11 +10256,11 @@
               "capable": null,
               "center": null,
               "character": "aing",
-              "displayName": "abto.app",
+              "displayName": "acorn-01",
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+              "userId": "26111111-0000-4000-8000-0000000000a1"
             },
             "b": {
               "avatarUrl": "https://example.invalid/avatar-b.png",
@@ -10268,11 +10268,11 @@
               "capable": null,
               "center": null,
               "character": "jellyfish",
-              "displayName": "코덱스토큰도둑예은",
+              "displayName": "코코넛나무밑다람쥐",
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "3e240c02-8972-478e-a674-014f498a641b"
+              "userId": "3e111111-0000-4000-8000-0000000000b2"
             },
             "matchId": "e9dad1f2-c34a-4837-8f70-83f2fc90e0ef",
             "stake": 5,
@@ -10288,11 +10288,11 @@
               "capable": null,
               "center": null,
               "character": "fox",
-              "displayName": "코덱스토큰도둑지유",
+              "displayName": "코코넛나무밑호랑이",
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
+              "userId": "54111111-0000-4000-8000-0000000000c3"
             },
             "b": {
               "avatarUrl": null,
@@ -10304,7 +10304,7 @@
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+              "userId": "f4111111-0000-4000-8000-0000000000d4"
             },
             "matchId": "8afbef7d-7d2e-40d0-b29c-288378a12189",
             "stake": 3,
@@ -10343,7 +10343,7 @@
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+            "userId": "f4111111-0000-4000-8000-0000000000d4"
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
@@ -10351,11 +10351,11 @@
             "capable": true,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
@@ -10363,11 +10363,11 @@
             "capable": true,
             "center": null,
             "character": "fox",
-            "displayName": "코덱스토큰도둑지유",
+            "displayName": "코코넛나무밑호랑이",
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
+            "userId": "54111111-0000-4000-8000-0000000000c3"
           },
           {
             "avatarUrl": null,
@@ -10391,7 +10391,7 @@
             "inMatch": false,
             "isWorking": false,
             "teamIds": null,
-            "userId": "785b5732-75fe-4a71-931a-2e3f06e63505"
+            "userId": "78111111-0000-4000-8000-0000000000e5"
           }
         ]
       },
@@ -10472,11 +10472,11 @@
               "capable": null,
               "center": null,
               "character": "aing",
-              "displayName": "abto.app",
+              "displayName": "acorn-01",
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+              "userId": "26111111-0000-4000-8000-0000000000a1"
             },
             "b": {
               "avatarUrl": "https://example.invalid/avatar-b.png",
@@ -10484,11 +10484,11 @@
               "capable": null,
               "center": null,
               "character": "jellyfish",
-              "displayName": "코덱스토큰도둑예은",
+              "displayName": "코코넛나무밑다람쥐",
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "3e240c02-8972-478e-a674-014f498a641b"
+              "userId": "3e111111-0000-4000-8000-0000000000b2"
             },
             "matchId": "8d07766a-8034-4d93-8d84-b5b34f130882",
             "stake": 5,
@@ -10504,11 +10504,11 @@
               "capable": null,
               "center": null,
               "character": "fox",
-              "displayName": "코덱스토큰도둑지유",
+              "displayName": "코코넛나무밑호랑이",
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
+              "userId": "54111111-0000-4000-8000-0000000000c3"
             },
             "b": {
               "avatarUrl": null,
@@ -10520,7 +10520,7 @@
               "inMatch": null,
               "isWorking": null,
               "teamIds": null,
-              "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+              "userId": "f4111111-0000-4000-8000-0000000000d4"
             },
             "matchId": "f7bc957b-b79c-4d8c-a344-47a39461bbf3",
             "stake": 3,
@@ -10555,11 +10555,11 @@
             "capable": true,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           {
             "avatarUrl": null,
@@ -10571,7 +10571,7 @@
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+            "userId": "f4111111-0000-4000-8000-0000000000d4"
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
@@ -10579,11 +10579,11 @@
             "capable": true,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
@@ -10591,11 +10591,11 @@
             "capable": true,
             "center": null,
             "character": "fox",
-            "displayName": "코덱스토큰도둑지유",
+            "displayName": "코코넛나무밑호랑이",
             "inMatch": true,
             "isWorking": true,
             "teamIds": null,
-            "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
+            "userId": "54111111-0000-4000-8000-0000000000c3"
           },
           {
             "avatarUrl": null,
@@ -10645,11 +10645,11 @@
             "capable": true,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": false,
             "isWorking": true,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           {
             "avatarUrl": null,
@@ -10661,7 +10661,7 @@
             "inMatch": false,
             "isWorking": true,
             "teamIds": null,
-            "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+            "userId": "f4111111-0000-4000-8000-0000000000d4"
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
@@ -10669,11 +10669,11 @@
             "capable": true,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": false,
             "isWorking": true,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
@@ -10681,11 +10681,11 @@
             "capable": true,
             "center": null,
             "character": "fox",
-            "displayName": "코덱스토큰도둑지유",
+            "displayName": "코코넛나무밑호랑이",
             "inMatch": false,
             "isWorking": true,
             "teamIds": null,
-            "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
+            "userId": "54111111-0000-4000-8000-0000000000c3"
           },
           {
             "avatarUrl": null,
@@ -10724,10 +10724,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "..........................................................................................................w.....b................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9593db4000"
             },
@@ -10738,7 +10738,7 @@
               "$f64": "427a0a959d08b000"
             },
             "moveCount": 2,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -10747,7 +10747,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958c884000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -10770,11 +10770,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -10840,10 +10840,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "black": "26111111-0000-4000-8000-0000000000a1",
             "blackSkin": null,
             "board": "bbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbbwbbbwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbw",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": null,
             "endReason": "board_full",
             "finishedMs": {
@@ -10854,7 +10854,7 @@
               "$f64": "427a0a959cea5000"
             },
             "moveCount": 226,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": "draw",
             "stake": 5,
             "startedMs": null,
@@ -10863,7 +10863,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e4ab000"
             },
-            "white": "3e240c02-8972-478e-a674-014f498a641b",
+            "white": "3e111111-0000-4000-8000-0000000000b2",
             "whiteSkin": null,
             "winner": null
           },
@@ -10886,11 +10886,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -11073,10 +11073,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "black": "26111111-0000-4000-8000-0000000000a1",
             "blackSkin": null,
             "board": "w.............................w.............................w.............................w.......................bb...........b..............b..................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595800000"
             },
@@ -11087,7 +11087,7 @@
               "$f64": "427a0a959cc6d000"
             },
             "moveCount": 8,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 3,
             "startedMs": null,
@@ -11096,7 +11096,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e2d0000"
             },
-            "white": "3e240c02-8972-478e-a674-014f498a641b",
+            "white": "3e111111-0000-4000-8000-0000000000b2",
             "whiteSkin": null,
             "winner": null
           },
@@ -11110,11 +11110,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -11205,10 +11205,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bb.............ww................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595559000"
             },
@@ -11219,7 +11219,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 4,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -11228,7 +11228,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e029000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -11242,11 +11242,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -11281,10 +11281,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbbbb..........wwww..............................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": null,
             "endReason": "five",
             "finishedMs": {
@@ -11295,7 +11295,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 9,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": "black_win",
             "stake": 5,
             "startedMs": null,
@@ -11304,9 +11304,9 @@
             "turnStartedMs": {
               "$f64": "427a0a958e120000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
-            "winner": "3e240c02-8972-478e-a674-014f498a641b"
+            "winner": "3e111111-0000-4000-8000-0000000000b2"
           },
           "moves": [
             {
@@ -11327,11 +11327,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -11397,10 +11397,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "b..............w.................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95954b6000"
             },
@@ -11411,7 +11411,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 2,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -11420,7 +11420,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958df86000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -11443,11 +11443,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -11482,10 +11482,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "b................................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a959548b000"
             },
@@ -11496,7 +11496,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 1,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -11505,7 +11505,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958df5b000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -11528,11 +11528,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -11567,10 +11567,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "black": "26111111-0000-4000-8000-0000000000a1",
             "blackSkin": null,
             "board": "bbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbb.bbbwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbw",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95959db000"
             },
@@ -11581,7 +11581,7 @@
               "$f64": "427a0a959cea5000"
             },
             "moveCount": 225,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -11590,7 +11590,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e4ab000"
             },
-            "white": "3e240c02-8972-478e-a674-014f498a641b",
+            "white": "3e111111-0000-4000-8000-0000000000b2",
             "whiteSkin": null,
             "winner": null
           },
@@ -11621,11 +11621,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -11660,10 +11660,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "b..............w.................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95954b6000"
             },
@@ -11674,7 +11674,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 2,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -11683,7 +11683,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958df86000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -11706,11 +11706,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -11745,10 +11745,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "b..............w.................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95954b6000"
             },
@@ -11759,7 +11759,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 2,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -11768,7 +11768,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958df86000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -11799,11 +11799,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -11838,10 +11838,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "..........................................................................................................w.....b................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9593dcb000"
             },
@@ -11852,7 +11852,7 @@
               "$f64": "427a0a959d08b000"
             },
             "moveCount": 2,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -11861,7 +11861,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958c89b000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -11884,11 +11884,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 1,
           "opponentMuted": null,
@@ -11923,10 +11923,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbbbb..........wwww..............................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": null,
             "endReason": "five",
             "finishedMs": {
@@ -11937,7 +11937,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 9,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": "black_win",
             "stake": 5,
             "startedMs": null,
@@ -11946,9 +11946,9 @@
             "turnStartedMs": {
               "$f64": "427a0a958e120000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
-            "winner": "3e240c02-8972-478e-a674-014f498a641b"
+            "winner": "3e111111-0000-4000-8000-0000000000b2"
           },
           "moves": [
             {
@@ -11969,11 +11969,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -12004,12 +12004,12 @@
             "avatarUrl": null,
             "center": "seoul",
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "draws": 1,
             "losses": 0,
             "points": 3,
             "rank": 1,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "userId": "26111111-0000-4000-8000-0000000000a1",
             "wins": 3
           },
           {
@@ -12021,19 +12021,19 @@
             "losses": 1,
             "points": 0,
             "rank": 2,
-            "userId": "785b5732-75fe-4a71-931a-2e3f06e63505",
+            "userId": "78111111-0000-4000-8000-0000000000e5",
             "wins": 1
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
             "center": "busan",
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "draws": 1,
             "losses": 2,
             "points": -1,
             "rank": 3,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b",
+            "userId": "3e111111-0000-4000-8000-0000000000b2",
             "wins": 1
           },
           {
@@ -12045,19 +12045,19 @@
             "losses": 2,
             "points": -1,
             "rank": 3,
-            "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def",
+            "userId": "f4111111-0000-4000-8000-0000000000d4",
             "wins": 1
           },
           {
             "avatarUrl": null,
             "center": "seoul",
             "character": "fox",
-            "displayName": "코덱스토큰도둑지유",
+            "displayName": "코코넛나무밑호랑이",
             "draws": 0,
             "losses": 2,
             "points": -1,
             "rank": 5,
-            "userId": "544e3837-f01c-4560-b82f-4d44c269f044",
+            "userId": "54111111-0000-4000-8000-0000000000c3",
             "wins": 1
           }
         ],
@@ -12894,12 +12894,12 @@
             "avatarUrl": null,
             "center": "seoul",
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "draws": 1,
             "losses": 0,
             "points": 3,
             "rank": 1,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "userId": "26111111-0000-4000-8000-0000000000a1",
             "wins": 3
           },
           {
@@ -12911,19 +12911,19 @@
             "losses": 1,
             "points": 0,
             "rank": 2,
-            "userId": "785b5732-75fe-4a71-931a-2e3f06e63505",
+            "userId": "78111111-0000-4000-8000-0000000000e5",
             "wins": 1
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
             "center": "busan",
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "draws": 1,
             "losses": 2,
             "points": -1,
             "rank": 3,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b",
+            "userId": "3e111111-0000-4000-8000-0000000000b2",
             "wins": 1
           },
           {
@@ -12935,19 +12935,19 @@
             "losses": 2,
             "points": -1,
             "rank": 3,
-            "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def",
+            "userId": "f4111111-0000-4000-8000-0000000000d4",
             "wins": 1
           },
           {
             "avatarUrl": null,
             "center": "seoul",
             "character": "fox",
-            "displayName": "코덱스토큰도둑지유",
+            "displayName": "코코넛나무밑호랑이",
             "draws": 0,
             "losses": 2,
             "points": -1,
             "rank": 5,
-            "userId": "544e3837-f01c-4560-b82f-4d44c269f044",
+            "userId": "54111111-0000-4000-8000-0000000000c3",
             "wins": 1
           }
         ],
@@ -13005,10 +13005,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "black": "26111111-0000-4000-8000-0000000000a1",
             "blackSkin": null,
             "board": "w.............................w.............................w.............................w.......................bb...........b..............b..................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": null,
             "endReason": "resign",
             "finishedMs": {
@@ -13019,7 +13019,7 @@
               "$f64": "427a0a959cc6d000"
             },
             "moveCount": 8,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": "white_win",
             "stake": 3,
             "startedMs": null,
@@ -13028,9 +13028,9 @@
             "turnStartedMs": {
               "$f64": "427a0a958e2d0000"
             },
-            "white": "3e240c02-8972-478e-a674-014f498a641b",
+            "white": "3e111111-0000-4000-8000-0000000000b2",
             "whiteSkin": null,
-            "winner": "3e240c02-8972-478e-a674-014f498a641b"
+            "winner": "3e111111-0000-4000-8000-0000000000b2"
           },
           "moves": [
             {
@@ -13107,11 +13107,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -13146,10 +13146,10 @@
           "chatMaxLen": null,
           "chatSeq": null,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": ".................................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595438000"
             },
@@ -13160,7 +13160,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 0,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -13169,7 +13169,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958df08000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -13183,11 +13183,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": null,
@@ -13407,10 +13407,10 @@
           "chatMaxLen": 100,
           "chatSeq": 4,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "....................b.....................................................................................w.....b..........................................................b...................w........w........................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": null,
             "endReason": "abandoned",
             "finishedMs": {
@@ -13421,7 +13421,7 @@
               "$f64": "427a0a959d08b000"
             },
             "moveCount": 6,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": "black_win",
             "stake": 5,
             "startedMs": null,
@@ -13430,9 +13430,9 @@
             "turnStartedMs": {
               "$f64": "427a0a957887b000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
-            "winner": "3e240c02-8972-478e-a674-014f498a641b"
+            "winner": "3e111111-0000-4000-8000-0000000000b2"
           },
           "moves": [
             {
@@ -13493,11 +13493,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 2,
           "opponentMuted": false,
@@ -13857,10 +13857,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbbbb..........wwww..............................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": null,
             "endReason": "five",
             "finishedMs": {
@@ -13871,7 +13871,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 9,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": "black_win",
             "stake": 5,
             "startedMs": null,
@@ -13880,9 +13880,9 @@
             "turnStartedMs": {
               "$f64": "427a0a958e120000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
-            "winner": "3e240c02-8972-478e-a674-014f498a641b"
+            "winner": "3e111111-0000-4000-8000-0000000000b2"
           },
           "moves": [
             {
@@ -13967,11 +13967,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -13995,10 +13995,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bbbbb..........wwww..............................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": null,
             "endReason": "five",
             "finishedMs": {
@@ -14009,7 +14009,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 9,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": "black_win",
             "stake": 5,
             "startedMs": null,
@@ -14018,9 +14018,9 @@
             "turnStartedMs": {
               "$f64": "427a0a958e120000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
-            "winner": "3e240c02-8972-478e-a674-014f498a641b"
+            "winner": "3e111111-0000-4000-8000-0000000000b2"
           },
           "moves": [],
           "myAutoStreak": 0,
@@ -14032,11 +14032,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -14122,10 +14122,10 @@
           "chatMaxLen": 100,
           "chatSeq": 4,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "....................b.....................................................................................w.....b.......................................................................................w........................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9594d82000"
             },
@@ -14136,7 +14136,7 @@
               "$f64": "427a0a959d08b000"
             },
             "moveCount": 4,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -14145,7 +14145,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958d852000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -14192,11 +14192,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 1,
           "opponentMuted": false,
@@ -14220,10 +14220,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "black": "26111111-0000-4000-8000-0000000000a1",
             "blackSkin": null,
             "board": "w.............................w.............................w.............................w.......................bb...........b..............b..................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595800000"
             },
@@ -14234,7 +14234,7 @@
               "$f64": "427a0a959cc6d000"
             },
             "moveCount": 8,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 3,
             "startedMs": null,
@@ -14243,7 +14243,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e2d0000"
             },
-            "white": "3e240c02-8972-478e-a674-014f498a641b",
+            "white": "3e111111-0000-4000-8000-0000000000b2",
             "whiteSkin": null,
             "winner": null
           },
@@ -14322,11 +14322,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -14350,10 +14350,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "black": "26111111-0000-4000-8000-0000000000a1",
             "blackSkin": null,
             "board": "bb.wbbwwbbwwbbwwwbbwwbbwwbbwwbbbb.bbbwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbw",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a959599d000"
             },
@@ -14364,7 +14364,7 @@
               "$f64": "427a0a959cea5000"
             },
             "moveCount": 223,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -14373,7 +14373,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e46d000"
             },
-            "white": "3e240c02-8972-478e-a674-014f498a641b",
+            "white": "3e111111-0000-4000-8000-0000000000b2",
             "whiteSkin": null,
             "winner": null
           },
@@ -14387,11 +14387,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -14415,10 +14415,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "black": "26111111-0000-4000-8000-0000000000a1",
             "blackSkin": null,
             "board": "bb.wbbwwbbwwbbwwwbbwwbbwwbbwwbbbb.bbbwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbw",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a959599d000"
             },
@@ -14429,7 +14429,7 @@
               "$f64": "427a0a959cea5000"
             },
             "moveCount": 223,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -14438,7 +14438,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e46d000"
             },
-            "white": "3e240c02-8972-478e-a674-014f498a641b",
+            "white": "3e111111-0000-4000-8000-0000000000b2",
             "whiteSkin": null,
             "winner": null
           },
@@ -14452,11 +14452,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -14480,10 +14480,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "b..............w.................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95954b6000"
             },
@@ -14494,7 +14494,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 2,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -14503,7 +14503,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958df86000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -14517,11 +14517,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -14545,10 +14545,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bb.............ww................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595559000"
             },
@@ -14559,7 +14559,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 4,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -14568,7 +14568,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e029000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -14582,11 +14582,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -14610,10 +14610,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": ".................................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595916000"
             },
@@ -14624,7 +14624,7 @@
               "$f64": "427a0a959ce31000"
             },
             "moveCount": 0,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 3,
             "startedMs": null,
@@ -14633,7 +14633,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e3e6000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -14647,11 +14647,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -14675,10 +14675,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "f46dc1d0-4dff-416e-81f0-91d4fb413def",
+            "black": "f4111111-0000-4000-8000-0000000000d4",
             "blackSkin": null,
             "board": ".................................................................................................................................................................................................................................",
-            "challenger": "544e3837-f01c-4560-b82f-4d44c269f044",
+            "challenger": "54111111-0000-4000-8000-0000000000c3",
             "deadlineMs": {
               "$f64": "427a0a9595b45000"
             },
@@ -14689,7 +14689,7 @@
               "$f64": "427a0a959d060000"
             },
             "moveCount": 0,
-            "opponent": "f46dc1d0-4dff-416e-81f0-91d4fb413def",
+            "opponent": "f4111111-0000-4000-8000-0000000000d4",
             "result": null,
             "stake": 3,
             "startedMs": null,
@@ -14698,7 +14698,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e615000"
             },
-            "white": "544e3837-f01c-4560-b82f-4d44c269f044",
+            "white": "54111111-0000-4000-8000-0000000000c3",
             "whiteSkin": null,
             "winner": null
           },
@@ -14716,7 +14716,7 @@
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+            "userId": "f4111111-0000-4000-8000-0000000000d4"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -14793,10 +14793,10 @@
           "chatMaxLen": 100,
           "chatSeq": 4,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": ".................................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595b70000"
             },
@@ -14807,7 +14807,7 @@
               "$f64": "427a0a959d08b000"
             },
             "moveCount": 0,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -14816,7 +14816,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e640000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -14830,11 +14830,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -14877,10 +14877,10 @@
           "chatMaxLen": 100,
           "chatSeq": 4,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": ".................................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595b70000"
             },
@@ -14891,7 +14891,7 @@
               "$f64": "427a0a959d08b000"
             },
             "moveCount": 0,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -14900,7 +14900,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e640000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -14914,11 +14914,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -14979,10 +14979,10 @@
           "chatMaxLen": 100,
           "chatSeq": 4,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": ".................................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595b70000"
             },
@@ -14993,7 +14993,7 @@
               "$f64": "427a0a959d08b000"
             },
             "moveCount": 0,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -15002,7 +15002,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e640000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -15016,11 +15016,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": true,
@@ -15063,10 +15063,10 @@
           "chatMaxLen": 100,
           "chatSeq": 4,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": ".................................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595b70000"
             },
@@ -15077,7 +15077,7 @@
               "$f64": "427a0a959d08b000"
             },
             "moveCount": 0,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -15086,7 +15086,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e640000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -15100,11 +15100,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -15128,10 +15128,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "black": "26111111-0000-4000-8000-0000000000a1",
             "blackSkin": null,
             "board": "bbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbb.bbbwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbw",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95959db000"
             },
@@ -15142,7 +15142,7 @@
               "$f64": "427a0a959cea5000"
             },
             "moveCount": 225,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -15151,7 +15151,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e4ab000"
             },
-            "white": "3e240c02-8972-478e-a674-014f498a641b",
+            "white": "3e111111-0000-4000-8000-0000000000b2",
             "whiteSkin": null,
             "winner": null
           },
@@ -15182,11 +15182,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -15210,10 +15210,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "black": "26111111-0000-4000-8000-0000000000a1",
             "blackSkin": null,
             "board": "bbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbb.bbbwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbwwwbbwwbbwwbbwwbbbwwbbwwbbwwbbw",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95959db000"
             },
@@ -15224,7 +15224,7 @@
               "$f64": "427a0a959cea5000"
             },
             "moveCount": 225,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -15233,7 +15233,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e4ab000"
             },
-            "white": "3e240c02-8972-478e-a674-014f498a641b",
+            "white": "3e111111-0000-4000-8000-0000000000b2",
             "whiteSkin": null,
             "winner": null
           },
@@ -15264,11 +15264,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -15292,10 +15292,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bb.............ww................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595559000"
             },
@@ -15306,7 +15306,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 4,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -15315,7 +15315,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e029000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -15362,11 +15362,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -15390,10 +15390,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "bb.............ww................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a9595559000"
             },
@@ -15404,7 +15404,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 4,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -15413,7 +15413,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e029000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -15444,11 +15444,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -15472,10 +15472,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "3e240c02-8972-478e-a674-014f498a641b",
+            "black": "3e111111-0000-4000-8000-0000000000b2",
             "blackSkin": null,
             "board": "b..............w.................................................................................................................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95954b6000"
             },
@@ -15486,7 +15486,7 @@
               "$f64": "427a0a959c88b000"
             },
             "moveCount": 2,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 5,
             "startedMs": null,
@@ -15495,7 +15495,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958df86000"
             },
-            "white": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "white": "26111111-0000-4000-8000-0000000000a1",
             "whiteSkin": null,
             "winner": null
           },
@@ -15509,11 +15509,11 @@
             "capable": null,
             "center": null,
             "character": "jellyfish",
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "3e240c02-8972-478e-a674-014f498a641b"
+            "userId": "3e111111-0000-4000-8000-0000000000b2"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -15537,10 +15537,10 @@
           "chatMaxLen": 100,
           "chatSeq": 0,
           "match": {
-            "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "black": "26111111-0000-4000-8000-0000000000a1",
             "blackSkin": null,
             "board": "................................................................................................................b................................................................................................................",
-            "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "challenger": "26111111-0000-4000-8000-0000000000a1",
             "deadlineMs": {
               "$f64": "427a0a95958a2000"
             },
@@ -15551,7 +15551,7 @@
               "$f64": "427a0a959cda8000"
             },
             "moveCount": 1,
-            "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+            "opponent": "3e111111-0000-4000-8000-0000000000b2",
             "result": null,
             "stake": 10,
             "startedMs": null,
@@ -15560,7 +15560,7 @@
             "turnStartedMs": {
               "$f64": "427a0a958e372000"
             },
-            "white": "3e240c02-8972-478e-a674-014f498a641b",
+            "white": "3e111111-0000-4000-8000-0000000000b2",
             "whiteSkin": null,
             "winner": null
           },
@@ -15583,11 +15583,11 @@
             "capable": null,
             "center": null,
             "character": "aing",
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "inMatch": null,
             "isWorking": null,
             "teamIds": null,
-            "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+            "userId": "26111111-0000-4000-8000-0000000000a1"
           },
           "opponentAutoStreak": 0,
           "opponentMuted": false,
@@ -15656,17 +15656,17 @@
           "capable": null,
           "center": "seoul",
           "character": "aing",
-          "displayName": "abto.app",
+          "displayName": "acorn-01",
           "inMatch": null,
           "isWorking": null,
           "teamIds": null,
-          "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+          "userId": "26111111-0000-4000-8000-0000000000a1"
         },
         "match": {
-          "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+          "black": "26111111-0000-4000-8000-0000000000a1",
           "blackSkin": null,
           "board": "................................................................................................................b..............wb................................................................................................",
-          "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+          "challenger": "26111111-0000-4000-8000-0000000000a1",
           "deadlineMs": {
             "$f64": "427a0f23b86aa000"
           },
@@ -15675,7 +15675,7 @@
           "id": "0a7c0000-0000-4000-8000-00000000a7c1",
           "inviteExpiresMs": null,
           "moveCount": 3,
-          "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+          "opponent": "3e111111-0000-4000-8000-0000000000b2",
           "result": null,
           "stake": 5,
           "startedMs": {
@@ -15686,7 +15686,7 @@
           "turnStartedMs": {
             "$f64": "427a0f23b117a000"
           },
-          "white": "3e240c02-8972-478e-a674-014f498a641b",
+          "white": "3e111111-0000-4000-8000-0000000000b2",
           "whiteSkin": null,
           "winner": null
         },
@@ -15728,11 +15728,11 @@
           "capable": null,
           "center": "busan",
           "character": "jellyfish",
-          "displayName": "코덱스토큰도둑예은",
+          "displayName": "코코넛나무밑다람쥐",
           "inMatch": null,
           "isWorking": null,
           "teamIds": null,
-          "userId": "3e240c02-8972-478e-a674-014f498a641b"
+          "userId": "3e111111-0000-4000-8000-0000000000b2"
         }
       },
       "id": "Tests/checkTests/Fixtures/gomoku-rpc/gomoku_watch__ok_as_player.json",
@@ -17227,17 +17227,17 @@
           "capable": null,
           "center": "seoul",
           "character": "aing",
-          "displayName": "abto.app",
+          "displayName": "acorn-01",
           "inMatch": null,
           "isWorking": null,
           "teamIds": null,
-          "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+          "userId": "26111111-0000-4000-8000-0000000000a1"
         },
         "match": {
-          "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+          "black": "26111111-0000-4000-8000-0000000000a1",
           "blackSkin": null,
           "board": "................................................................................................................b..............wb................................................................................................",
-          "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+          "challenger": "26111111-0000-4000-8000-0000000000a1",
           "deadlineMs": null,
           "endReason": "five",
           "finishedMs": {
@@ -17246,7 +17246,7 @@
           "id": "0a7c0000-0000-4000-8000-00000000a7c1",
           "inviteExpiresMs": null,
           "moveCount": 3,
-          "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+          "opponent": "3e111111-0000-4000-8000-0000000000b2",
           "result": "black_win",
           "stake": 5,
           "startedMs": {
@@ -17257,9 +17257,9 @@
           "turnStartedMs": {
             "$f64": "427a0f23b117a000"
           },
-          "white": "3e240c02-8972-478e-a674-014f498a641b",
+          "white": "3e111111-0000-4000-8000-0000000000b2",
           "whiteSkin": null,
-          "winner": "267a3495-643c-40cc-b1a7-14967166eae1"
+          "winner": "26111111-0000-4000-8000-0000000000a1"
         },
         "moves": [],
         "serverNowMs": {
@@ -17274,11 +17274,11 @@
           "capable": null,
           "center": "busan",
           "character": "jellyfish",
-          "displayName": "코덱스토큰도둑예은",
+          "displayName": "코코넛나무밑다람쥐",
           "inMatch": null,
           "isWorking": null,
           "teamIds": null,
-          "userId": "3e240c02-8972-478e-a674-014f498a641b"
+          "userId": "3e111111-0000-4000-8000-0000000000b2"
         }
       },
       "id": "Tests/checkTests/Fixtures/gomoku-rpc/gomoku_watch__ok_finished.json",
@@ -17413,17 +17413,17 @@
           "capable": null,
           "center": "seoul",
           "character": "aing",
-          "displayName": "abto.app",
+          "displayName": "acorn-01",
           "inMatch": null,
           "isWorking": null,
           "teamIds": null,
-          "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+          "userId": "26111111-0000-4000-8000-0000000000a1"
         },
         "match": {
-          "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+          "black": "26111111-0000-4000-8000-0000000000a1",
           "blackSkin": null,
           "board": "................................................................................................................b..............wb................................................................................................",
-          "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+          "challenger": "26111111-0000-4000-8000-0000000000a1",
           "deadlineMs": {
             "$f64": "427a0f23a274d000"
           },
@@ -17432,7 +17432,7 @@
           "id": "0a7c0000-0000-4000-8000-00000000a7c1",
           "inviteExpiresMs": null,
           "moveCount": 3,
-          "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+          "opponent": "3e111111-0000-4000-8000-0000000000b2",
           "result": null,
           "stake": 5,
           "startedMs": {
@@ -17443,7 +17443,7 @@
           "turnStartedMs": {
             "$f64": "427a0f239b21d000"
           },
-          "white": "3e240c02-8972-478e-a674-014f498a641b",
+          "white": "3e111111-0000-4000-8000-0000000000b2",
           "whiteSkin": null,
           "winner": null
         },
@@ -17485,11 +17485,11 @@
           "capable": null,
           "center": "busan",
           "character": "jellyfish",
-          "displayName": "코덱스토큰도둑예은",
+          "displayName": "코코넛나무밑다람쥐",
           "inMatch": null,
           "isWorking": null,
           "teamIds": null,
-          "userId": "3e240c02-8972-478e-a674-014f498a641b"
+          "userId": "3e111111-0000-4000-8000-0000000000b2"
         }
       },
       "id": "Tests/checkTests/Fixtures/gomoku-rpc/gomoku_watch__ok_overdue.json",
@@ -17506,17 +17506,17 @@
           "capable": null,
           "center": "seoul",
           "character": "aing",
-          "displayName": "abto.app",
+          "displayName": "acorn-01",
           "inMatch": null,
           "isWorking": null,
           "teamIds": null,
-          "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+          "userId": "26111111-0000-4000-8000-0000000000a1"
         },
         "match": {
-          "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+          "black": "26111111-0000-4000-8000-0000000000a1",
           "blackSkin": null,
           "board": "................................................................................................................b..............w.................................................................................................",
-          "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+          "challenger": "26111111-0000-4000-8000-0000000000a1",
           "deadlineMs": {
             "$f64": "427a0f23b862f000"
           },
@@ -17525,7 +17525,7 @@
           "id": "0a7c0000-0000-4000-8000-00000000a7c1",
           "inviteExpiresMs": null,
           "moveCount": 2,
-          "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+          "opponent": "3e111111-0000-4000-8000-0000000000b2",
           "result": null,
           "stake": 5,
           "startedMs": {
@@ -17536,7 +17536,7 @@
           "turnStartedMs": {
             "$f64": "427a0f23b10ff000"
           },
-          "white": "3e240c02-8972-478e-a674-014f498a641b",
+          "white": "3e111111-0000-4000-8000-0000000000b2",
           "whiteSkin": null,
           "winner": null
         },
@@ -17570,11 +17570,11 @@
           "capable": null,
           "center": "busan",
           "character": "jellyfish",
-          "displayName": "코덱스토큰도둑예은",
+          "displayName": "코코넛나무밑다람쥐",
           "inMatch": null,
           "isWorking": null,
           "teamIds": null,
-          "userId": "3e240c02-8972-478e-a674-014f498a641b"
+          "userId": "3e111111-0000-4000-8000-0000000000b2"
         }
       },
       "id": "Tests/checkTests/Fixtures/gomoku-rpc/gomoku_watch__ok_since0.json",
@@ -17591,17 +17591,17 @@
           "capable": null,
           "center": "seoul",
           "character": "aing",
-          "displayName": "abto.app",
+          "displayName": "acorn-01",
           "inMatch": null,
           "isWorking": null,
           "teamIds": null,
-          "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
+          "userId": "26111111-0000-4000-8000-0000000000a1"
         },
         "match": {
-          "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+          "black": "26111111-0000-4000-8000-0000000000a1",
           "blackSkin": null,
           "board": "................................................................................................................b..............wb................................................................................................",
-          "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+          "challenger": "26111111-0000-4000-8000-0000000000a1",
           "deadlineMs": {
             "$f64": "427a0f23b86aa000"
           },
@@ -17610,7 +17610,7 @@
           "id": "0a7c0000-0000-4000-8000-00000000a7c1",
           "inviteExpiresMs": null,
           "moveCount": 3,
-          "opponent": "3e240c02-8972-478e-a674-014f498a641b",
+          "opponent": "3e111111-0000-4000-8000-0000000000b2",
           "result": null,
           "stake": 5,
           "startedMs": {
@@ -17621,7 +17621,7 @@
           "turnStartedMs": {
             "$f64": "427a0f23b117a000"
           },
-          "white": "3e240c02-8972-478e-a674-014f498a641b",
+          "white": "3e111111-0000-4000-8000-0000000000b2",
           "whiteSkin": null,
           "winner": null
         },
@@ -17647,11 +17647,11 @@
           "capable": null,
           "center": "busan",
           "character": "jellyfish",
-          "displayName": "코덱스토큰도둑예은",
+          "displayName": "코코넛나무밑다람쥐",
           "inMatch": null,
           "isWorking": null,
           "teamIds": null,
-          "userId": "3e240c02-8972-478e-a674-014f498a641b"
+          "userId": "3e111111-0000-4000-8000-0000000000b2"
         }
       },
       "id": "Tests/checkTests/Fixtures/gomoku-rpc/gomoku_watch__ok_since2.json",

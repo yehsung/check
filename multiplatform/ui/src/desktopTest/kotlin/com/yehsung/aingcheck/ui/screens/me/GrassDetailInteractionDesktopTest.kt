@@ -15,6 +15,13 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import com.yehsung.aingcheck.core.stores.me.MeWorkSpanText
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
@@ -91,5 +98,91 @@ class GrassDetailInteractionDesktopTest {
         assertTrue(monday != today)
         onNodeWithText(date(store, monday)).assertExists()
         onNodeWithText(date(store, today)).assertDoesNotExist()
+    }
+
+    // 〔판 16 다음 · 미룬 B47〕 없으면: 들어오자마자 구간이 펼쳐져 막대가 길거나 · 날짜 칸을 눌러도 그날 구간이 안 서거나 · 같은 칸을 다시 눌러도 안 접힌다.
+    @Test
+    fun tappingADayExpandsItsSpansAndTappingAgainFolds() {
+        val store = ScreenScenes.me()
+        runComposeUiTest { spans(store) }
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.spans(store: MeStore) {
+        val grid = store.dailyGrid
+        val today = requireNotNull(GrassDetailRules.latest(grid.weeks, grid.days))
+        // 근무가 있는 지난 날 하나(오늘 주에서 — 같은 줄을 누른다).
+        val day = (0 until today.weekday).first { grid.seconds[today.week][it] > 0 }
+        val spans = store.workSpansByDay[grid.date(today.week, day)].orEmpty()
+        assertTrue(spans.isNotEmpty(), "픽스처: 그날 구간이 있다")
+        setContent { AingTheme(dark = false) { Box(Modifier.size(380.dp, 820.dp)) { GrassDetailScreen(store, MeGrassAxis.work, scope()) } } }
+        fun shown() = onAllNodesWithTag(GrassDetailTags.SPANS).fetchSemanticsNodes().isNotEmpty()
+        assertTrue(!shown(), "들어올 때(자동 선택)는 접혀 있다")
+        val row = onNodeWithTag(GrassDetailTags.row(today.week)).performScrollTo()
+        row.performTouchInput { click(Offset(width * (day + 0.5f) / 7f, height / 2f)) }
+        waitForIdle()
+        assertTrue(shown(), "날짜 칸을 누르면 펼친다")
+        // 화면에는 '09:45 – 11:40'(맥 WorkDaySegmentText) · 화면 읽기는 '09:45부터 11:40까지'(줄표를 읽지 않게).
+        val dayStart = grid.date(today.week, day)
+        onNodeWithText(MeWorkSpanText.range(spans.first(), dayStart), useUnmergedTree = true).assertExists()
+        onNodeWithTag(GrassDetailTags.span(0)).assertContentDescriptionEquals(
+            listOfNotNull(MeWorkSpanText.spoken(spans.first(), dayStart), MeWorkSpanText.reason(spans.first().autoClosedReason)).joinToString(", "),
+        )
+        assertEquals(1, onAllNodesWithTag(GrassDetailTags.span(spans.lastIndex)).fetchSemanticsNodes().size, "그날 구간 수만큼 줄")
+        row.performTouchInput { click(Offset(width * (day + 0.5f) / 7f, height / 2f)) }
+        waitForIdle()
+        assertTrue(!shown(), "같은 칸을 다시 누르면 접는다")
+    }
+
+    // 〔B47 · 맥 글 맞추기 12-18〕 없으면: 구간이 많은 날 막대가 끝없이 길어지거나 · '외 N개' 가 안 서거나 ·
+    //   360dp·큰 글자에서 까닭이 시각 옆에서 글자 단위로 찢어지거나(까닭은 통째로 다음 줄로) · 시각 글이 바뀐다.
+    @Test
+    fun manySpansFoldAndTheReasonDropsBelowOnANarrowLargeTextScreen() {
+        val store = ScreenScenes.me(extraWorkSessions = nineSpanDay())
+        runComposeUiTest { folding(store, narrow = true) }
+    }
+
+    // 기준선(다른 입력): 넓은 화면·보통 글자면 까닭은 시각과 같은 줄 끝(맥과 같은 모양) — 위 시험의 '다음 줄'이 늘 참이 아니다.
+    @Test
+    fun theReasonStaysOnTheSameLineOnAWideScreen() {
+        val store = ScreenScenes.me(extraWorkSessions = nineSpanDay())
+        runComposeUiTest { folding(store, narrow = false) }
+    }
+
+    private fun nineSpanDay(): String {
+        // 9/16(수) KST 00:10 부터 한 시간마다 20분씩 일곱 건(첫 건은 장시간 미확인으로 자동 종료) + 픽스처 두 건 = 아홉.
+        val extra = (0 until 7).joinToString(",") { i ->
+            val h = (15 + i) % 24
+            val d = if (15 + i >= 24) "16" else "15"
+            val reason = if (i == 0) ""","auto_closed_reason":"long_session"""" else ""
+            """{"id":"b47-$i","user_id":"d0000000-0000-4000-8000-000000000001","started_at":"2026-09-${d}T${h.toString().padStart(2, '0')}:10:00+00:00","ended_at":"2026-09-${d}T${h.toString().padStart(2, '0')}:30:00+00:00","duration_seconds":1200$reason}"""
+        }
+        return extra
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.folding(store: MeStore, narrow: Boolean) {
+        val grid = store.dailyGrid
+        val today = requireNotNull(GrassDetailRules.latest(grid.weeks, grid.days))
+        val day = 2 // 수요일 9/16
+        val dayStart = grid.date(today.week, day)
+        assertEquals(9, store.workSpansByDay[dayStart].orEmpty().size, "픽스처: 그날 구간 아홉")
+        setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale = if (narrow) 1.6f else 1f)) {
+                AingTheme(dark = narrow) { Box(Modifier.size(if (narrow) 360.dp else 412.dp, 820.dp)) { GrassDetailScreen(store, MeGrassAxis.work, scope()) } }
+            }
+        }
+        val row = onNodeWithTag(GrassDetailTags.row(today.week)).performScrollTo()
+        row.performTouchInput { click(Offset(width * (day + 0.5f) / 7f, height / 2f)) }
+        waitForIdle()
+        assertEquals(5, (0 until 9).count { onAllNodesWithTag(GrassDetailTags.span(it)).fetchSemanticsNodes().isNotEmpty() }, "다섯 줄만")
+        onNodeWithTag(GrassDetailTags.SPAN_OVERFLOW).assertTextEquals("외 4개")
+        val range = onNodeWithText("00:10 – 00:30", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val reason = onNodeWithText("장시간 미확인으로 자동 종료", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        if (narrow) {
+            assertTrue(reason.top >= range.bottom - 0.5f, "좁고 큰 글자면 까닭은 다음 줄 — 시각 $range · 까닭 $reason")
+            assertTrue(reason.height < range.height * 1.6f, "까닭은 한 줄로(글자 단위로 찢어지지 않는다) — $reason")
+        } else {
+            assertTrue(reason.left > range.right && reason.top < range.bottom, "넓으면 같은 줄 끝 — 시각 $range · 까닭 $reason")
+        }
     }
 }

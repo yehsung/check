@@ -209,7 +209,7 @@ class WP05DuelUiTest {
 
     // MARK: ③ 판돈 시트
 
-    private val lobbyTarget = "3e240c02-8972-478e-a674-014f498a641b"
+    private val lobbyTarget = "3e111111-0000-4000-8000-0000000000b2"
 
     private fun stakeRig(gates: GroupGates?): BoardGameRig = BoardGameRig(me = "00000000-0000-4000-8000-0000000000aa") {
         respondWith("gomoku_lobby") { _, _ -> fixtureText(GOMOKU_FIXTURES, "gomoku_lobby__ok") }

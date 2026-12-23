@@ -61,7 +61,7 @@ class SnowmanRemoteArtAndroidTest {
         assertTrue("상점 칸 · 고르기 칸이 눈사람을 그린다(물음표 자리표시가 아니다)", MeArtPaths.isKnown(snowman))
         val drawable = runBlocking { CharacterArt.drawableCharacterIDs() }
         assertTrue("$drawable", snowman in drawable)
-        assertEquals(ShopWire.snowmanProtocol, ShopWire.protocolVersion(drawable))
+        assertEquals(ShopWire.snowmanShowcaseProtocol, ShopWire.protocolVersion(drawable))
         assertFalse("앱 혼자 칸을 세우는 자리표시 재료에는 없다", snowman in MeCharacterCards.knownIDs(CharacterArt.takesDrinkGift))
     }
 

@@ -96,6 +96,8 @@ class PhoneRealtimeRunner(
     var hillDuel: RealtimeSignalReceiver? = null
     /** 아잉 박치기 축구 1:1(12-08). 조립이 스토어로 잇는다 — 떼어 내기 깃발이 꺼진 조립은 비워 둔다. */
     var bumpSoccer: RealtimeSignalReceiver? = null
+    /** 아잉 탱크 1:1(12-18). 조립이 스토어로 잇는다. */
+    var tankDuel: RealtimeSignalReceiver? = null
 
     /** 1:1 대기방(판 9 · 아이폰 1.0.19) — 여섯 게임 초인종이 오면 내 방이 열려 있을 때 바로 숨을 쉰다(방에 사람이 들어온 신호일 수 있다 · 1초에 한 번). */
     var duelRooms: (() -> Unit)? = null
@@ -114,6 +116,18 @@ class PhoneRealtimeRunner(
     /** 〔판 13 · 반응 · 가리기〕 'team_chat_update' · 'message_reaction' 을 받을 자리(PhoneAppModel 이 잇는다 — 비면 빈 가지). */
     var teamChatUpdate: (() -> Unit)? = null
     var messageReaction: (() -> Unit)? = null
+
+    /** 〔판 16 다음 · A06〕 'message_update'(1:1 글 지움)를 받을 자리. */
+    var messageUpdate: (() -> Unit)? = null
+
+    /** 〔판 16 다음 · A11〕 'focus_update'(서버 예약이 내 집중을 바꿈)를 받을 자리. */
+    var focusUpdate: (() -> Unit)? = null
+
+    /**
+     * 〔12-18 미니게임 끊긴 점수 맞춤 ⑤ · 아이폰 MobileRealtimeRunner .catchUp → miniGames?.retryPendingSubmitIfAny()〕 조인 직후 따라잡기마다 못 올린 판을 민다.
+     * 와이파이는 그대로인데 서버만 내려갔던 끊김(대표 12-14)은 망 돌아옴이 안 온다 — 실시간이 다시 붙는 것이 곧 '서버에 다시 닿았다'다.
+     */
+    var miniGamesPending: (() -> Unit)? = null
     var appConfig: (() -> Unit)? = null
 
     /**
@@ -299,6 +313,8 @@ class PhoneRealtimeRunner(
                     // 〔판 13 · REACTIONS-HIDE-contract §2-4〕 끊긴 사이 놓친 대화방 새 글 · 반응 · 가림 — 안 읽은 수 + 열린 방 첫 쪽(1초 합치기).
                     teamChat?.invoke()
                     gomoku?.realtimeDidJoin()
+                    // 〔12-18 맞춤 ⑤〕 서버에 다시 닿았다 — 끊긴 동안 끝낸 미니게임 판을 곧바로 올린다.
+                    miniGamesPending?.invoke()
                     // INV-MobileRealtimeRunner-b94b3ac4 이식: 테트리스도 같은 자리다 — 판 중에 소켓이 끊겼다 붙으면 그 사이의 방해 줄을 **보고 왕복이
                     //   알려 주기 전에** 받는다(조인 직후 로비를 한 번 긁는다 → 그 응답이 가리키는 판까지).
                     tetris?.realtimeDidJoin()
@@ -319,6 +335,8 @@ class PhoneRealtimeRunner(
                     hillDuel?.realtimeDidJoin()
                     // 박치기 축구 1:1 도 같은 자리다(문 한 번 + 신호 — 받은 신청 · 판 시작을 놓치지 않게).
                     bumpSoccer?.realtimeDidJoin()
+                    // 아잉 탱크 1:1 도 같은 자리다.
+                    tankDuel?.realtimeDidJoin()
                 }
                 // INV-MobileRealtimeRunner-8764ac83 이식: take_pokes 가 아니다(R3). 새 메시지가 있다는 신호일 뿐 — 요약·이력 조회로 갚는다
                 //   (PhoneRealtimeRunnerTest 가 진짜 메시지 스토어로 요청을 재서 take_pokes 0 · message_unread_summary 1 을 단언한다).
@@ -351,6 +369,8 @@ class PhoneRealtimeRunner(
                 RealtimeEffect.HillDuelSignal -> hillDuel?.handleSignal()
                 // 박치기 축구 1:1: 신청 · 수락 · 준비 · 시작 · 정산 초인종(계약 §8). `.drain` 으로 떨어뜨리면 울릴 때마다 메시지 조회가 나간다.
                 RealtimeEffect.BumpSoccerSignal -> bumpSoccer?.handleSignal()
+                // 아잉 탱크 1:1: 축구와 같은 초인종(`.drain` 으로 떨어뜨리지 않는다).
+                RealtimeEffect.TankDuelSignal -> tankDuel?.handleSignal()
                 // 확성기 배너(Swift MobileRealtimeRunner .megaphoneSignal @ 8b40bd44): 배너 목록 재조회 — **take_pokes 도 메시지 조회도 아니다**
                 //   (확성기 줄의 소비·요약은 같은 묶음의 ring → .drain 이 맡는다). `.drain` 으로 떨어뜨리면 배너가 안 뜬다.
                 RealtimeEffect.MegaphoneSignal -> megaphone?.invoke()
@@ -359,6 +379,8 @@ class PhoneRealtimeRunner(
                 RealtimeEffect.TeamSignal -> team?.invoke()
                 RealtimeEffect.TeamChatUpdateSignal -> teamChatUpdate?.invoke()
                 RealtimeEffect.MessageReactionSignal -> messageReaction?.invoke()
+                RealtimeEffect.MessageUpdateSignal -> messageUpdate?.invoke()
+                RealtimeEffect.FocusUpdateSignal -> focusUpdate?.invoke()
                 RealtimeEffect.AppConfigSignal -> appConfig?.invoke()
                 is RealtimeEffect.PushAccessToken -> transport?.pushAccessToken(effect.token)
                 is RealtimeEffect.ScheduleTokenRefresh -> scheduleTokenRefresh(effect.at, now)
@@ -544,7 +566,9 @@ class PhoneRealtimeRunner(
         fun isDuelRoomGameSignal(effect: RealtimeEffect): Boolean = when (effect) {
             RealtimeEffect.GomokuSignal, RealtimeEffect.ChessSignal, RealtimeEffect.TetrisSignal, RealtimeEffect.ReversiSignal,
             // 박치기 축구 1:1(12-08 — 아이폰 MobileRealtimeRunner 와 같은 일곱): 방에 사람이 들어와 판이 선 신호일 수 있다.
-            RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal, RealtimeEffect.HillDuelSignal, RealtimeEffect.BumpSoccerSignal -> true
+            RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal, RealtimeEffect.HillDuelSignal, RealtimeEffect.BumpSoccerSignal,
+            // 아잉 탱크 1:1(12-18 — 아이폰과 같은 여덟).
+            RealtimeEffect.TankDuelSignal -> true
             else -> false
         }
         const val EFFECT_LOG_LIMIT = 50

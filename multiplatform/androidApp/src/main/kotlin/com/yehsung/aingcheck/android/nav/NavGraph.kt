@@ -50,6 +50,7 @@ import com.yehsung.aingcheck.android.screens.rankings.RankingsRouteScreen
 import com.yehsung.aingcheck.android.widget.rankingsMood
 import com.yehsung.aingcheck.android.screens.settings.BlockedPeopleRouteScreen
 import com.yehsung.aingcheck.android.screens.settings.SignedInDevicesRouteScreen
+import com.yehsung.aingcheck.ui.screens.settingscommon.FocusScheduleScreen
 import com.yehsung.aingcheck.ui.screens.settingscommon.WeeklyGoalScreen
 import com.yehsung.aingcheck.android.screens.settings.NotificationPrimerRouteScreen
 import com.yehsung.aingcheck.android.screens.settings.SettingsRouteScreen
@@ -60,6 +61,8 @@ import com.yehsung.aingcheck.android.screens.shop.ShopRoute
 import com.yehsung.aingcheck.android.screens.shop.RubyLedgerRoute
 import com.yehsung.aingcheck.android.screens.stage.AingStage
 import com.yehsung.aingcheck.core.rules.rummy.RummySeatFace
+import com.yehsung.aingcheck.core.stores.me.refreshSantaBossState
+import com.yehsung.aingcheck.core.stores.me.santaBossRow
 import com.yehsung.aingcheck.core.stores.messages.blockPeer
 import com.yehsung.aingcheck.core.stores.rummy.RummyPhoneText
 import com.yehsung.aingcheck.ui.games.gomoku.BoardGameSafety
@@ -90,7 +93,6 @@ import com.yehsung.aingcheck.android.routing.AingTab
 import com.yehsung.aingcheck.android.routing.RouteTargets
 import com.yehsung.aingcheck.android.screens.messages.BlockConfirmEntry
 import com.yehsung.aingcheck.android.screens.messages.ConversationEntry
-import com.yehsung.aingcheck.android.screens.messages.MegaphoneSheetEntry
 import com.yehsung.aingcheck.android.screens.messages.MessagesListEntry
 import com.yehsung.aingcheck.android.screens.messages.NewConversationSheetEntry
 import com.yehsung.aingcheck.android.screens.messages.ReportSheetEntry
@@ -312,10 +314,10 @@ private fun NavGraphBuilder.nowGraph(
 
 private fun NavGraphBuilder.messagesGraph(screens: W3aScreenDeps, open: (Any) -> Unit, back: () -> Unit, toList: () -> Unit, groups: GroupNavDeps) =
     navigation<Dest.MessagesGraph>(startDestination = Dest.MessagesList) {
-        shellScreen<Dest.MessagesList> { MessagesListEntry(screens.messages, open, teamChat = groups.app?.phone?.teamChat, groups = groups.app?.groups) } // 〔WP-12〕 맨 위 대화방 절
+        shellScreen<Dest.MessagesList> { MessagesListEntry(screens.messages, open, teamChat = groups.app?.phone?.teamChat, groups = groups.app?.groups, rubyBalance = { screens.rubyBalance() }) } // 〔WP-12〕 맨 위 대화방 절
         shellScreen<Dest.Conversation> { ConversationEntry(screens.messages, it.toRoute<Dest.Conversation>().peerId, back, toList, profile = groups.profile) }
         dialog<Dest.NewConversationSheet> { NewConversationSheetEntry(screens.messages, open, back) }
-        dialog<Dest.MegaphoneSheet> { MegaphoneSheetEntry(screens.messages, screens.rubyBalance(), back) }
+        // 〔판 15 · #d_okUkxdWNd3VK〕 확성기 쓰기 창은 목록이 아래 시트로 띄운다(MessagesListEntry · MegaphoneSheetHost) — 내비 dialog(가운데 창)를 걷었다.
         dialog<Dest.ReportSheet> {
             val d = it.toRoute<Dest.ReportSheet>()
             ReportSheetEntry(screens.messages, d.subjectId, back, toList, ReportSubject.route(d.kind, d.ref, d.teamId)) // 〔WP-17〕 넓힌 대상
@@ -367,6 +369,7 @@ private fun NavGraphBuilder.gamesGraph(open: (Any) -> Unit) =
         shellScreen<Dest.HillDuel> { com.yehsung.aingcheck.android.screens.games.HillDuelPlaceholder() }
         shellScreen<Dest.BumpSoccer> { com.yehsung.aingcheck.android.screens.games.BumpSoccerPlaceholder() }
         shellScreen<Dest.Tank> { com.yehsung.aingcheck.android.screens.games.TankPlaceholder() }
+        shellScreen<Dest.TankDuel> { com.yehsung.aingcheck.android.screens.games.TankDuelPlaceholder() }
         dialog<Dest.StakeSheet> { StakeSheetPlaceholder(it.toRoute<Dest.StakeSheet>().game) }
     }
 
@@ -414,7 +417,7 @@ private fun NavGraphBuilder.rankingsGraph(app: AppScreens, openRoute: (AingRoute
     }
 
 /** 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 셸이 칸 재료 · 화면 자리를 거두는 두 게임(스위치는 GamesTakedown 한 곳). */
-internal val tankHidden: Boolean get() = com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown.hides(com.yehsung.aingcheck.core.rules.minigame.tank.TankGroupBlock.key)
+internal val tankHidden: Boolean get() = com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown.hidesSolo(com.yehsung.aingcheck.core.rules.minigame.tank.TankGroupBlock.key)
 internal val bumpSoccerHidden: Boolean get() = com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown.hides(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.bumpSoccer)
 
 private fun NavGraphBuilder.gamesGraph(
@@ -439,6 +442,12 @@ private fun NavGraphBuilder.gamesGraph(
         todayBest = { app.tankHubBoard.myTodayBest(p.session.userID) },
         refresh = { app.refreshTankHubBoard() },
     ).takeUnless { tankHidden }
+    // 〔12-23 · 대표 #d_V4bzaYoVdSR2〕 게임 고르기 맨 위 산타 카드 — 미션 화면 산타 줄과 같은 값 · 같은 목적지.
+    val santaCard = com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubSanta(
+        row = { p.me.santaBossRow },
+        readIfUnknown = { if (p.me.santaBossState == null) p.me.refreshSantaBossState() },
+        open = { nav.navigate(Dest.SantaBoss) { launchSingleTop = true } },
+    )
     shellScreen<Dest.GamesHome> {
         // 〔B9〕 받은 칸 그림(없으면 앱 안 그림) — 게임 고르기 · 무리 격자가 같은 한 벌을 본다.
         androidx.compose.runtime.CompositionLocalProvider(com.yehsung.aingcheck.ui.games.minigame.hub.LocalGamesHubArt provides app.hubArt) { GamesHubRoute(
@@ -449,6 +458,7 @@ private fun NavGraphBuilder.gamesGraph(
             onOpenShop = { open(Dest.Shop) },
             bumpSoccer = bumpSoccerTile,
             tank = tankTile,
+            santa = santaCard,
         ) }
     }
     shellScreen<Dest.GamesGroup> {
@@ -472,97 +482,125 @@ private fun NavGraphBuilder.gamesGraph(
         // 아래 줄 서버 순위(minigame_board 'tank') — 미니게임 허브와 같은 문맥 · 같은 받기. 계정이 바뀌면 새로(화면을 열 때마다 받는다).
         val myID = p.session.userID
         val tankBoard = remember(myID) { com.yehsung.aingcheck.core.stores.tank.TankBoardModel.of(p.games.miniGames.context) }
-        com.yehsung.aingcheck.android.screens.games.tank.TankRoute(
-            model = app.tankPlay,
-            art = app.tankArt,
-            onBack = { nav.popBackStack() },
-            onTabBarHidden = onTabBarHidden,
-            board = tankBoard,
-            recorder = app.tankRecorder,
-            myUserID = myID,
-            isPublic = p.games.miniGames.isPublic,
-        )
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.tank)) {
+            com.yehsung.aingcheck.android.screens.games.tank.TankRoute(
+                model = app.tankPlay,
+                art = app.tankArt,
+                onBack = { nav.popBackStack() },
+                onTabBarHidden = onTabBarHidden,
+                board = tankBoard,
+                recorder = app.tankRecorder,
+                myUserID = myID,
+                isPublic = p.games.miniGames.isPublic,
+            )
+        }
     }
     shellScreen<Dest.MiniGame> {
         // 길건너 · 모르는 글자 → onBack(§8-18 7 — 화면 없음).
-        MiniGameRoute(store = p.games, game = it.toRoute<Dest.MiniGame>().game, myUserID = p.session.userID, onBack = { nav.popBackStack() })
+        // 링크 글자(timing)가 아니라 엔진 종류의 원값(timing_bar)이 스위치 키다 — 단 언덕은 hill_stunt(12-19 · GameSwitchKeys.forMiniGame).
+        val miniKey = com.yehsung.aingcheck.android.routing.AingMiniGame.fromRaw(it.toRoute<Dest.MiniGame>().game)?.let { g ->
+            com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.forMiniGame(RouteTargets.miniGame(g).rawValue)
+        }
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(miniKey != null && p.games.isSwitchedOff(miniKey)) {
+            MiniGameRoute(store = p.games, game = it.toRoute<Dest.MiniGame>().game, myUserID = p.session.userID, onBack = { nav.popBackStack() })
+        }
     }
     shellScreen<Dest.Gomoku> {
-        GomokuDestination(
-            dest = it.toRoute<Dest.Gomoku>(),
-            games = p.games,
-            gomoku = p.gomoku,
-            me = app.boardGameMe(),
-            onLeave = { nav.popBackStack() },
-            safety = BoardGameSafety(
-                block = { peerID -> p.messages.blockPeer(peerID) }, // 확인 덮개를 지난 뒤에만 불린다
-                reportSheet = { target, onSent, onClose ->
-                    // 〔판 10 · WP-17〕 그 판(matchID)을 넓힌 대상으로 싣는다 — group 이면 report_target('duel_match', p_ref=판 id), legacy 는 사람 신고 그대로.
-                    MessagesReportSheet(
-                        p.messages, MessagesReportTarget(target.peerID, target.peerName, route = target.matchID?.let(ReportRoute::duelMatch)), onSent, onClose,
-                    )
-                },
-                blockConfirmSheet = { peerName, onConfirm, onClose -> MessagesBlockConfirmSheet(peerName, onConfirm, onClose) },
-            ),
-            onTabBarHidden = onTabBarHidden,
-        )
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.gomoku)) {
+            GomokuDestination(
+                dest = it.toRoute<Dest.Gomoku>(),
+                games = p.games,
+                gomoku = p.gomoku,
+                me = app.boardGameMe(),
+                onLeave = { nav.popBackStack() },
+                safety = BoardGameSafety(
+                    block = { peerID -> p.messages.blockPeer(peerID) }, // 확인 덮개를 지난 뒤에만 불린다
+                    reportSheet = { target, onSent, onClose ->
+                        // 〔판 10 · WP-17〕 그 판(matchID)을 넓힌 대상으로 싣는다 — group 이면 report_target('duel_match', p_ref=판 id), legacy 는 사람 신고 그대로.
+                        MessagesReportSheet(
+                            p.messages, MessagesReportTarget(target.peerID, target.peerName, route = target.matchID?.let(ReportRoute::duelMatch)), onSent, onClose,
+                        )
+                    },
+                    blockConfirmSheet = { peerName, onConfirm, onClose -> MessagesBlockConfirmSheet(peerName, onConfirm, onClose) },
+                ),
+                onTabBarHidden = onTabBarHidden,
+            )
+        }
     }
     shellScreen<Dest.Chess> {
-        ChessDestination(
-            dest = it.toRoute<Dest.Chess>(),
-            games = p.games,
-            chess = p.chess,
-            me = app.boardGameMe(),
-            onLeave = { nav.popBackStack() },
-            onTabBarHidden = onTabBarHidden,
-        )
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.chess)) {
+            ChessDestination(
+                dest = it.toRoute<Dest.Chess>(),
+                games = p.games,
+                chess = p.chess,
+                me = app.boardGameMe(),
+                onLeave = { nav.popBackStack() },
+                onTabBarHidden = onTabBarHidden,
+            )
+        }
     }
     shellScreen<Dest.TetrisDuel> {
-        TetrisDuelRoute(
-            store = p.games,
-            lifecycle = app.lifecycle,
-            myUserID = p.session.userID,
-            meName = p.me.displayName,
-            onBack = { nav.popBackStack() },
-            // 결과 덮개의 내 캐릭터 — 오목 · 체스와 같은 착용값(BoardGameMeRule).
-            meCharacterID = app.boardGameMe().characterID,
-        )
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.tetrisDuel)) {
+            TetrisDuelRoute(
+                store = p.games,
+                lifecycle = app.lifecycle,
+                myUserID = p.session.userID,
+                meName = p.me.displayName,
+                onBack = { nav.popBackStack() },
+                // 결과 덮개의 내 캐릭터 — 오목 · 체스와 같은 착용값(BoardGameMeRule).
+                meCharacterID = app.boardGameMe().characterID,
+            )
+        }
     }
     shellScreen<Dest.Rummy> {
-        RummyRoute(
-            store = p.games,
-            art = app.rummyArt,
-            myUserID = p.session.userID,
-            me = RummySeatFace(name = p.me.displayName ?: RummyPhoneText.me, avatarUrl = p.me.avatarURL?.toString(), characterId = p.me.equippedServerID),
-            onLeave = { nav.popBackStack() },
-        )
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.rummy)) {
+            RummyRoute(
+                store = p.games,
+                art = app.rummyArt,
+                myUserID = p.session.userID,
+                me = RummySeatFace(name = p.me.displayName ?: RummyPhoneText.me, avatarUrl = p.me.avatarURL?.toString(), characterId = p.me.equippedServerID),
+                onLeave = { nav.popBackStack() },
+            )
+        }
     }
     shellScreen<Dest.Alkkagi> {
-        AlkkagiRoute(store = p.games, myUserID = p.session.userID, myName = p.me.displayName, onBack = { nav.popBackStack() }, myCharacterID = p.me.equippedServerID)
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.alkkagi)) {
+            AlkkagiRoute(store = p.games, myUserID = p.session.userID, myName = p.me.displayName, onBack = { nav.popBackStack() }, myCharacterID = p.me.equippedServerID)
+        }
     }
     shellScreen<Dest.Mahjong> {
-        MahjongRoute(store = p.games, myName = p.me.displayName, myCharacter = p.me.equippedServerID, onBack = { nav.popBackStack() }, myUserID = p.session.userID)
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.mahjong)) {
+            MahjongRoute(store = p.games, myName = p.me.displayName, myCharacter = p.me.equippedServerID, onBack = { nav.popBackStack() }, myUserID = p.session.userID)
+        }
     }
     shellScreen<Dest.Tug> {
-        com.yehsung.aingcheck.android.screens.games.tug.TugRoute(store = p.games, myUserID = p.session.userID, onBack = { nav.popBackStack() })
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.tug)) {
+            com.yehsung.aingcheck.android.screens.games.tug.TugRoute(store = p.games, myUserID = p.session.userID, onBack = { nav.popBackStack() }, art = app.yutTugArt)
+        }
     }
     shellScreen<Dest.Yut> {
-        com.yehsung.aingcheck.android.screens.games.yut.YutRoute(store = p.games, myUserID = p.session.userID, onBack = { nav.popBackStack() })
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.yut)) {
+            com.yehsung.aingcheck.android.screens.games.yut.YutRoute(store = p.games, myUserID = p.session.userID, onBack = { nav.popBackStack() }, art = app.yutTugArt)
+        }
     }
     shellScreen<Dest.CrossyDuel> {
-        CrossyDuelRoute(
-            store = p.games,
-            myUserID = p.session.userID,
-            onBack = { nav.popBackStack() },
-            meCharacterID = app.boardGameMe().characterID,
-        )
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.crossyDuel)) {
+            CrossyDuelRoute(
+                store = p.games,
+                myUserID = p.session.userID,
+                onBack = { nav.popBackStack() },
+                meCharacterID = app.boardGameMe().characterID,
+            )
+        }
     }
     shellScreen<Dest.HillDuel> {
-        com.yehsung.aingcheck.android.screens.games.hillduel.HillDuelRoute(
-            store = p.games,
-            myUserID = p.session.userID,
-            onBack = { nav.popBackStack() },
-        )
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.hillDuel)) {
+            com.yehsung.aingcheck.android.screens.games.hillduel.HillDuelRoute(
+                store = p.games,
+                myUserID = p.session.userID,
+                onBack = { nav.popBackStack() },
+            )
+        }
     }
     shellScreen<Dest.BumpSoccer> {
         // 〔12-12 내림〕 연습 판(컴퓨터와)도 같은 화면이라 함께 숨는다 — 닿으면 곧바로 물러난다(1:1 스토어는 AndroidAppConfig 가 만들지 않는다).
@@ -570,22 +608,39 @@ private fun NavGraphBuilder.gamesGraph(
             androidx.compose.runtime.LaunchedEffect(Unit) { nav.popBackStack() }
             return@shellScreen
         }
-        BumpSoccerRoute(
-            model = app.bumpSoccerPractice,
-            art = app.bumpSoccerArt,
-            onBack = { nav.popBackStack() },
-            onTabBarHidden = onTabBarHidden,
-            // 1:1(12-08) — 게임 탭 스토어의 박치기 축구 1:1(떼어 내기 깃발 끔이면 null → 연습만).
-            games = p.games,
-        )
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.bumpSoccer)) {
+            BumpSoccerRoute(
+                model = app.bumpSoccerPractice,
+                art = app.bumpSoccerArt,
+                onBack = { nav.popBackStack() },
+                onTabBarHidden = onTabBarHidden,
+                // 1:1(12-08) — 게임 탭 스토어의 박치기 축구 1:1(떼어 내기 깃발 끔이면 null → 연습만).
+                games = p.games,
+            )
+        }
+    }
+    shellScreen<Dest.TankDuel> {
+        // 아잉 탱크 1:1(12-18). 서버 스위치 `tank_duel` 이 꺼지면 새 판 문이 닫힌다(흐르는 판은 끝까지 — GamesNewRoundsGate).
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.tankDuel)) {
+            com.yehsung.aingcheck.android.screens.games.tankduel.TankDuelRoute(
+                games = p.games,
+                art = app.tankArt,
+                onBack = { nav.popBackStack() },
+                onTabBarHidden = onTabBarHidden,
+                myUserID = p.session.userID,
+                myCharacterID = { p.me.equippedServerID },
+            )
+        }
     }
     shellScreen<Dest.Reversi> {
-        ReversiDestination(
-            games = p.games,
-            me = app.boardGameMe(),
-            onLeave = { nav.popBackStack() },
-            onTabBarHidden = onTabBarHidden,
-        )
+        com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.reversi)) {
+            ReversiDestination(
+                games = p.games,
+                me = app.boardGameMe(),
+                onLeave = { nav.popBackStack() },
+                onTabBarHidden = onTabBarHidden,
+            )
+        }
     }
     dialog<Dest.StakeSheet> { StakeSheetPlaceholder(it.toRoute<Dest.StakeSheet>().game) }
 }
@@ -607,10 +662,12 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
                 groups = app.groups, // 〔WP-03〕 '내 그룹' 줄
             )
         }
-        shellScreen<Dest.Shop> { ShopRoute(p.me, onBack = back, onOpenMachine = { open(Dest.GachaMachine) }, onOpenLedger = { open(Dest.RubyLedger) }) }
+        shellScreen<Dest.Shop> { ShopRoute(p.me, onBack = back, onOpenMachine = { open(Dest.GachaMachine) }, onOpenLedger = { open(Dest.RubyLedger) }, onPlaySanta = { nav.navigate(Dest.SantaBoss) { launchSingleTop = true } }) }
         shellScreen<Dest.RubyLedger> { RubyLedgerRoute(p.me, back) }
         dialog<Dest.GachaOddsSheet>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { GachaOddsRoute(p.me, back) }
         shellScreen<Dest.GachaMachine> { GachaMachineRoute(p.me, back) }
+        // 〔12-21〕 산타 보스전 판 화면 — 미션 화면 산타 줄의 [도전]. 방향은 게임 탭 스토어의 답 하나(isSantaBossScreenVisible → 가로).
+        shellScreen<Dest.SantaBoss> { com.yehsung.aingcheck.android.screens.games.santa.SantaBossRoute(p.me, p.games, back) }
         shellScreen<Dest.CharacterPicker> {
             // W3-b 고르기 화면 한 벌에 W4-c 상점 · 뽑기 단추를 넘긴다(겹치는 목적지 하나로). 머리 그림 = W5-c 무대(92 · 발밑 빛 회색).
             CharacterPickerRouteScreen(
@@ -635,15 +692,29 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
                 messages = p.messages, // 〔WP-17〕 '집중 모드' 스위치
                 openSignedInDevices = { open(Dest.SignedInDevices) },
                 openWeeklyGoal = { open(Dest.WeeklyGoal) },
+                openFocusSchedule = { open(Dest.FocusSchedule) },
+                signOutGuard = SignOutGuards.of(p),
             )
         }
         shellScreen<Dest.BlockedPeople> { BlockedPeopleRouteScreen(p.messages) }
-        shellScreen<Dest.SignedInDevices> { SignedInDevicesRouteScreen(p.me) }
+        shellScreen<Dest.SignedInDevices> { SignedInDevicesRouteScreen(p.me, signOutGuard = SignOutGuards.of(p)) }
         // 〔판 14 · A48〕 줄은 내 주간 목표를 아는 조립에서만 선다 — 없으면(되돌린 조립) 빈 화면 대신 뒤로.
         shellScreen<Dest.WeeklyGoal> { p.me.weeklyGoal?.let { WeeklyGoalScreen(it) } ?: androidx.compose.runtime.LaunchedEffect(Unit) { back() } }
+        shellScreen<Dest.FocusSchedule> { FocusScheduleScreen(p.messages, onClose = { back() }) }
         shellScreen<Dest.AccountDeletion> { AccountDeletionRouteScreen(p.me, app.accountCleanup, onClose = back) }
         shellScreen<Dest.GrassDetail> { GrassDetailRouteScreen(p.me, it.toRoute<Dest.GrassDetail>().axis, onBack = back) }
-        shellScreen<Dest.Missions> { MissionsRoute(p.me, back) }
+        // 〔판 16 · 12-18 기능 조사 17번 · #d_wqMeLLwyqyGx〕 아직 안 한 미션 줄 → 그 게임(게임 탭 스택에 쌓는다) · 할 일(지금 탭). 꺼진 게임은 줄을 누를 수 없다.
+        shellScreen<Dest.Missions> {
+            MissionsRoute(
+                p.me, back,
+                com.yehsung.aingcheck.ui.missions.MissionOpener(
+                    isOpen = { key -> !p.games.isSwitchedOff(key) },
+                    open = { d -> MissionOpens.open(d, navigator) { tab -> p.tabDidChange(RouteTargets.tab(tab)) } },
+                    // 〔12-21〕 '크리스마스 이벤트' 산타 줄의 [도전] → 판 화면(같은 나 탭 스택).
+                    openSantaBoss = { nav.navigate(Dest.SantaBoss) { launchSingleTop = true } }, // 빠르게 두 번 눌러도 판 하나
+                ),
+            )
+        }
     }
 
 /** 탭 막대와 라우트 열기. 탭마다 자기 백스택을 지킨다(saveState/restoreState). */

@@ -25,7 +25,7 @@ class AndroidHubArtSourceTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private val project = "https://example.supabase.co"
+    private val project = "https://project.example.invalid"
     private val requests = ArrayList<HttpRequestData>()
 
     private fun source(dir: File, engine: MockEngine) = AndroidHubArtSource({ HttpClient(engine) }, project, dir)

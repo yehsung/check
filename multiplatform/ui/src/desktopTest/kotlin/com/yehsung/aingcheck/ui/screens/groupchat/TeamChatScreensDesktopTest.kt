@@ -263,7 +263,7 @@ class TeamChatScreensDesktopTest {
             testScheduler.advanceUntilIdle()
             waitForIdle()
             onNodeWithText("나: 안녕", useUnmergedTree = true).assertExists()
-            onNodeWithText("3명", useUnmergedTree = true).assertExists() // team_mine member_count
+            onNodeWithText("3명", useUnmergedTree = true).assertDoesNotExist() // 〔판 15 · #d_O5VZQj1ukw0m〕 목록 줄에선 인원 수를 뺀다
             onNodeWithText("1개", useUnmergedTree = true).assertExists()
             onNodeWithTag(MessagesTags.DIRECT_HEADER).assertExists()
             val mark = onNodeWithTag(MessagesTags.MARK_ALL_READ).getBoundsInRoot()

@@ -790,6 +790,13 @@ class AlkkagiOnlineStore(
             reset()
             return null
         }
+        if (response.status == AlkkagiRPCStatus.gameOff) {
+            // 〔판 15 · 게임 끄고 켜기〕 꺼진 게임 — 아래 '업데이트' 갈래로 빠지지 않는다(game-switch-1212/devices/OLD-APPS.md §3).
+            // 안내 한 줄만(글표 → GameSwitchText.off — notice 를 세우면 고리가 스위치를 곧바로 다시 읽는다) · 판 · 문 상태는 그대로.
+            notice = com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off
+            noteLobbyFailed(call)
+            return null
+        }
         if (response.status == AlkkagiRPCStatus.unsupportedClient || response.status == AlkkagiRPCStatus.unknown) {
             // 문이 닫혔으면(door_open false) 내 앱 탓이 아니다 — '곧 열려요'. 그 밖은 업데이트.
             isAvailable = false

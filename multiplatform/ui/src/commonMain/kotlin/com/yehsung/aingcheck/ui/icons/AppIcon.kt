@@ -162,6 +162,7 @@ import com.yehsung.aingcheck.ui.resources.ms_target
 import com.yehsung.aingcheck.ui.resources.ms_timer
 import com.yehsung.aingcheck.ui.resources.ms_top_panel_open
 import com.yehsung.aingcheck.ui.resources.ms_touch_app_fill
+import com.yehsung.aingcheck.ui.resources.ms_translate
 import com.yehsung.aingcheck.ui.resources.ms_trophy
 import com.yehsung.aingcheck.ui.resources.ms_trophy_fill
 import com.yehsung.aingcheck.ui.resources.ms_undo
@@ -345,6 +346,7 @@ enum class AppIcon(val materialName: String, val filled: Boolean) {
     Timer("timer", false),
     TopPanelOpen("top_panel_open", false),
     TouchAppFill("touch_app", true),
+    Translate("translate", false),
     Trophy("trophy", false),
     TrophyFill("trophy", true),
     Undo("undo", false),
@@ -548,6 +550,7 @@ enum class AppIcon(val materialName: String, val filled: Boolean) {
             Timer -> Res.drawable.ms_timer
             TopPanelOpen -> Res.drawable.ms_top_panel_open
             TouchAppFill -> Res.drawable.ms_touch_app_fill
+            Translate -> Res.drawable.ms_translate
             Trophy -> Res.drawable.ms_trophy
             TrophyFill -> Res.drawable.ms_trophy_fill
             Undo -> Res.drawable.ms_undo

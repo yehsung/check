@@ -147,6 +147,8 @@ suspend fun MeStore.refreshMissions() {
 
 /** `achievements_status()` 한 번 **+ 꼬리**: 떠 있는 동안 판이 끝났으면 끝난 뒤 정확히 한 번 더 묻는다(⑥). */
 suspend fun MeStore.loadAchievements() {
+    // 〔12-21〕 산타 보스전 줄(미션 화면 맨 위 묶음)도 같은 박자로 읽는다 — 새 타이머 없음 · 기다리지 않음(MeStoreSantaBoss).
+    refreshSantaBossState()
     performAchievementsFetch()
     drainAchievementsGameRefetch()
 }
@@ -391,7 +393,7 @@ val MeStore.dailyMissionRows: List<DailyMissionStatus.Mission>?
         val daily = achievements?.daily ?: return null
         if (daily.missions.isEmpty()) return null
         // 〔12-11 내림〕 내린 게임(GamesTakedown — 윷놀이 · 줄다리기) 줄은 없다(받을 수 · 루비 · 배지에서도 빠진다). 서버가 정의를 내렸어도 낡은 응답에 남을 수 있다.
-        return daily.rows(dailyServerNowMs(daily)).filterNot { GamesTakedown.hides(it.game) }.takeIf { it.isNotEmpty() }
+        return daily.rows(dailyServerNowMs(daily)).filterNot { GamesTakedown.hidesSolo(it.game) }.takeIf { it.isNotEmpty() }
     }
 
 /** 받을 수 있는 일일 줄의 수(날을 넘긴 줄은 안 센다). */

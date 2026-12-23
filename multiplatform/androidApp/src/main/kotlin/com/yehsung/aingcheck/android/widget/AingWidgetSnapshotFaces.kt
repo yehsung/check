@@ -15,6 +15,8 @@ class AingWidgetSnapshotFaces(private val read: () -> AingWidgetInput?) : AingWi
     override fun workingNow(nowMillis: Long): WorkingNowFace {
         val snapshot = read() ?: return WorkingNowFace.SignedOut()
         val now = now(nowMillis)
+        // 〔판 16 · 12-18 5번〕 2시간 30분 넘게 낡은 명단은 그리지 않는다(아이폰과 같은 규칙).
+        if (AingWidgetWorking.isStale(snapshot.generatedAt, now)) return WorkingNowFace.Message(AingWidgetText.reopenToRefresh)
         // 〔판 10 · WP-15〕 group 모드 스냅숏은 글자만 '이 그룹 · 다른 그룹'(고르기 · 경과 규칙은 같다). 옛 스냅숏 · legacy 는 판 9 글자.
         val groupWords = snapshot.usesGroupWords
         val medium = AingWidgetWorking(snapshot.working, AingWidgetLayout.WORKING_MEDIUM_CELLS, groupWords)
@@ -53,9 +55,15 @@ class AingWidgetSnapshotFaces(private val read: () -> AingWidgetInput?) : AingWi
                     progress = me.progress.toFloat(),
                     isGoalComplete = me.isGoalComplete,
                     hasGoal = me.hasGoal,
+                    isExpired = me.isExpired,
                 )
             }
         }
+    }
+
+    override fun nextRefreshMillis(kind: AingWidgetKind, nowMillis: Long): Long? {
+        val snapshot = read() ?: return null
+        return AingWidgetRefreshPlan.next(kind, snapshot, now(nowMillis))?.let { (it.timeIntervalSince1970 * 1000).toLong() }
     }
 
     override fun todos(nowMillis: Long): TodosFace {

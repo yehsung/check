@@ -13,7 +13,7 @@ import kotlin.reflect.KClass
 
 object ShellSystemBarRules {
     /** 언제나 막대 뒤까지 그리는 목적지. 탭 막대도 숨겨야 한다(ShellTabBarRules — 탭 막대 위에 겹쳐 그리지 않게). */
-    val edgeToEdge: List<KClass<*>> = listOf(Dest.GachaMachine::class)
+    val edgeToEdge: List<KClass<*>> = listOf(Dest.GachaMachine::class, Dest.SantaBoss::class)
 
     /** 판 상태에 따라 막대 뒤까지 그리는 목적지(그때 탭 막대도 숨는다 — ShellTabBarRules 의 같은 판 상태 줄). */
     private val whilePlaying: List<Pair<KClass<*>, (ShellTabBarRules.Play) -> Boolean>> = listOf(

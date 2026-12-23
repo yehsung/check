@@ -420,11 +420,17 @@ private fun SupabaseWorkService.durations(rows: List<WorkSessionRow>, windowStar
 
 // ======================================================================== 내 기록 · 토큰 · 프로필
 
-suspend fun SupabaseWorkService.fetchMySessions(accessToken: String, userID: String, since: SwiftDate): List<WorkSessionRow> {
+/**
+ * 〔판 16 다음 · 미룬 B47〕 [includeAutoClosedReason] 이면 저절로 끝난 까닭(`auto_closed_reason`)도 같은 GET 에서 받는다(아이폰 1.0.27 과 같은 select).
+ * 그 칸이 없는 서버(PostgREST 42703)는 부르는 쪽이 [isMissingAutoClosedReasonColumn] 으로 알아보고 칸 없이 한 번 더 부른다.
+ */
+suspend fun SupabaseWorkService.fetchMySessions(
+    accessToken: String, userID: String, since: SwiftDate, includeAutoClosedReason: Boolean = false,
+): List<WorkSessionRow> {
     val data = send(
         "/rest/v1/work_sessions", "GET",
         listOf(
-            "select" to "id,user_id,started_at,ended_at,duration_seconds",
+            "select" to "id,user_id,started_at,ended_at,duration_seconds" + if (includeAutoClosedReason) ",auto_closed_reason" else "",
             "user_id" to "eq.$userID",
             "ended_at" to "not.is.null",
             "ended_at" to "gte.${formatDate(since)}",
@@ -434,6 +440,12 @@ suspend fun SupabaseWorkService.fetchMySessions(accessToken: String, userID: Str
         null, accessToken, null,
     )
     return decode(ListSerializer(WorkSessionRow.serializer()), data)
+}
+
+/** 〔B47〕 `auto_closed_reason` 칸이 없는 서버의 거절(42703 · 칸 이름이 실린 오류)인가 — 그 밖의 실패(망 · 로그인)는 지금처럼 기록 실패로 간다. */
+fun isMissingAutoClosedReasonColumn(error: Throwable): Boolean {
+    val text = (error.toString() + " " + (error.message ?: "")).lowercase()
+    return text.contains("auto_closed_reason") || text.contains("42703")
 }
 
 suspend fun SupabaseWorkService.fetchMyTokenDaily(accessToken: String, userID: String, since: String): List<TokenUsageDailyRow> {
@@ -710,13 +722,29 @@ private fun SupabaseWorkService.shopProtocolUnsupportedNow(): Boolean {
 // ======================================================================== 메시지
 
 /** 보내기 전 검증(빈 글 → invalid, 길면 too_long — 서버에 보내지 않는다). 정규화한 글자를 싣는다. */
-suspend fun SupabaseWorkService.sendMessage(accessToken: String, to: String, body: String, clientMessageID: String? = null): PokeSendResponse =
+suspend fun SupabaseWorkService.sendMessage(
+    accessToken: String,
+    to: String,
+    body: String,
+    clientMessageID: String? = null,
+    replyTo: String? = null,
+): PokeSendResponse =
     when (val v = MessageBody.validate(body, text)) {
         MessageBodyValidation.Empty -> PokeSendResponse(status = "invalid")
         is MessageBodyValidation.TooLong -> PokeSendResponse(status = "too_long", maxLength = v.maxLength)
         is MessageBodyValidation.Ok -> {
-            suspend fun post(key: String?): ByteArray =
-                send("/rest/v1/rpc/send_message", "POST", emptyList(), encode(SendMessageRequest.serializer(), SendMessageRequest(to, v.text, key)), accessToken, null)
+            suspend fun postRaw(key: String?, reply: String?): ByteArray =
+                send(
+                    "/rest/v1/rpc/send_message", "POST", emptyList(),
+                    encode(SendMessageRequest.serializer(), SendMessageRequest(to, v.text, key, reply)), accessToken, null,
+                )
+            // 〔판 16 다음 · 답장〕 p_reply_to 를 모르는 서버(함수 못 찾음 — 아무것도 실행되지 않았다)면 **한 번** 같은 키로 보통 글로 다시(아이폰과 같다).
+            suspend fun post(key: String?): ByteArray = if (replyTo == null) postRaw(key, null) else try {
+                postRaw(key, replyTo)
+            } catch (e: SupabaseWorkServiceError) {
+                if (!isMissingDeviceFunction(e)) throw e
+                postRaw(key, null)
+            }
             val data = if (clientMessageID != null) {
                 try {
                     post(clientMessageID)
@@ -724,7 +752,7 @@ suspend fun SupabaseWorkService.sendMessage(accessToken: String, to: String, bod
                     // 3인자 서명이 없는 서버(배포 창·되돌림) — **한 번만** 옛 모양으로 되묻는다. 404 는 함수를 못 찾아
                     // 아무것도 실행되지 않았다는 뜻이라 재호출이 두 번째 말을 만들지 않는다(fetchShopState 와 같은 근거).
                     if (!isMissingDeviceFunction(e)) throw e
-                    post(null)
+                    postRaw(null, null)
                 }
             } else {
                 post(null)

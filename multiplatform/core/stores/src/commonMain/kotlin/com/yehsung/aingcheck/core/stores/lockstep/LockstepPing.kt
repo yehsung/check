@@ -14,7 +14,8 @@ import com.yehsung.aingcheck.core.rules.lockstep.LockstepDelays
 import com.yehsung.aingcheck.core.rules.lockstep.LockstepWireFrame
 import com.yehsung.aingcheck.core.rules.lockstep.LockstepWireRun
 
-class LockstepPinger(side: Int) {
+/** [wireVersion] = 핑 장의 판(축구 1 · 탱크 2 — 세션 장과 같은 판으로 보낸다). */
+class LockstepPinger(side: Int, val wireVersion: Long = LockstepWireFrame.version) {
     val side: Long = side.toLong()
     var seq: Long = 0
         private set
@@ -57,7 +58,7 @@ class LockstepPinger(side: Int) {
         val empty = LockstepWireRun(1, emptyList())
         return LockstepWireFrame(
             side = side, seq = seq, cur = 0, lead10 = 0, echo = lastPeerSeq, holdMs = if (lastPeerSeq >= 0) hold else 0,
-            acks = listOf(0, 0), held = empty, edge = empty,
+            acks = listOf(0, 0), held = empty, edge = empty, wireVersion = wireVersion,
         )
     }
 
@@ -66,7 +67,7 @@ class LockstepPinger(side: Int) {
      * 앱을 다시 켜면 핑 번호가 1 부터 다시 시작한다). 같은 번호 두 번은 처음 받은 때를 둔다.
      */
     fun receive(f: LockstepWireFrame, now: Double) {
-        if (!isPing(f) || f.side != 1 - side) return
+        if (!isPing(f) || f.side != 1 - side || f.wireVersion != wireVersion) return
         if (startedAt == null) startedAt = now
         if (f.seq != lastPeerSeq) {
             lastPeerSeq = f.seq

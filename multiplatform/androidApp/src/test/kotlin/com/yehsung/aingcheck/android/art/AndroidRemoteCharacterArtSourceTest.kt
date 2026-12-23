@@ -25,7 +25,7 @@ class AndroidRemoteCharacterArtSourceTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private val project = "https://example.supabase.co"
+    private val project = "https://project.example.invalid"
     private val requests = ArrayList<HttpRequestData>()
 
     private fun source(root: File, engine: MockEngine) = AndroidRemoteCharacterArtSource({ HttpClient(engine) }, project, root)

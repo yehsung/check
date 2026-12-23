@@ -62,6 +62,8 @@ class MergedManifestTest {
                 "com.yehsung.aingcheck.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
                 // 11-27 계정 삭제 다시 확인 전 기기 잠금 확인(BiometricPrompt · API 30+ — 대표 #d_HTFKRoLs8AMI).
                 "android.permission.USE_BIOMETRIC",
+                // 〔판 16 · 12-18 18번 · #d_wbAexUbwOfSJ〕 초대 링크로 처음 깐 사람의 초대 코드(Play 설치 출처 · 정상 등급).
+                "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
             ),
             permissions,
         )
@@ -127,7 +129,7 @@ class MergedManifestTest {
     }
 
     /**
-     * 〔판 10 · WP-13〕 초대 링크 App Links(계약 §13 ◇38 · §9 · A-24): autoVerify · https 하나 · 호스트 하나(= AingRoute.INVITE_HOST — 앱이 받는 글자와
+     * 〔판 10 · WP-13〕 초대 링크 App Links(계약 §13 ◇38 · §9 · A-24): autoVerify · https 하나 · 호스트 둘(= AingRoute.INVITE_HOSTS, 판 16에 aing-check.com 더함 — 앱이 받는 글자와
      * 확인 파일을 올리는 호스트가 같아야 한다) · 경로 `/g/` 만. 다른 경로 꼴(path · pathPattern · pathSuffix)이나 http 가 끼면 랜딩의 다른 페이지까지 앱이 가로챈다.
      */
     @Test
@@ -144,8 +146,9 @@ class MergedManifestTest {
         )
         val data = link.children("data")
         assertEquals(listOf("https"), data.mapNotNull { it.a("scheme") })
-        assertEquals(listOf(com.yehsung.aingcheck.android.routing.AingRoute.INVITE_HOST), data.mapNotNull { it.a("host") })
-        assertEquals(listOf("aing-check.vercel.app"), data.mapNotNull { it.a("host") })
+        assertEquals(com.yehsung.aingcheck.android.routing.AingRoute.INVITE_HOSTS, data.mapNotNull { it.a("host") })
+        // 판 16: 새 주소를 더하고 옛 주소는 남긴다(이미 보낸 링크). www·다른 호스트는 없다.
+        assertEquals(listOf("aing-check.vercel.app", "aing-check.com"), data.mapNotNull { it.a("host") })
         assertEquals(listOf(com.yehsung.aingcheck.android.routing.AingRoute.INVITE_PATH_PREFIX), data.mapNotNull { it.a("pathPrefix") })
         assertEquals(listOf("/g/"), data.mapNotNull { it.a("pathPrefix") })
         for (other in listOf("path", "pathPattern", "pathSuffix", "pathAdvancedPattern", "port", "mimeType")) {
@@ -221,7 +224,9 @@ class MergedManifestTest {
             1,
             intents.count { i -> i.children("action").any { it.a("name") == "android.support.customtabs.action.CustomTabsService" } },
         )
-        assertEquals("앱 공개 범위 intent 는 PROCESS_TEXT · https VIEW · Custom Tabs 셋뿐", 3, intents.size)
+        // 〔A06 둘째 판〕 + 대화 말풍선 길게 누르기 [번역]이 찾는 시스템 번역 동작(TRANSLATE — ChatTranslateIntent) 하나.
+        assertEquals(1, intents.count { i -> i.children("action").any { it.a("name") == "android.intent.action.TRANSLATE" } })
+        assertEquals("앱 공개 범위 intent 는 PROCESS_TEXT · https VIEW · Custom Tabs · TRANSLATE 넷뿐", 4, intents.size)
     }
 
     private val widgetStrings: Map<String, String> by lazy {

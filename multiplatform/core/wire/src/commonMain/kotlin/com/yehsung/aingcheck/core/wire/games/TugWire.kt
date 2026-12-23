@@ -18,7 +18,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encoding.Decoder
 
 object TugWire {
-    const val protocolVersion: Long = 1
+    const val protocolVersion: Long = 2
 
     object RPC {
         const val lobby = "tug_lobby"
@@ -48,7 +48,7 @@ enum class TugRPCStatus(override val rawValue: String) : SwiftRawValued {
     alreadyPending("already_pending"), insufficient("insufficient"), notFound("not_found"), notPending("not_pending"),
     expired("expired"), notActive("not_active"), stale("stale"), otherDevice("other_device"),
     /** 〔판 14 · CONTRACT-GGL §4-1〕 내가 든 그룹이 이 게임을 막았다 · 상대가 이 게임을 할 수 없다(옛 판은 unknown 으로 접었다). */
-    gameBlocked("game_blocked"), targetGameBlocked("target_game_blocked"),
+    gameBlocked("game_blocked"), gameOff("game_off"), targetGameBlocked("target_game_blocked"),
     unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<TugRPCStatus>("TugRPCStatus", entries, unknown)
@@ -57,7 +57,8 @@ enum class TugRPCStatus(override val rawValue: String) : SwiftRawValued {
 /** 판이 끝난 사유(서버 `end_reason`). 모르는 글자는 unknown. */
 @Serializable(with = TugEndReason.Serializer::class)
 enum class TugEndReason(override val rawValue: String) : SwiftRawValued {
-    pull("pull"), time("time"), resign("resign"), noShow("no_show"), abandoned("abandoned"), void("void"), unknown("unknown");
+    /** rounds = 세 판 두 판 승부로 끝남(승 · 패 · 비김 셋 다 — 프로토콜 2). */
+    pull("pull"), time("time"), resign("resign"), noShow("no_show"), abandoned("abandoned"), void("void"), rounds("rounds"), unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<TugEndReason>("TugEndReason", entries, unknown)
 }
@@ -98,6 +99,8 @@ data class TugReportRequest(
     @SerialName("p_seq") val pSeq: Long,
     @SerialName("p_hits") val pHits: List<Long?>,
     @SerialName("p_extras") val pExtras: List<Long>,
+    /** 지금 판 번호(프로토콜 2 — 서버는 다른 판의 보고를 쓰지 않는다). */
+    @SerialName("p_round") val pRound: Long = 1,
 )
 
 /** 순위 — 범위 · 그룹은 값이 있을 때만 키(계약 §13-6 F · SwiftJson `explicitNulls = false`). */
@@ -235,7 +238,17 @@ data class TugStatePayload(
     @SerialName("my_device") val myDevice: String? = null,
     @SerialName("frames") val frames: TugFramesRow? = null,
     @SerialName("ruby_balance") val rubyBalance: Long? = null,
+    // 세 판 두 판(프로토콜 2) — 판 수(옛 판 1) · 지금 판(1 부터) · 판 사이 쉼 · 끝난 판들(보는 사람 쪽: me · op · draw) · 사유 · 결판 박자 · 줄 자리(내 쪽 +).
+    @SerialName("rounds") val rounds: Long? = null,
+    @SerialName("round_no") val roundNo: Long? = null,
+    @SerialName("round_break_ms") val roundBreakMs: Long? = null,
+    @SerialName("round_results") val roundResults: List<String>? = null,
+    @SerialName("round_reasons") val roundReasons: List<String>? = null,
+    @SerialName("round_beats") val roundBeats: List<Long>? = null,
+    @SerialName("round_pos") val roundPos: List<Long>? = null,
 ) {
+    /** 지금 판 번호(옛 판 · 모르면 1). */
+    val currentRound: Int get() = maxOf(1L, roundNo ?: 1L).toInt()
     val isPending: Boolean get() = status == "pending"
     val isActive: Boolean get() = status == "active"
     val isFinished: Boolean get() = status == "finished"

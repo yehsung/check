@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -122,6 +124,7 @@ class PhoneMessagesDesignDesktopTest {
         warmPeer: String? = null,
         limeBody: String = "다음 주에 봬요",
         reactions: Boolean = false,
+        roomPhoto: Boolean = false,
     ): Stores {
         lateinit var out: Stores
         runTest {
@@ -160,6 +163,7 @@ class PhoneMessagesDesignDesktopTest {
             advanceUntilIdle()
             val messages = MessagesStore(h.context, h.storeScope, ScreenTestCollation, newLocalID = { "local-1" }, focusSendGate = true)
             messages.photoEncoder = PhotoEncoding { data -> EncodedPhoto(data, 64, 48) }
+            if (roomPhoto) team.photoEncoder = messages.photoEncoder
             messages.appDidBecomeActive()
             messages.listDidAppear()
             messages.loadDirectory(force = true)
@@ -219,7 +223,9 @@ class PhoneMessagesDesignDesktopTest {
 
     private fun listShot(dark: Boolean) = W4cDesktopSnapshots.check(
         "screens/messages", "phone-messages-list-${mode(dark)}", W, LIST_H,
-        listScene(stores(), dark), listScene(stores(limeBody = "다음 주에 만나요"), dark),
+        listScene(stores(), dark),
+        // 〔판 15〕 마지막 대화가 label3Text · 400 으로 옅어져 몇 글자 바꾼 장면은 어두운 모드 굵은 대조에 안 걸린다 — 한 줄을 통째로 길게 바꾼다.
+        listScene(stores(limeBody = "다음 주 월요일 아침 회의 자료를 미리 보내 드릴게요"), dark),
     )
 
     private fun conversationShot(dark: Boolean) = W4cDesktopSnapshots.check(
@@ -306,7 +312,8 @@ class PhoneMessagesDesignDesktopTest {
         onNodeWithTag(MessagesTags.MEGAPHONE_BUTTON).assertExists()
         onNodeWithTag(MessagesTags.NEW_CONVERSATION_BUTTON).assertExists()
         onNodeWithTag(TeamChatTags.badge("team-1"), useUnmergedTree = true).assertExists()
-        onNodeWithText(TeamChatText.memberCount(3), useUnmergedTree = true).assertExists()
+        // 〔판 15 · #d_O5VZQj1ukw0m〕 목록 줄에서 그룹 인원 수는 뺀다(대화방 머리 · TalkBack 은 그대로).
+        onNodeWithText(TeamChatText.memberCount(3), useUnmergedTree = true).assertDoesNotExist()
         onNodeWithText(MessagesListText.workingTitle).assertExists()
         onNodeWithTag(MessagesTags.threadRow(mint)).assertExists()
     }
@@ -346,6 +353,49 @@ class PhoneMessagesDesignDesktopTest {
         val box = onNodeWithTag(TeamChatTags.photo(4), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertEquals(180f to 130f, (box.width / density.density) to (box.height / density.density))
         onNodeWithText(TeamChatText.noReadReceiptsNote, useUnmergedTree = true).assertExists()
+    }
+
+    // ---------------------------------------------------------------- '+' 와 글 사이(12-23 대표)
+
+    /**
+     * 〔12-23 대표 "+버튼이랑 메세지 입력 시작 부분이랑 간격이 너무 넓잖아"〕 1:1 · 그룹 두 방이 같은 자리다: '+' 누르는 자리 45.5 × 44(알약 왼쪽 끝부터) ·
+     * 글은 알약 왼쪽 끝에서 45.5(보이는 '+' 획 끝에서 14) · 누르는 자리 오른쪽 끝을 눌러도 사진 고르기 · 글자리를 누르면 글칸.
+     */
+    @Test
+    fun plusAndTextSitCloseInBothRooms() {
+        for (room in listOf(false, true)) for (dark in listOf(false, true)) for (scale in listOf(1f, 1.6f)) {
+            val s = if (room) stores(openRoom = true, roomPhoto = true) else stores(warmPeer = mint)
+            var picked = 0
+            runComposeUiTest {
+                setContent {
+                    CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(2f, scale)) {
+                        frame(dark, CHAT_H) {
+                            if (room) TeamChatRoomScreen(s.team, "team-1", onBack = {}, onPickPhoto = { picked++ })
+                            else ConversationScreen(s.messages, mint, onBack = {}, onPickPhoto = { picked++ }, isPhone = true)
+                        }()
+                    }
+                }
+                waitForIdle()
+                fun box(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                val plusTag = if (room) TeamChatTags.PHOTO_BUTTON else MessagesTags.PHOTO_BUTTON
+                val plus = box(plusTag)
+                val field = box(if (room) TeamChatTags.COMPOSER_FIELD else MessagesTags.COMPOSER_FIELD)
+                val at = "방 $room · 어두움 $dark · 글자 $scale"
+                assertEquals(32f, plus.left, 1.1f, "$at '+' 자리가 알약 왼쪽 끝에서 시작하지 않는다")
+                assertEquals(91f, plus.width, 0.1f, "$at '+' 누르는 폭이 45.5 가 아니다")
+                assertTrue(plus.right <= field.left, "$at '+' 자리가 글칸을 덮는다")
+                assertEquals(88f, plus.height, 0.1f, "$at '+' 누르는 높이가 44 가 아니다")
+                assertEquals(91f, field.left - plus.left, 1.1f, "$at 글 시작이 45.5 가 아니다")
+                onNodeWithTag(plusTag, useUnmergedTree = true).performTouchInput { click(androidx.compose.ui.geometry.Offset(width - 2f, height / 2f)) }
+                waitForIdle()
+                assertEquals(1, picked, "$at '+' 오른쪽 끝을 눌렀는데 사진 고르기가 아니다")
+                val fieldTag = if (room) TeamChatTags.COMPOSER_FIELD else MessagesTags.COMPOSER_FIELD
+                onNodeWithTag(fieldTag, useUnmergedTree = true).performTouchInput { click(androidx.compose.ui.geometry.Offset(2f, height / 2f)) }
+                waitForIdle()
+                assertEquals(1, picked, "$at 첫 글자를 눌렀는데 사진 고르기가 열렸다")
+                assertEquals(true, onNodeWithTag(fieldTag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused), "$at 첫 글자를 눌렀는데 글칸이 잡히지 않았다")
+            }
+        }
     }
 
     private fun mode(dark: Boolean) = if (dark) "dark" else "light"

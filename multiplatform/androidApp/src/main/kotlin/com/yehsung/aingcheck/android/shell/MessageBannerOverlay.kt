@@ -7,6 +7,7 @@
 // - 화면 읽기(TalkBack)가 켜져 있으면 저절로 닫지 않는다(확성기 배너와 같은 판단 — [닫기]로 닫는다). 뜨면 한 번 읽어 준다(liveRegion).
 package com.yehsung.aingcheck.android.shell
 
+import com.yehsung.aingcheck.ui.components.kit.liquidGlass
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -130,13 +131,15 @@ private fun BannerCard(
     val density = LocalDensity.current
     var drag by remember(banner) { mutableFloatStateOf(0f) }
     val colors = AingTheme.colors
+    // 〔판 18 · 맑은 유리 2번〕 확성기 띠와 같은 반투명 유리(그림자 없음 — 반투명 면 밑 그림자가 회색으로 비친다).
+    val cardShape = RoundedCornerShape(MegaphoneBannerPhoneRules.cornerRadius.dp)
     Surface(
-        shape = RoundedCornerShape(MegaphoneBannerPhoneRules.cornerRadius.dp),
-        color = colors.surface,
-        shadowElevation = 8.dp,
+        shape = cardShape,
+        color = androidx.compose.ui.graphics.Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
             .offset { IntOffset(0, with(density) { MegaphoneBannerPhoneRules.dragOffset(drag).dp.roundToPx() }) }
+            .liquidGlass(cardShape, dense = true)
             .testTag(MessageBannerTags.CARD)
             .semantics {
                 contentDescription = MessageBannerText.accessibilityLabel(banner.title, banner.body)

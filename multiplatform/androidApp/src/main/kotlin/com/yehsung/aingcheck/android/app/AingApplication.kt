@@ -55,7 +55,14 @@ class AingApplication : Application() {
         }
         // 〔판 14 · B44〕 망 지켜보기 — 끊기면 모든 화면 위 한 줄, 돌아오면 실시간 · 지금 탭을 바로 다시.
         AndroidNetworkMonitor(this, phone.connectivity::networkDidChange).start()
+        // 〔판 16 · 12-18 4번〕 읽은 대화 · 지난 근무 확인 알림을 저절로 지운다.
+        com.yehsung.aingcheck.android.push.NotificationSweeper(this, phone, c.lifecycle, c.mainScope).start()
         phone.start()
+        // 〔판 16 · 12-18 18번〕 초대 링크로 처음 깐 사람 — 설치 출처의 초대 코드를 '로그인 뒤 이어 열 초대' 칸에(초대 링크를 누른 것과 같은 길).
+        com.yehsung.aingcheck.android.invite.InstallReferrerReader(this, c.keyValueStore).readOnce { code ->
+            com.yehsung.aingcheck.android.routing.RouteTargets.target(com.yehsung.aingcheck.android.routing.AingRoute.GroupInvite(code))
+                ?.let(phone::handleOpenRoute)
+        }
     }
 
     private companion object {

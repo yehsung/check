@@ -11,32 +11,32 @@ import Testing
 //
 // 왜 패널이 아니라 행 목록만 그리나: 배지가 바꾸는 것은 **한 행 안의 폭 예산**이다. 패널을 통째로 그리면
 // 헤더·푸터·배너가 그림의 대부분을 먹어 세 후보의 차이가 눈에 안 들어온다(그리고 1× 에서 글자가 너무 작아진다).
-// 그래서 이 파일은 네 화면의 행 5개씩만, 실제 프로덕션 이름·팀명으로 그린다.
+// 그래서 이 파일은 네 화면의 행 5개씩만, 길이가 다른 지어낸 이름·팀명으로 그린다.
 //
-// ★ 실제 데이터만 쓴다. 가상 이름을 넣으면 "우리 유저 이름에서 잘리는가"를 판단할 수 없다 —
-//   프로덕션 최장 별명(천만번더들어도기분좋은말사랑해 142.72pt)과 2위(맥주밤거리엠버서더 85.63pt)가
+// ★ 길이는 있을 법한 가장 긴 쪽까지 덮는다. 짧은 이름만 넣으면 "긴 이름에서 잘리는가"를 판단할 수 없다 —
+//   가장 긴 별명 꼴(가나다라마바사아자차카타파하거)과 2위(보리차한잔마시는곰)가
 //   반드시 들어가야 이 그림이 결정 근거가 된다.
 
 /// 네 화면이 **공유하는** 시드. 변형끼리 비교 가능해야 하므로 이름·순서·센터 배정은 여기 한 곳에서만 정한다.
 enum V0313CenterSeed {
-    /// 사람 5명. 실제 프로덕션 별명 목록(names.txt)에서 골랐다 —
+    /// 사람 5명. 지어낸 별명이다 —
     /// 최장(15자) · 2위(9자) · 3자 둘 · 1자 하나로 길이 스펙트럼을 덮는다.
     /// **행 순서가 곧 센터 배정의 인덱스다.** 순서를 바꾸면 변형끼리 비교가 깨진다.
     static let names: [String] = [
-        "천만번더들어도기분좋은말사랑해",   // 0 · 프로덕션 최장 별명 142.72pt
-        "맥주밤거리엠버서더",               // 1 · 2위 85.63pt
+        "가나다라마바사아자차카타파하거",   // 0 · 가장 긴 별명 꼴
+        "보리차한잔마시는곰",               // 1 · 2위
         "킹예성",                          // 2 · 내 행('나' 칩 + 토큰판에선 '비공개' 칩까지)
-        "조현준",                          // 3
-        "윤"                               // 4 · 최단(1자)
+        "이시험",                          // 3
+        "솔"                               // 4 · 최단(1자)
     ]
 
-    /// 팀 5개. 실제 팀명 목록(teams.txt)에서 골랐다 — 최장(Alpha Everyday 84.34pt)·2위(버디버디에서 팀 만 82.11pt) 포함.
+    /// 팀 5개. 지어낸 팀명이다 — 가장 긴 둘(Gamma Weekdays · 가나가나다라 마 바) 포함.
     static let teams: [String] = [
-        "버디버디에서 팀 만",   // 0 · 2위 82.11pt
-        "낭만러너 김유정",      // 1
-        "Alpha Everyday",      // 2 · 최장 84.34pt + '우리 팀' 칩 → 이 화면의 최악 조합
-        "일단 돌아는 감",       // 3
-        "AIng"                 // 4
+        "가나가나다라 마 바",   // 0 · 2위
+        "시험모임 가나다",      // 1
+        "Gamma Weekdays",      // 2 · 최장 + '우리 팀' 칩 → 이 화면의 최악 조합
+        "시험 모임은 넷",       // 3
+        "Moim"                 // 4
     ]
 
     /// ★★ 센터 배정 — **0행과 3행이 부산, 나머지(1·2·4)가 서울.** 네 화면 전부 같은 규칙을 쓴다.
@@ -283,7 +283,7 @@ private struct V0313TeamSeed {
     let averageHours: Double
 }
 
-/// 평균 내림차순(리그 정렬 규약과 같은 방향)으로 둔다. 2행(내 팀)이 최장 팀명 'Alpha Everyday' 다.
+/// 평균 내림차순(리그 정렬 규약과 같은 방향)으로 둔다. 2행(내 팀)이 최장 팀명 'Gamma Weekdays' 다.
 private let v0313TeamSeeds: [V0313TeamSeed] = [
     .init(goalHours: 40, members: 5, working: 3, averageHours: 38),
     .init(goalHours: 35, members: 4, working: 1, averageHours: 31),
@@ -444,9 +444,9 @@ func v0313CenterAssignmentIsTwoBusanThreeSeoul() {
     #expect(V0313CenterSeed.busanRows == [0, 3])
     #expect((0..<5).filter { V0313CenterSeed.center(row: $0) == "부산" } == [0, 3])
     #expect((0..<5).filter { V0313CenterSeed.center(row: $0) == "서울" } == [1, 2, 4])
-    // 실제 프로덕션 최장 별명·팀명이 들어 있어야 이 그림이 판단 근거가 된다.
-    #expect(V0313CenterSeed.names.contains("천만번더들어도기분좋은말사랑해"))
-    #expect(V0313CenterSeed.names.contains("맥주밤거리엠버서더"))
-    #expect(V0313CenterSeed.teams.contains("Alpha Everyday"))
-    #expect(V0313CenterSeed.teams.contains("버디버디에서 팀 만"))
+    // 가장 긴 꼴의 별명·팀명이 들어 있어야 이 그림이 판단 근거가 된다.
+    #expect(V0313CenterSeed.names.contains("가나다라마바사아자차카타파하거"))
+    #expect(V0313CenterSeed.names.contains("보리차한잔마시는곰"))
+    #expect(V0313CenterSeed.teams.contains("Gamma Weekdays"))
+    #expect(V0313CenterSeed.teams.contains("가나가나다라 마 바"))
 }

@@ -51,7 +51,11 @@ fun TeamChatRoomEntry(store: TeamChatStore, teamId: String, back: () -> Unit, pr
         }
     }
     // 〔판 14 출시 전 R06〕 머리 ⋯ → '그룹 화면'(지금 탭 그래프의 그룹 화면을 이 탭 위에 연다 — 아이폰 router.push(on: selectedTab) 와 같다).
-    TeamChatRoomScreen(store, teamId, onBack = back, profile = profile, onOpenGroup = openGroup, onPickPhoto = {
+    // 〔A06 둘째 판〕 말풍선 길게 누르기 덮개 — 뒤로 가기는 덮개부터 닫고, [번역]은 기기 번역 창(없으면 줄 없음).
+    val translator = androidx.compose.runtime.remember(context) { com.yehsung.aingcheck.android.screens.messages.ChatTranslateIntent.find(context) }
+    val press = com.yehsung.aingcheck.ui.screens.messages.rememberChatPressState(translator)
+    androidx.activity.compose.BackHandler(enabled = press.isOpen) { press.close() }
+    TeamChatRoomScreen(store, teamId, onBack = back, profile = profile, onOpenGroup = openGroup, press = press, onPickPhoto = {
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     })
 }

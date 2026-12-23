@@ -78,6 +78,10 @@ class PhonePushCoordinator(
     var authorization: PhonePushAuthorization by mutableStateOf(PhonePushAuthorization.unknown)
         private set
 
+    /** 〔판 16 · 24번〕 '근무 확인' 알림 종류만 꺼졌다 — 권한을 다시 읽을 때(앱이 앞에 올 때 · 설정에서 돌아올 때) 함께 읽는다. */
+    var workCheckOff: Boolean by mutableStateOf(false)
+        private set
+
     /** 설명 시트가 떠 있는가. */
     var isPrimerPresented: Boolean by mutableStateOf(false)
         private set
@@ -296,6 +300,7 @@ class PhonePushCoordinator(
         val status = system.authorizationStatus()
         if (generation != context.generation || !session.isSignedIn) return
         if (authorization != status) authorization = status
+        system.isWorkCheckOff().let { if (workCheckOff != it) workCheckOff = it }
         if (allowPrimer && shouldPresentPrimer(status)) {
             decidePrimerPresentation()
         } else {
@@ -532,6 +537,7 @@ class PhonePushCoordinator(
         val status = system.authorizationStatus()
         if (generation != context.generation) return
         if (authorization != status) authorization = status
+        system.isWorkCheckOff().let { if (workCheckOff != it) workCheckOff = it }
         if (session.isSignedIn) applyDelivery(status)
     }
 
@@ -664,13 +670,13 @@ class PhonePushCoordinator(
      * 확성기 푸시 → 앱 배너. 본문이 있으면 presentFromPush 가 띄우고 스스로 refresh 한다(그래서 여기서 또 부르지 않는다 — 겹친 refresh 는
      * 한 번 더 돈다). 본문이 없는 알림(모양이 틀림)이면 띄울 것이 없으니 refresh 만 — inbox 가 신선한 것을 줄 세운다.
      */
-    private fun presentMegaphone(banner: MegaphoneBannerStore, megaphone: PhonePushMegaphone, peerID: String?) {
+    private fun presentMegaphone(banner: MegaphoneBannerStore, megaphone: PhonePushMegaphone, peerID: String?, reopen: Boolean = false) {
         val body = megaphone.body.orEmpty()
         if (MegaphoneBanner.displayBody(body) == null) {
             context.scope.launch { banner.refresh() }
             return
         }
-        banner.presentFromPush(megaphone.megaphoneID, senderName = megaphone.title, body = body, senderID = peerID)
+        banner.presentFromPush(megaphone.megaphoneID, senderName = megaphone.title, body = body, senderID = peerID, reopen = reopen)
     }
 
     private fun refreshStores(content: PhonePushContent) {
@@ -713,10 +719,11 @@ class PhonePushCoordinator(
         // 로그인이 풀려 있으면(복원이 로그아웃으로 끝남) 열지 않는다 — 로그인 화면이 선다.
         if (!waitForSessionSettled()) return
         // 확성기 푸시를 눌러 들어왔다: **대화로 가지 않고** 그 확성기를 배너로 띄운다(24시간 안이면 신선도 무시 — presentFromPush). 탭은 그대로.
+        // 〔판 15 · 검토 §12-1〕 누른 갈래는 이미 본 확성기여도 다시 띄운다(reopen) — 글째 신고할 곳이 배너 ··· 뿐이다. 차단한 사람이면 안 띄운다.
         val megaphone = (content as? PhonePushContent.Message)?.megaphone
         val banner = context.links.megaphoneBanner
         if (megaphone != null && banner != null) {
-            presentMegaphone(banner, megaphone, content.messagePeerID)
+            presentMegaphone(banner, megaphone, content.messagePeerID, reopen = true)
             refreshStores(content)
             return
         }

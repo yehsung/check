@@ -86,6 +86,22 @@ object ShopWire {
     val snowmanCharacterIDs: List<String> get() = listOf(RemoteArtCharacters.snowman.id)
 
     /**
+     * 〔판 16 · 대표 #d_r0BGZibHjzXD "일단 출시해놓고. 흭득조건은 1월 공개 예정으로 해놓자"〕 눈사람 **잠긴 칸 글자**('1월 공개 예정' ·
+     * '얻는 방법은 1월에 공개돼요' — rules `SnowmanAingShowcase`)를 아는 번호. 서버 가격표의 눈사람 행은 `min_protocol 14` 라 13 이하에게는
+     * 칸이 안 온다 — 13 판은 그 칸을 '뽑기 전용'으로 잘못 그리기 때문이다. 글자는 이 빌드의 코드라 13 을 말할 수 있으면(눈사람을 그릴 수 있으면)
+     * 늘 14 를 말한다(누적 — 13 의 모든 것 + 이 글자).
+     */
+    const val snowmanShowcaseProtocol = 14
+
+    /**
+     * 〔12-21 · 대표 #d_DsRR0MIxBrlY〕 산타 보스전(rules `SantaBossEvent`)을 **아는** 번호 — 14 의 조건 + 이 빌드에 보스전 화면이 있다.
+     * 서버 산타 행이 `min_protocol 15`(gacha_only) 라 15 미만 클라에게는 산타 칸이 아예 안 보이고, `event_boss_*` 셋은 needs_update 다.
+     * 15 를 말하면 산타 칸이 '산타 보스를 잡으면 받아요' 잠긴 칸(`CharacterCatalog.isSantaBossReward`)으로 선다. 보스전 화면이 없는
+     * 조립(Windows desktopApp)은 14 에 머문다 — 화면은 부르는 쪽이 `santaBossScreen` 으로 말한다(번호 계산은 누적 그대로 · 맥 `ShopWire.santaBossProtocol`).
+     */
+    const val santaBossProtocol = 15
+
+    /**
      * 원격 그림 캐릭터(번들에 그림이 없고 Storage `game-art/<folder>/` 에서 받는다 — 지금은 눈사람 하나). 이 목록은 '이 빌드에 그 캐릭터를 그리는
      * 코드가 있다'는 선언이라, 그리는 코드를 넣은 플랫폼만 그릴 수 있는 목록에 더한다(번들 실재 목록 ∪ 이 목록 — ui `CharacterArt.drawableFor`).
      * 캐시 · 망 상태와 상관없이 늘 더한다(넣었다 뺐다 하면 번호가 12 ↔ 13 으로 흔들린다).
@@ -99,7 +115,8 @@ object ShopWire {
      * 5 는 여기까지 전부 **와** 이슬(로봇 · 금 · 무지개 · 케이크 둘 · 이슬을 전부 그리는 빌드). 이슬만 있고 케이크가 하나라도 빠지면 3 에 머문다.
      * 6 · 7 · 8 · 9 · 10 · 11 · 12 도 같다 — 빼빼로 · 흑우 · 루비 · 개발 · 지역 둘 · 산타 · 순록을 차례로 다 그릴 수 있을 때만
      * (Android 판 8 은 9 · 판 9~12 는 11 · 판 13 은 12). 순록만 있고 산타가 빠지면 10 에 머문다(번호를 건너뛰어 말할 수 없다).
-     * 13 은 순록까지 다 있고 눈사람도 그릴 수 있을 때만(Android 판 14) — 순록 초상이 한 장이라도 빠지면 눈사람이 있어도 11 이다.
+     * 13 은 순록까지 다 있고 눈사람도 그릴 수 있을 때만(Android 판 14 · 15) — 순록 초상이 한 장이라도 빠지면 눈사람이 있어도 11 이다.
+     * 〔판 16〕 이 빌드는 눈사람 잠긴 칸 글자를 알아 13 자리에서 14 를 말한다([snowmanShowcaseProtocol]).
      */
     fun protocolVersion(drawableCharacterIDs: Iterable<String>): Int {
         val drawable = drawableCharacterIDs.toSet()
@@ -115,7 +132,14 @@ object ShopWire {
         if (!regionCharacterIDs.all { it in drawable }) return devProtocol
         if (!santaCharacterIDs.all { it in drawable }) return regionProtocol
         if (!reindeerCharacterIDs.all { it in drawable }) return santaProtocol
-        return if (snowmanCharacterIDs.all { it in drawable }) snowmanProtocol else reindeerProtocol
+        if (!snowmanCharacterIDs.all { it in drawable }) return reindeerProtocol
+        return snowmanShowcaseProtocol
+    }
+
+    /** 보스전 화면이 든 조립의 번호 — 14(눈사람까지 그릴 수 있음)에 닿았을 때만 15 로 오른다(건너뛰기 없음 · 맥 `protocolVersion(drawableCharacterIDs:santaBossScreen:)`). */
+    fun protocolVersion(drawableCharacterIDs: Iterable<String>, santaBossScreen: Boolean): Int {
+        val base = protocolVersion(drawableCharacterIDs)
+        return if (santaBossScreen && base >= snowmanShowcaseProtocol) santaBossProtocol else base
     }
 
     /** 생일 선물을 조회 · 수령할 수 있는가(서버 문턱 `p_protocol >= 4`). 판정의 권위는 서버다 — 헛왕복을 줄이는 문이다. */

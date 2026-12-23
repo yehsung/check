@@ -11,6 +11,9 @@
 #   돌지 않는다(6차 c-fold 검증 지적: 손으로 돌리던 단계라 잠금 표를 잘못 적어도 모든 게이트가 초록이었다). NFC · 범위 표 · 날짜 · 자연 정렬도 같이 돈다.
 #   포트는 emu.sh 기본(5560 — 통합 자리). 갈래가 자기 포트로 돌리려면 AINGCHECK_GATE_EMU_PORT=<포트>(세 단계 모두 그 포트).
 #   한 단계가 빨개도 나머지를 돌고, 처음 빨간 단계의 종료 코드로 끝낸다(단계마다 device[이름]-exit 줄).
+#   ① 뒤 device[touch-play]: '손가락으로 한 판' 기기 시험(시스템 터치 — UiAutomation.injectInputEvent · 대표 상시 규칙 #r_xUCeHcKLSfgO ·
+#   12-22 입력 연결 검토 안드로이드 2번)이 ① 결과 XML 에 클래스마다 시험 ≥1 · 실패 0 · 건너뜀 0 으로 있는지 잰다(파일이 빠지거나 걸러지면 빨강).
+#   ① 의 connectedDebugAndroidTest 가 androidTest 전부를 돌므로 따로 한 번 더 돌리지 않는다 — 이 줄은 '돌았나'를 지킨다(① 시작 뒤에 쓴 XML 만 센다).
 #   emu.sh 가 없으면 실패한다 — 조용히 건너뛰지 않는다.
 #   일부러 빼려면 AINGCHECK_ALLOW_NO_DEVICE=1. 그때는 **언제나** "기기 계측 빠짐"을 찍는다(이 실행은 기기 몫을 재지 않았다).
 # Swift 골든 비교(맥에서만, G §4-1 "Swift 쪽" · contract/README.md §3): scripts/golden-export.sh 비교 모드를 먼저 돈다.
@@ -122,7 +125,38 @@ run_device() { # 단계 이름 · emu.sh instrumented 인자…
   echo "gate-full: device[$name]-exit=$rc"
   if [[ $rc -ne 0 && $device_rc -eq 0 ]]; then device_rc=$rc; fi
 }
+touch_since=$(date +%s)  # 이 실행이 쓴 결과만 센다(지난 실행의 XML 이 남아 초록으로 속이지 않게)
 run_device androidApp-api36
+# '손가락으로 한 판' 기기 시험이 ① 에서 실제로 돌았나(위 머리말). 탱크 1:1 은 시험판 화면 · 앱 셸 둘 다, 윷 연습 · 언덕 혼자도.
+touch_play_classes=(
+  com.yehsung.aingcheck.android.screens.games.tankduel.TankDuelTouchDeviceTest
+  com.yehsung.aingcheck.android.screens.games.tankduel.TankDuelShellTouchDeviceTest
+  com.yehsung.aingcheck.android.screens.games.yut.YutPracticeTouchDeviceTest
+  com.yehsung.aingcheck.android.screens.games.minigame.HillSoloTouchDeviceTest
+)
+set +e
+python3 -I - "$MP_DIR/androidApp/build/outputs/androidTest-results/connected" "$touch_since" "${touch_play_classes[@]}" <<'PY_TOUCH'
+import os, sys, xml.etree.ElementTree as ET
+root, since, want = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
+seen = {c: [0, 0, 0] for c in want}  # 시험 · 실패 · 건너뜀
+for dirpath, _, names in os.walk(root):
+    for n in names:
+        p = os.path.join(dirpath, n)
+        if n.startswith("TEST-") and n.endswith(".xml") and os.path.getmtime(p) >= since - 1:
+            for tc in ET.parse(p).getroot().iter("testcase"):
+                c = tc.get("classname")
+                if c in seen:
+                    seen[c][0] += 1
+                    seen[c][1] += int(tc.find("failure") is not None or tc.find("error") is not None)
+                    seen[c][2] += int(tc.find("skipped") is not None)
+bad = [f"{c.rsplit('.', 1)[-1]}(시험 {t} · 실패 {f} · 건너뜀 {s})" for c, (t, f, s) in seen.items() if t < 1 or f or s]
+print("gate-full: touch-play " + ("ok " if not bad else "bad ") + " · ".join(f"{c.rsplit('.', 1)[-1]}={t}" for c, (t, _, _) in seen.items()) + ("" if not bad else " · 빠짐/빨강: " + ", ".join(bad)))
+sys.exit(0 if not bad else 1)
+PY_TOUCH
+touch_rc=$?
+set -e
+echo "gate-full: device[touch-play]-exit=$touch_rc"
+if [[ $touch_rc -ne 0 && $device_rc -eq 0 ]]; then device_rc=$touch_rc; fi
 run_device rules-api26 --avd aingcheck-api26 --task :core:rules:connectedAndroidDeviceTest
 run_device rules-api36 --avd aingcheck-api36 --task :core:rules:connectedAndroidDeviceTest
 # R8 판 기기 스모크(W6-a 패치 03): 위 dryrun 의 보편 APK 를 봉인 에뮬레이터에 깔고 띄운다 — 6초 뒤 살아 있음 · FATAL 0 ·

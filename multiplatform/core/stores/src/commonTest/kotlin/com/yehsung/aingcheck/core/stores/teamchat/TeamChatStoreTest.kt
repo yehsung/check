@@ -373,6 +373,27 @@ class TeamChatStoreTest {
     }
 
     // 없으면: 200자를 넘는 글을 잘라 보내거나(사람이 쓴 글이 사라짐) · 그대로 서버에 보내 too_long 을 받는다.
+    /** 〔판 16 · 12-18 10번〕 처음 불러오기가 실패하면 [다시 시도]가 같은 방을 다시 받는다(방을 나갔다 들어오지 않아도). */
+    @Test
+    fun aFailedFirstLoadCanBeRetriedInPlace(): Unit = runTest {
+        var fail = true
+        val e = make(route = { r -> if (r.rpcName == "team_chat_page") (if (fail) Reply.Offline else page(listOf(msg(1)))) else null })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertTrue(e.store.loadFailed)
+        assertFalse(e.store.roomLoaded)
+        fail = false
+        e.store.retryRoom()
+        advanceUntilIdle()
+        assertFalse(e.store.loadFailed)
+        assertTrue(e.store.roomLoaded)
+        assertEquals(listOf(1L), e.store.messages.map { it.messageId })
+        val calls = e.count("team_chat_page")
+        e.store.retryRoom()
+        advanceUntilIdle()
+        assertEquals(calls, e.count("team_chat_page"), "불러온 뒤에는 아무 일도 없다")
+    }
+
     @Test
     fun overLengthIsBlockedNotTruncated(): Unit = runTest {
         val e = make(route = { r -> if (r.rpcName == "team_chat_page") page(emptyList()) else null })

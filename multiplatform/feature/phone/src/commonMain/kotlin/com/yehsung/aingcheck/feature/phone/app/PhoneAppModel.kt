@@ -1,6 +1,7 @@
 // 원본: Sources/CheckMobileKit/App/MobileAppModel.swift · Sources/CheckMobileKit/App/MobileEnvironment.swift(조립 재료) @ 3bd04bd
 package com.yehsung.aingcheck.feature.phone.app
 
+import com.yehsung.aingcheck.core.net.fetchGameSwitches
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -50,6 +51,8 @@ import com.yehsung.aingcheck.core.stores.crossy.CrossyDuelStore
 import com.yehsung.aingcheck.core.stores.crossy.SocketCrossyDuelFrameChannel
 import com.yehsung.aingcheck.core.net.realtime.BroadcastFrameSocket
 import com.yehsung.aingcheck.core.net.realtime.RealtimeFeature
+import com.yehsung.aingcheck.core.rules.lockstep.BumpSoccerLockstep
+import com.yehsung.aingcheck.core.rules.lockstep.TankDuelLockstep
 import com.yehsung.aingcheck.core.stores.rummy.RummyStore
 import com.yehsung.aingcheck.core.stores.rummy.setHiddenPeers
 import com.yehsung.aingcheck.core.stores.tetris.TetrisDuelStore
@@ -178,6 +181,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
     val hillDuel: com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore?
     /** 아잉 박치기 축구 1:1(12-08). 떼어 내기 깃발(`AppConfig.bumpSoccerDuelEnabled`)이 꺼지면 null. 입구는 서버 문이 따로 가린다. */
     val bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore?
+    /** 아잉 탱크 1:1(12-18 · #d_n2D4WxXkAbNo). 떼어 내기 깃발(`AppConfig.tankDuelEnabled`)이 꺼지면 null. 입구는 서버 문 · 스위치 `tank_duel` 이 따로 가린다. */
+    val tankDuel: com.yehsung.aingcheck.core.stores.tankduel.TankDuelStore?
 
     /** 1:1 알까기(판 8 — 아이폰 1.0.18 맞추기). 떼어 내기 깃발(`AppConfig.alkkagiEnabled`)이 꺼지면 null. */
     val alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore?
@@ -214,6 +219,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
     var megaphoneModalProbe: () -> Boolean = { false }
     val rankings: RankingsStore
     val gamesContext: PhoneGamesContext
+
+    /** 〔판 15 · 게임 끄고 켜기〕 서버가 꺼 둔 게임 키(게임 탭 · 링크 · 배지가 읽는다). */
+    val gameSwitches: com.yehsung.aingcheck.core.stores.games.GameSwitchStore
     val games: GamesStore
     val me: MeStore
     val work: PhoneWorkController
@@ -373,10 +381,28 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
             val makeSocket = env.frameSocketFactory
             store.makeChannel = {
                 if (makeSocket == null || !RealtimeFeature.isEnabled(env.prefs.getBoolean(RealtimeFeature.defaultsKey), emptyMap())) null
-                else makeSocket()?.let { com.yehsung.aingcheck.core.stores.lockstep.SocketLockstepChannel(it) }
+                else makeSocket()?.let { com.yehsung.aingcheck.core.stores.lockstep.SocketLockstepChannel(it, BumpSoccerLockstep.game) }
             }
             // 실시간 'bump_soccer' 초인종. 빠지면 받은 신청 · 판 시작 · 정산을 다음 허브 진입까지 늦게 안다.
             realtime.bumpSoccer = object : RealtimeSignalReceiver {
+                override fun handleSignal() = store.handleSignal()
+                override fun realtimeDidJoin() = store.realtimeDidJoin()
+            }
+        }
+        // 아잉 탱크 1:1(12-18) — 축구 1:1 과 같은 조립(같은 호스트 · 문 `tank_duel_android_min_build` · 입력 채널 v2 · 초인종 'tank_duel').
+        tankDuel = if (env.appConfig.tankDuelEnabled) {
+            com.yehsung.aingcheck.core.stores.tankduel.TankDuelStore(gomokuHost, scope, clock = { env.clock.now() }, logger = env.logger)
+        } else {
+            null
+        }
+        tankDuel?.let { store ->
+            store.appBuild = { env.appInfo.build }
+            val makeSocket = env.frameSocketFactory
+            store.makeChannel = {
+                if (makeSocket == null || !RealtimeFeature.isEnabled(env.prefs.getBoolean(RealtimeFeature.defaultsKey), emptyMap())) null
+                else makeSocket()?.let { com.yehsung.aingcheck.core.stores.lockstep.SocketLockstepChannel(it, TankDuelLockstep.game) }
+            }
+            realtime.tankDuel = object : RealtimeSignalReceiver {
                 override fun handleSignal() = store.handleSignal()
                 override fun realtimeDidJoin() = store.realtimeDidJoin()
             }
@@ -457,6 +483,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         context.crossyDuel = crossyDuel
         context.hillDuel = hillDuel
         context.bumpSoccer = bumpSoccer
+        context.tankDuel = tankDuel
         context.alkkagi = alkkagi
         context.tug = tug
         context.yut = yut
@@ -479,6 +506,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                     com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.hillDuel -> hillDuel?.adoptRoomMatch(matchID)
                     // 박치기 축구 1:1(12-08 — 아이폰 MobileAppModel `case .bumpSoccer`). 떼어 내기 깃발이 꺼진 조립은 스토어가 없다(null — 받을 판 없음).
                     com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.bumpSoccer -> bumpSoccer?.adoptRoomMatch(matchID)
+                    // 아잉 탱크 1:1(12-18 — 아이폰 MobileAppModel `case .tankDuel`).
+                    com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.tankDuel -> tankDuel?.adoptRoomMatch(matchID)
                 }
             }
         }
@@ -520,6 +549,11 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         listOfNotNull(gomoku.duelGroup, chess.duelGroup, tetris.duelGroup, rummy.duelGroup, reversi?.duelGroup, crossyDuel?.duelGroup, alkkagi?.duelGroup, mahjong?.duelGroup, hillDuel?.duelGroup)
             .forEach { it.globalRankOffKnown = duelRankOff }
         gamesContext = PhoneGamesContext(context, PhoneGomokuLink(gomoku), PhoneChessLink(chess))
+        // 〔판 15 · 게임 끄고 켜기 — 상시 규칙 #r_YBPkONiO6CrC〕 서버가 꺼 둔 게임(앱에 하나 · 계정과 무관 — anon 읽기). 저장값으로 먼저 그리고
+        //   뒤에서 읽는다(기다리지 않음). 게임 탭 칸 · 받은 신청 배지 · 링크가 이 값을 읽는다. 다시 읽기: 앱 켤 때(아래) · 앞으로 올 때 · 게임 탭 열 때 ·
+        //   서버가 `game_off` 로 거절할 때(곧바로).
+        gameSwitches = com.yehsung.aingcheck.core.stores.games.GameSwitchStore(scope, env.prefs, fetch = { env.service.fetchGameSwitches() })
+        gamesContext.gameSwitches = gameSwitches
         games = GamesStore(gamesContext)
         // 〔판 14 · GGL v2〕 게임 스토어 · 대기방이 한 문으로 서버 `game_blocked` 거절 글에 그룹 이름을 붙이고 그룹 목록을 다시 읽는다.
         //   빠지면 거절 한 줄에 그룹 이름이 없다(이름 없는 한 줄 "같은 그룹 사람끼리는 할 수 없는 게임이에요"는 남는다). 입구를 미리 잠그지 않는다.
@@ -527,6 +561,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
             override fun reason(key: String): String? =
                 groups.gameBlocks.blockingGroupNames(key).takeIf { it.isNotEmpty() }?.let { com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.pairReason(it) }
             override fun serverRefused() = gamesContext.refreshGameBlocks(force = true)
+            // 〔판 15〕 서버가 `game_off` 로 거절했다 — 스위치를 곧바로 다시 읽는다(받으면 그 칸이 숨는다).
+            override fun switchedOff() = gameSwitches.refresh(force = true)
         }
         gomoku.gameBlockHook = blockHook
         chess.gameBlockHook = blockHook
@@ -543,10 +579,15 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         hillDuel?.gameBlockHook = blockHook
         // 〔판 14 · 대표 #d_ln8ChyZNC6hy〕 1:1 박치기 축구도 같은 문(거절의 그룹 이름 · 받은 신청 수락 막기). 대기방은 아래 한 줄이 같은 키로 덮는다.
         bumpSoccer?.gameBlockHook = blockHook
+        // 아잉 탱크 1:1 도 같은 문(그룹 잠금 키 'tank' — 같은 그룹 사람끼리 막힘).
+        tankDuel?.gameBlockHook = blockHook
         context.duelRooms?.gameBlockHook = blockHook
         // 폰 미니게임 일시정지의 주 스위치(iOS 폰 1.0.16 de5c153b). 기본이 꺼짐(Windows 창)이라 이 줄이 없으면 앱을 내리는 순간 판이 끝나고 [이어하기] 가 올 판이 없다 —
         // "기본값이니 지워도 되겠지"로 지우지 마라(PhoneAppModelTest 가 잰다).
         games.miniGames.phonePauseRules = true
+        // 〔판 15〕 혼자 판 시작 · 탱크 토큰이 `game_off` 로 거절되면 스위치를 곧바로 다시 읽는다. 앱을 켤 때 한 번 읽는다.
+        games.miniGames.onSwitchedOff = { gameSwitches.refresh(force = true) }
+        gameSwitches.refresh()
         // 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 폰 허브가 여는 미니게임 = 증거 깃발 − 내린 게임(언덕 드라이브). 칸 · 오늘 순위 받기 ·
         // openScreen · 링크(routeStep) · MiniGameRoute 가 이 목록 하나를 본다. 다시 열 때는 GamesTakedown 에서 빼면 된다(이 줄은 그대로).
         games.miniGames.visibleKinds = com.yehsung.aingcheck.core.stores.minigame.MiniGameExposure.phoneVisible
@@ -590,6 +631,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         // 메시지 스토어에 이 한 줄이 없으면 확성기 줄이 메시지로 남고 요약은 옛 함수다(배너와 메시지함에 두 번 보인다).
         messages.megaphoneBanner = megaphoneBanner
         megaphoneBanner.isBannerDeferred = { isMegaphoneBannerDeferred }
+        // 〔판 15 · 배너 ··· §3-4 · §5-1 4〕 차단이 성공하면 그 사람의 남은 배너를 줄에서 뺀다 · 차단한 사람의 확성기는 푸시로도 띄우지 않는다.
+        messages.onPeerBlocked = { peer -> megaphoneBanner.dropSender(peer) }
+        megaphoneBanner.isSenderBlocked = { peer -> messages.hiddenBlockedPeerIDs.any { it.equals(peer, ignoreCase = true) } }
         // 〔판 14 · B10〕 새 글 배너: 화면 바쁨은 확성기와 같은 판정 · 확성기가 떠 있으면 기다림 · 닫히면 기다리던 확성기를 깨움 · 누르면 그 대화.
         links.messageBanner = messageBanner
         messageBanner.isScreenBusy = { isInAppBannerScreenBusy }
@@ -642,6 +686,10 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                 val hidden = ids.map { it.lowercase() }.toSet()
                 if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
             }
+            tankDuel?.let { store ->
+                val hidden = ids.map { it.lowercase() }.toSet()
+                if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
+            }
             alkkagi?.let { store ->
                 val hidden = ids.map { it.lowercase() }.toSet()
                 if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
@@ -685,6 +733,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         tug?.onMatchFinished = { me.refreshAchievementsAfterGameResult(GAME_TUG) }
         // 아잉 윷놀이 — 서버 `daily_yut` 의 game 값. 코어는 사람 판이 끝났을 때만 부른다(연습판 · 무효 판은 서버가 안 센다).
         yut?.onMatchFinished = { me.refreshAchievementsAfterGameResult(GAME_YUT) }
+        // 아잉 탱크 1:1(12-18 — 아이폰 `onMatchFinished("tank_duel")` 과 같은 값).
+        tankDuel?.onMatchFinished = { me.refreshAchievementsAfterGameResult(GAME_TANK_DUEL) }
 
         session.onSignedIn = { sessionDidSignIn() }
         session.onSignedOut = { sessionDidSignOut() }
@@ -714,6 +764,12 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         realtime.teamChatUpdate = { teamChat.handleUpdateSignal() }
         // 〔판 13 · 반응 계약 §3-3〕 'message_reaction' — 열린 1:1 대화의 받아 둔 최근 100개 반응을 다시 읽는다(닫혀 있으면 아무것도 안 한다).
         realtime.messageReaction = { messages.reactions.signalArrived() }
+        // 〔판 16 다음 · A06 계약 §4〕 'message_update' — 상대 · 내 다른 기기가 1:1 글을 지웠다 → 열린 대화 · 목록 다시 읽기.
+        realtime.messageUpdate = { messages.realtimeMessageUpdate() }
+        // 〔판 16 다음 · A11 계약〕 'focus_update' — 서버 예약이 내 집중을 켜거나 껐다 → 집중 · 예약 다시 읽기(페이로드는 믿지 않는다).
+        realtime.focusUpdate = { messages.realtimeFocusUpdate() }
+        // 〔12-18 미니게임 끊긴 점수 맞춤 ⑤〕 실시간이 다시 붙으면(서버에 다시 닿음) 못 올린 판을 민다 — 망 돌아옴과 같은 일.
+        realtime.miniGamesPending = { games.networkDidReturn() }
         // 〔WP-12 검토〕 대화방 문이 열리는 순간(로그인 뒤 app_bootstrap · 켜는 날 app_config · 앞으로 올 때 재확인) 안 읽은 수(+ last)를 한 번 묻는다.
         // 로그인 직후는 지난 실행의 저장본이 없으면(로그아웃이 지움) 문이 app_bootstrap 뒤에야 열린다 — sessionDidSignIn 만으로는 그 순간을 놓친다.
         // 스토어가 문 · 로그인 · 세대를 다시 보고 겹친 읽기는 하나로 합친다.
@@ -778,6 +834,10 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         if (!isSceneActive || !session.isSignedIn) return
         realtime.networkDidReturn()
         now.refresh()
+        // 〔판 16 · 2번〕 못 보낸 '아직 근무 중' 답을 곧바로 다시.
+        work.networkDidReturn()
+        // 〔12-18 미니게임 끊긴 점수〕 끊긴 동안 끝낸 판을 곧바로 올린다.
+        games.networkDidReturn()
     }
 
     fun sceneDidEnterBackground() {
@@ -840,7 +900,14 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                     GamesRouteStep.PopToRoot -> router.open(PhoneRouteTarget.Games(GamesRouteRequest.Games))
                     is GamesRouteStep.Push -> router.open(target)
                 }
-                PhoneRouteTarget.ChessLobby, is PhoneRouteTarget.ChessInvite, is PhoneRouteTarget.ChessMatch ->
+                // 〔판 15 · 게임 스위치〕 쉬는 중인 체스의 로비 · 신청 링크는 첫 화면 + 안내 한 줄(판 링크는 내 판이라 그대로).
+                PhoneRouteTarget.ChessLobby, is PhoneRouteTarget.ChessInvite ->
+                    if (games.blocksSwitchedOffLink(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.chess) || games.chessEntryBlock != null) {
+                        router.open(PhoneRouteTarget.Games(GamesRouteRequest.Games))
+                    } else {
+                        router.open(target)
+                    }
+                is PhoneRouteTarget.ChessMatch ->
                     if (games.chessEntryBlock != null) router.open(PhoneRouteTarget.Games(GamesRouteRequest.Games)) else router.open(target)
                 is PhoneRouteTarget.Me -> {
                     router.open(PhoneRouteTarget.Me(MeRoute.Me))
@@ -976,6 +1043,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         crossyDuel?.reset()
         // 박치기 축구 1:1 도 같은 사슬이다 — 판 루프 · 보고 · 입력 채널이 살아 있으면 로그아웃한 사람의 판에 새 계정 토큰으로 보고가 나간다.
         bumpSoccer?.reset()
+        // 아잉 탱크 1:1 도 같은 사슬이다.
+        tankDuel?.reset()
         // 1:1 알까기도 같은 사슬이다(배선 값 — 서비스 · 호스트 · 주 스위치는 남긴다).
         alkkagi?.reset()
         // 언덕 드라이브 1:1 도 같은 사슬이다 — 판 루프 · 보고 · 방송 채널이 살아 있으면 로그아웃한 사람의 판에 새 계정 토큰으로 보고가 나간다.
@@ -1065,5 +1134,6 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         const val GAME_MAHJONG: String = "mahjong"
         const val GAME_TUG: String = "tug"
         const val GAME_YUT: String = "yut"
+        const val GAME_TANK_DUEL: String = "tank_duel"
     }
 }

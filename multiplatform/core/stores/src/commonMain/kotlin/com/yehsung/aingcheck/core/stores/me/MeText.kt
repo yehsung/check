@@ -351,6 +351,20 @@ object MeText {
     /** 받기가 실패한 **그 줄** 안의 문장(코어 `AchievementNoticeText.claimFailedRow` — 맥과 한 글자도 다르지 않다). */
     const val claimFailed = AchievementNoticeText.claimFailedRow
 
+    /**
+     * 〔판 16 다음 · 미룬 F12 · 대표 #d_w3jXDhrPWT1A "지금 하기"〕 도전(누적) 미션 줄의 보조 문장. 서버 글자를 그대로 쓰되, **폰에서 못 하는 찌르기 계열**
+     * (콕 10 · 50 · 100회 · 울트라 5회 — 계열 이름 `poke` · `ultra` 접두)의 **빈** 보조 글에는 '맥에서 할 수 있어요'를 넣는다. 줄 · 보상 · [받기]는 그대로
+     * (맥에서 찌른 보상은 폰에서 받는다). 서버가 글을 실으면 그 글이 이긴다(서버 글자를 바꾸면 맥에도 뜬다). 아이폰 `MeText.achievementCaption` 과 같다.
+     */
+    fun achievementCaption(series: String, detail: String): String =
+        if (detail.isEmpty() && macOnlyMissionPrefixes.any { series.startsWith(it) }) macOnlyMissionCaption else detail
+
+    /** 폰에서 못 하는 미션 줄의 보조 글(서버가 옛 폰의 일일 줄에 싣는 글과 같은 낱말). */
+    const val macOnlyMissionCaption: String = "맥에서 할 수 있어요"
+
+    /** 폰에서 못 하는 도전 미션 계열 접두(17번 바로 가기 표가 콕 · 울트라를 뺀 까닭과 같다). */
+    val macOnlyMissionPrefixes: List<String> = listOf("poke", "ultra")
+
     fun missionProgress(mission: AchievementStatus.Mission): String =
         // 캐릭터 보상 줄(개발에 찌든 아잉이 — 누적 근무 시간)은 단위까지 "37/100시간"(맥 · 폰과 같은 글자).
         if (mission.characterID != null) DevAingMission.count(mission.progress, mission.target) else "${mission.progress}/${mission.target}"
@@ -810,7 +824,7 @@ object MeText {
     fun pushDetail(kindRaw: String): String? = when (kindRaw) {
         "message" -> "누가 메시지를 보내면 알려 줘요."
         "gomoku_invite" -> "1:1 오목 대결 신청이 오면 알려 줘요."
-        "feedback_reply" -> "보낸 제보에 답장이 오면 알려 줘요."
+        "feedback_reply" -> "보낸 제보에 답장이 오거나 신고 검토가 끝나면 알려 줘요."
         "work_check" -> "폰으로 연 근무를 2시간 30분 넘게 확인하지 않으면 한 번 물어봐요."
         else -> null
     }
@@ -849,6 +863,13 @@ object MeText {
     const val signOutConfirmTitle = "로그아웃할까요?"
     const val signOutConfirmMessage = "이 폰에서만 로그아웃돼요. 맥·PC 앱은 그대로예요."
     const val signingOut = "로그아웃하는 중…"
+
+    /** 〔판 16 · 12-18 9번 · #d_io31pa62n43h〕 이 폰이 연 근무가 열린 채 로그아웃 — 한 번 묻는다(아이폰과 같은 글 · 대표 답의 세 갈래). */
+    const val signOutWorkingMessage = "지금 근무 중이에요."
+    const val signOutEndWork = "근무도 끝내고 로그아웃"
+    const val signOutKeepWork = "근무는 두고 로그아웃"
+    /** 근무 종료가 실패해 로그아웃하지 않았다(아이폰이 정한 글 그대로). */
+    const val signOutEndWorkFailed = "근무를 끝내지 못해 로그아웃하지 않았어요. 연결되면 다시 눌러 주세요"
 
     // MARK: 계정 삭제
 

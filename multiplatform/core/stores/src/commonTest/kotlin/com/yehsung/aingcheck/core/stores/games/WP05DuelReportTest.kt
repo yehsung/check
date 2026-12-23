@@ -30,7 +30,7 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WP05DuelReportTest {
-    private val peer = "3E240C02-8972-478E-A674-014F498A641B"
+    private val peer = "3E111111-0000-4000-8000-0000000000B2"
     private val peerLower = peer.lowercase()
     private val match = "AAAAAAAA-0000-4000-8000-0000000000D1"
 

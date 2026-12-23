@@ -74,6 +74,8 @@ data class MessagePageRow(
     val fromDeleted: Boolean? = null,
     /** 〔판 10 · WP-19〕 `peer_deleted`(그 줄의 상대가 더는 계정이 없다 — 내가 보낸 줄에도 붙는다, 계약 §13-7 G05). legacy 표 반환 함수는 false 로 싣는다. */
     val peerDeleted: Boolean? = null,
+    /** 〔판 16 다음 · 답장 계약 §2〕 답장이면 원글 요약(아니면 null — 옛 서버 · 보통 글 · 지운/가린 답장 글). */
+    val replyTo: com.yehsung.aingcheck.core.wire.models.ChatReplyTo? = null,
 ) {
     /** 이 줄의 커서(µs · id 둘 다 있을 때만). */
     val cursor: MessagePageCursor?
@@ -107,6 +109,7 @@ data class MessagePageRow(
                 canSend = c.lossyBool("can_send"),
                 fromDeleted = c.lossyBool("from_deleted"),
                 peerDeleted = c.lossyBool("peer_deleted"),
+                replyTo = c.lossy("reply_to", com.yehsung.aingcheck.core.wire.models.ChatReplyTo.serializer()),
             )
         }
     }

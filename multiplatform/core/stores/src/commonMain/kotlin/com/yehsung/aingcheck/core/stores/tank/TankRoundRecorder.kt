@@ -62,6 +62,15 @@ class TankRoundRecorder(
     var recordedRevision: Long by mutableLongStateOf(0L)
         private set
 
+    /** 〔판 15 · 게임 끄고 켜기〕 서버가 판 시작을 `game_off` 로 거절했을 때의 안내 한 줄(화면이 띄우고 [clearSwitchedOffNotice]). */
+    var switchedOffNotice: String? by androidx.compose.runtime.mutableStateOf(null)
+        private set
+
+    /** 〔판 15〕 `game_off` 를 받았을 때(조립이 스위치 곧바로 다시 읽기를 꽂는다 · 기본 없음). */
+    var onSwitchedOff: (() -> Unit)? = null
+
+    fun clearSwitchedOffNotice() { switchedOffNotice = null }
+
     private class Pending(val score: Long, var token: String?, var issuedAt: SwiftDate?, val recordedAt: SwiftDate, val generation: Int) {
         var attempts = 0
         var recoveredFromDeadTokenOnce = false
@@ -212,6 +221,15 @@ class TankRoundRecorder(
             val response = startRound()
             if (serial != requestSerial || gen != sessionGeneration()) return
             val t = response.token
+            if (response.status == com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.status) {
+                // 〔판 15 · 게임 끄고 켜기〕 꺼진 게임 — 조용히 버리지 않고 안내 한 줄 + 스위치 곧바로 다시 읽기(조립이 [onSwitchedOff] 를 꽂는다).
+                log("tank round token refused status=game_off")
+                refusedThisRound = true
+                if (pending?.token == null) pending = null
+                switchedOffNotice = com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off
+                onSwitchedOff?.invoke()
+                return
+            }
             if (response.status != RPCStatus.ok || t == null) {
                 log("tank round token refused status=${response.status}")
                 refusedThisRound = true
@@ -435,7 +453,10 @@ class TankRoundRecorder(
                 afterRecorded = { context.refreshAchievementsAfterGameResult(TankBoardText.GAME) },
                 store = context.keyValueStore,
                 owner = { context.sessionStore.session?.userID?.lowercase() },
-            )
+            ).also { recorder ->
+                // 〔판 15 · 게임 끄고 켜기〕 허브와 같은 문(조립이 허브에 꽂은 '스위치 곧바로 다시 읽기')을 쓴다.
+                recorder.onSwitchedOff = { hub.onSwitchedOff?.invoke() }
+            }
         }
     }
 }

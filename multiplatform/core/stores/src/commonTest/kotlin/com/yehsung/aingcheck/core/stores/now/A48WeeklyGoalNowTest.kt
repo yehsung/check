@@ -191,7 +191,7 @@ class A48WeeklyGoalNowTest {
     @Test
     fun readsOnlyOnForegroundAndGroupChange(): Unit = runTest {
         val rig = rig { s, _ ->
-            s.groups = listOf(GroupNowServer.group("g-1", "주말 스터디", role = "owner", goal = 20), GroupNowServer.group("g-2", "소마 15기", goal = 40))
+            s.groups = listOf(GroupNowServer.group("g-1", "주말 스터디", role = "owner", goal = 20), GroupNowServer.group("g-2", "호두 연구소", goal = 40))
         }
         assertEquals(1, rig.count("my_weekly_goal"))
         rig.store.refresh()

@@ -91,7 +91,7 @@ class WP14MegaphoneStoreTest {
     }
 
     private val twoGroups: (MegaphoneServer) -> Unit = {
-        it.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "소마 15기"), MegaphoneServer.group("g-2", "주말 스터디", role = "owner"))
+        it.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "호두 연구소"), MegaphoneServer.group("g-2", "주말 스터디", role = "owner"))
     }
 
     // ---------------------------------------------------------------- p_team_id 는 group 만(legacy 본문 그대로)
@@ -157,7 +157,7 @@ class WP14MegaphoneStoreTest {
         assertEquals(listOf("g-2", "g-1"), r.teams("megaphone_info"))
         assertEquals("지금 보내면 3명의 화면에 떠요", r.mega.infoLine(r.h.now()))
         r.mega.requestSend()
-        assertEquals("루비 30개로 '소마 15기' 3명에게 보낼까요?", r.mega.confirmQuestion)
+        assertEquals("루비 30개로 '호두 연구소' 3명에게 보낼까요?", r.mega.confirmQuestion)
         // 같은 그룹을 다시 고르면 다시 묻지 않는다 · 내 그룹이 아닌 id 는 거절.
         assertTrue(r.mega.selectTeam("g-1"))
         assertFalse(r.mega.selectTeam("g-9"))
@@ -263,7 +263,7 @@ class WP14MegaphoneStoreTest {
         advanceUntilIdle()
         assertEquals("req-1", r.mega.pendingRequestID, "시험 조립: legacy 에서 결과 모르는 id 를 쥔다")
         r.h.serverMode = TestServerMode.group
-        r.server.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "소마 15기"), MegaphoneServer.group("g-2", "주말 스터디"))
+        r.server.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "호두 연구소"), MegaphoneServer.group("g-2", "주말 스터디"))
         r.h.session.recheckServerGate(ServerGateRecheckReason.appConfig)?.join()
         advanceUntilIdle()
         r.h.session.refreshProfile()
@@ -284,12 +284,12 @@ class WP14MegaphoneStoreTest {
 
     @Test
     fun singleGroupIsFixed() = runTest {
-        val r = rig(setup = { it.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "소마 15기")) })
+        val r = rig(setup = { it.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "호두 연구소")) })
         r.mega.open()
         advanceUntilIdle()
         assertEquals("g-1", r.mega.selectedTeamID)
         assertFalse(r.mega.showsGroupChoices, "그룹 하나인데 칩이 선다")
-        assertEquals("소마 15기", r.mega.selectedGroup?.name)
+        assertEquals("호두 연구소", r.mega.selectedGroup?.name)
         r.h.assertClean()
     }
 
@@ -339,7 +339,7 @@ class WP14MegaphoneStoreTest {
         advanceUntilIdle()
         val mineBefore = r.h.count(ServerModeFixtures.TEAM_MINE)
         // 그 사이 g-2 에서 내보내졌다.
-        r.server.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "소마 15기"))
+        r.server.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "호두 연구소"))
         r.mega.setDraft("안녕")
         r.mega.requestSend()
         r.mega.confirmSend()
@@ -393,7 +393,7 @@ class WP14MegaphoneStoreTest {
         advanceUntilIdle()
         assertEquals(listOf("a3", "a2"), r.feed.items.map { it.id })
         // [내 그룹 전부]에서는 줄 그룹 꼬리표.
-        assertEquals("소마 15기", r.store.megaphoneGroupTag(r.feed.items[0]))
+        assertEquals("호두 연구소", r.store.megaphoneGroupTag(r.feed.items[0]))
         assertEquals("주말 스터디", r.store.megaphoneGroupTag(r.feed.items[1]))
         r.feed.selectTeam("g-1")
         advanceUntilIdle()
@@ -477,7 +477,7 @@ class WP14MegaphoneStoreTest {
     fun hideIsOffInAdminManagedGroupLikeTheSettingsRow() = runTest {
         val row = MegaphoneServer.feedRow("x1", 5_000_000, "g-1")
         val soma = rig(setup = {
-            it.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "소마 15기", role = "owner", adminManaged = true))
+            it.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "호두 연구소", role = "owner", adminManaged = true))
             it.feedReply = { _ -> Reply.Json("[$row]") }
         })
         soma.feed.open()

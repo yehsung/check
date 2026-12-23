@@ -222,7 +222,14 @@ class BumpSoccerDuelScreenDesktopTest {
             .filter { f -> f.readText().let { it.contains("stagePreview") || it.contains("BumpSoccerPreviewOnly") } }
             .map { it.relativeTo(mp).path }
             .toList()
-        assertEquals(listOf("core/stores/src/commonMain/kotlin/com/yehsung/aingcheck/core/stores/bumpsoccer/BumpSoccerDuelPreview.kt"), offenders)
+        assertEquals(
+            listOf(
+                "core/stores/src/commonMain/kotlin/com/yehsung/aingcheck/core/stores/bumpsoccer/BumpSoccerDuelPreview.kt",
+                // 〔12-18〕 탱크 1:1 도 같은 꼴의 시험 전용 장면 세우기(TankDuelPreviewOnly 동의)를 한 곳에 둔다.
+                "core/stores/src/commonMain/kotlin/com/yehsung/aingcheck/core/stores/tankduel/TankDuelPreview.kt",
+            ),
+            offenders.sorted(),
+        )
     }
 
     @Test

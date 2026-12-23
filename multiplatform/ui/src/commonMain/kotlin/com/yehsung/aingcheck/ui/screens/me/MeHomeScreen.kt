@@ -150,7 +150,8 @@ fun MeHomeScreen(
     ) {
         // 〔새 디자인 2단계 · SCREENS §5 · 시안 a-me〕 머리 '나' + 톱니 원 단추(C05 · C11) → 무대(C18) → 미션 카드 → 이번 주 근무 + 잔디 → AI 리밋 → 메뉴.
         ScreenHeader(MeScreenText.tabTitle, trailing = {
-            GlassIconButton(AppIcon.Settings, MeText.settingsTitle, onClick = { open(MeDestination.Settings) }, modifier = Modifier.testTag(MeHomeTags.SETTINGS_GEAR))
+            // 〔판 18 · 맑은 유리 6번〕 나 탭 설정은 유리 원(게임 판 화면의 원 단추는 그대로).
+            GlassIconButton(AppIcon.Settings, MeText.settingsTitle, onClick = { open(MeDestination.Settings) }, modifier = Modifier.testTag(MeHomeTags.SETTINGS_GEAR), liquid = true)
         })
         Column(Modifier.padding(horizontal = AingDimens.sideMargin), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
             MeStageCard(store, MeHomeRules.characterMood(presence), stage, open, scope, Modifier.testTag(MeAnchor.Header.tag), myGroups)

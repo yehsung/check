@@ -1153,7 +1153,7 @@ extension WorkTimerStore {
         // **기기 신원이 없으면 이번 실행은 통째로 거른다**(2026-09-22 사고). resolveDeviceID 가 저장을 확인하지
         // 못한 실행에서 그대로 올리면 실행마다 새 UUID 로 기기 행이 하나씩 생기고, token_usage_board 는
         // `group by d.user_id` 로 기기 행을 **합산**하므로(20260726010000_token_usage_device.sql:88-91)
-        // 그 사람의 순위 숫자가 실제의 두 배가 된다(실측 128.9억 → 258억). 옛 표(token_usage_monthly)까지
+        // 그 사람의 순위 숫자가 실제의 두 배가 된다(실측). 옛 표(token_usage_monthly)까지
         // 함께 거르는 이유: 그 표는 이 함수가 새 원장과 같은 결정으로 쓰고, 한 주기 건너뛰어도 다음 주기가
         // 같은 값을 그대로 올린다 — 유령 행을 만드는 것보다 한 번 늦는 쪽이 싸다.
         guard hasDeviceIdentity else { return }
@@ -1773,7 +1773,7 @@ extension WorkTimerStore {
                     durationSeconds: duration,
                     // **열린 행의 id 다 — 공유 셀이 아니다.** 셀(`activeSessionID`)을 쓰면 그 값이 유령일 때
                     // 그 유령 id 로 폴백 POST 가 나가 **실재 세션과 겹치는 닫힌 행이 하나 더** 생긴다
-                    // (= 오늘/주간 이중 계상). 2026-10-09 향룡 사고 당시 셀이 정확히 그 상태였다.
+                    // (= 오늘/주간 이중 계상). 2026-10-09 사고 당시 셀이 정확히 그 상태였다.
                     fallbackSessionID: member.openSession?.id
                         ?? currentSessionID
                         ?? Self.canonicalSessionID(UUID().uuidString)!

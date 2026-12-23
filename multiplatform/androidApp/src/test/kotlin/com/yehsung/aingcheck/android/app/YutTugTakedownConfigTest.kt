@@ -6,16 +6,21 @@ package com.yehsung.aingcheck.android.app
 import com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class YutTugTakedownConfigTest {
     @Test
     fun androidBuildLeavesYutAndTugStoresOut() {
+        // 〔12-18 다시 엶 · 대표 #d_uplcKyndgOiX〕 판 16 부터 윷놀이 · 줄다리기 스토어를 다시 만든다(서버 문 · 게임 스위치가 여닫는다).
         val config = AndroidAppConfig.fromBuildConfig()
-        assertFalse("윷놀이 스토어가 만들어진다", config.yutEnabled)
-        assertFalse("줄다리기 스토어가 만들어진다", config.tugEnabled)
+        assertEquals("윷놀이 스토어가 안 만들어진다", true, config.yutEnabled)
+        assertEquals("줄다리기 스토어가 안 만들어진다", true, config.tugEnabled)
         // 다른 떼어 내기 깃발은 그대로(내린 게임만).
-        assertEquals(setOf("yut", "tug", "hill", "bump_soccer", "tank"), GamesTakedown.hidden)
+        // 〔판 18〕 언덕은 다시 열었다(#d_I46mw2DgbD4Q) — 남은 내림은 박치기 축구.
+        assertEquals(setOf("bump_soccer"), GamesTakedown.hidden)
+        // 〔12-18〕 혼자 탱크만 따로 내린다(1:1 은 서버 스위치 `tank_duel`).
+        assertEquals(setOf("tank"), GamesTakedown.hiddenSolo)
         for (on in listOf(config.reversiEnabled, config.crossyDuelEnabled, config.alkkagiEnabled, config.mahjongEnabled)) {
             assertEquals(true, on)
         }
@@ -29,7 +34,8 @@ class YutTugTakedownConfigTest {
     @Test
     fun androidBuildLeavesHillDuelAndSoccerDuelStoresOut() {
         val config = AndroidAppConfig.fromBuildConfig()
-        assertFalse("1:1 언덕 스토어가 만들어진다", config.hillDuelEnabled)
+        // 〔판 18〕 1:1 언덕은 다시 만든다(묘기 코스 — 서버 문 hill_duel_android_min_build · 스위치 hill_duel 이 여닫는다).
+        assertTrue("1:1 언덕 스토어가 안 만들어진다", config.hillDuelEnabled)
         assertFalse("박치기 축구 1:1 스토어가 만들어진다", config.bumpSoccerDuelEnabled)
     }
 }

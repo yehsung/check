@@ -223,15 +223,15 @@ class PhonePushCoordinatorTest {
         runCurrent()
         assertEquals(1, saves, "도는 저장이 있으면 겹쳐 보내지 않는다")
         assertTrue(h.app.push.isSavingPrefs)
-        assertEquals(PushPrefs(message = false, gomokuInvite = false, feedbackReply = false), h.app.push.prefs, "저장 중에는 누른 값을 먼저 보인다")
+        assertEquals(PushPrefs(message = false, gomokuInvite = false, feedbackReply = false, reportDone = false), h.app.push.prefs, "저장 중에는 누른 값을 먼저 보인다('제보 답장' 줄은 신고 검토 마침도 함께 — A09)")
         first.complete(Unit)
         advanceUntilIdle()
         assertEquals(listOf(true, true, true), listOf(a.await(), b.await(), c.await()))
         assertEquals(2, saves, "끝난 뒤 최신 값으로 한 번만 더")
         val last = h.server.requests.last { it.rpcName == "set_push_prefs" }
-        assertEquals("""{"message":false,"gomoku_invite":false,"feedback_reply":false}""", Json.parseToJsonElement(last.bodyText).jsonObject["p_prefs"].toString())
+        assertEquals("""{"message":false,"gomoku_invite":false,"feedback_reply":false,"report_done":false}""", Json.parseToJsonElement(last.bodyText).jsonObject["p_prefs"].toString())
         assertFalse(h.app.push.isSavingPrefs)
-        assertEquals(PushPrefs(false, false, false), h.app.session.pushPrefs)
+        assertEquals(PushPrefs(false, false, false, reportDone = false), h.app.session.pushPrefs)
         // 끌 수 없는 종류(근무 확인)·Android 체스 신청은 설정을 바꾸지 않는다.
         assertEquals(h.app.push.prefs, PhonePushKind.workCheck.setting(true, h.app.push.prefs))
         assertTrue(PhonePushKind.workCheck.isEnabled(h.app.push.prefs))

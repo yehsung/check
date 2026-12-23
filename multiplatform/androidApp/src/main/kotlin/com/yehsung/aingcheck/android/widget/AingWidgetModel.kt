@@ -62,6 +62,8 @@ data class AingWidgetInput(
         val weekSeconds: Int,
         val goalHours: Int,
         val status: WorkState? = null,
+        /** 〔판 16 · 5번〕 이 폰이 연 근무가 늦어도 끝나는 때(없으면 스냅숏 + 2시간 30분). */
+        val tickUntil: SwiftDate? = null,
     ) {
         /** 옛 스냅숏은 working 깃발로(Swift `resolvedStatus`). */
         val resolvedStatus: WorkState
@@ -79,6 +81,9 @@ data class AingWidgetInput(
 object AingWidgetText {
     const val signedOut = "앱에서 로그인해 주세요"
     const val noData = "앱을 열면 채워져요"
+
+    /** 〔판 16 · 12-18 5번〕 근무가 끝났을 수 있는 때를 지났다 · 명단이 낡았다(아이폰 `reopenToRefresh` 와 같은 글). */
+    const val reopenToRefresh = "앱을 열면 새로 받아요"
 
     /**
      * 소속 없는 사용자의 "내 오늘". iOS 의 "맥 앱에서 …"는 폰 가입이 생긴 뒤 낡은 글자라 Android 판은 처음부터 "앱에서"(E§7.1).
@@ -247,11 +252,17 @@ class AingWidgetMe(
     val goalHours: Int = max(0, me.goalHours)
     val ageSeconds: Double = max(0.0, at.timeIntervalSince(generatedAt))
 
+    /** 〔판 16 · 12-18 5번〕 근무가 끝났을 수 있는 때(근무 중일 때만 뜻이 있다 — [stopAt] 규칙). */
+    val stopAt: SwiftDate = stopAt(me, generatedAt)
+
+    /** 근무 중이라던 스냅숏이 [stopAt] 을 지났다 — 근무 줄 대신 '앱을 열면 새로 받아요'(멈춘 값은 그대로). */
+    val isExpired: Boolean = me.working && at >= stopAt
+
     init {
         val canTick = me.working && me.sessionStartedAt != null
-        val ticking = canTick && ageSeconds < MAX_TICKING_AGE
-        // 더할 시간: 세는 동안은 흐른 만큼, 낡아서 멈췄으면 12시간 지점까지, 원래 멈춘 값이면 0.
-        val elapsed = if (canTick) min(ageSeconds, MAX_TICKING_AGE).toInt() else 0
+        val ticking = canTick && at < stopAt
+        // 더할 시간: 세는 동안은 흐른 만큼, 멈춤 때를 지났으면 그 지점까지, 원래 멈춘 값이면 0.
+        val elapsed = if (canTick) max(0.0, min(ageSeconds, stopAt.timeIntervalSince(generatedAt))).toInt() else 0
         val start = me.sessionStartedAt ?: generatedAt
         // 스냅숏과 칸이 다른 날(주)이면 스냅숏의 누적은 지난 날(주) 몫이다 — 세는 중이면 경계부터 새로 세고, 아니면 0(모른다).
         val dayStart = TeamWeeklyGoal.koreanDayStart(at)
@@ -304,7 +315,20 @@ class AingWidgetMe(
     }
 
     companion object {
-        const val MAX_TICKING_AGE: Double = 12 * 3600.0
+        /**
+         * 〔판 16 · 12-18 5번 · #d_MLDlyb896lxD〕 맥 · PC(또는 모름) 근무를 스냅숏 뒤 얼마나 셀까 — 2시간 30분(폰은 맥이 살아 있는지 모른다).
+         * 예전엔 12시간 동안 세어 끝난 근무가 '근무 중 · 7시간'으로 보였다. 아이폰 `AingWidgetMe.maxTickingAge` 와 같은 값.
+         */
+        const val MAX_TICKING_AGE: Double = 2.5 * 3600
+
+        /** 폰이 준 tickUntil 도 이보다 멀리는 믿지 않는다(시계 차 · 잘못 쓴 값). */
+        const val MAX_TICK_UNTIL_AGE: Double = 12 * 3600.0
+
+        /** 근무가 끝났을 수 있는 때: 폰이 준 tickUntil(스냅숏 시각 ~ 12시간 사이로 자름) · 없으면 스냅숏 + 2시간 30분. */
+        fun stopAt(me: AingWidgetInput.Me, generatedAt: SwiftDate): SwiftDate {
+            val until = me.tickUntil ?: return generatedAt.addingTimeInterval(MAX_TICKING_AGE)
+            return minOf(maxOf(until, generatedAt), generatedAt.addingTimeInterval(MAX_TICK_UNTIL_AGE))
+        }
     }
 }
 
@@ -367,6 +391,10 @@ class AingWidgetWorking(working: List<AingWidgetInput.Person>, limit: Int, priva
     fun columns(rows: Int): List<List<AingWidgetInput.Person>> = shown.chunked(max(1, rows))
 
     companion object {
+        /** 〔판 16 · 12-18 5번〕 명단이 낡았다고 볼 때 — 스냅숏 + 2시간 30분(내 맥 · PC 근무 멈춤과 같은 값). 그 뒤 명단 대신 '앱을 열면 새로 받아요'. */
+        fun staleAt(generatedAt: SwiftDate): SwiftDate = generatedAt.addingTimeInterval(AingWidgetMe.MAX_TICKING_AGE)
+        fun isStale(generatedAt: SwiftDate, at: SwiftDate): Boolean = at >= staleAt(generatedAt)
+
         /** M 사람 칸 오른쪽 작은 글자: 우리 팀은 경과 "4:10", 다른 팀은 센터("서울"), 모르면 null. */
         fun detail(person: AingWidgetInput.Person, now: SwiftDate): String? {
             val started = person.startedAt

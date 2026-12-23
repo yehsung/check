@@ -1,4 +1,4 @@
-// 원본: Sources/CheckCore/LockstepWire.swift @ fbf6b878 · LockstepChannel.swift 의 LockstepTopic
+// 원본: Sources/CheckCore/LockstepWire.swift @ fbf6b878 + 12-18 v2(탱크 1:1 — games/tank-duel-3dev-1218 bb6be887d) · LockstepChannel.swift 의 LockstepTopic
 package com.yehsung.aingcheck.core.rules.lockstep
 
 import kotlinx.serialization.json.Json
@@ -8,7 +8,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /*
- * 되감기 입력 장(frame) 부호화 v1 — 실시간 1:1 공용(아잉 박치기 축구 · 뒷날 탱크). 정본 NET.md §3.6 · 골든 `bump-soccer/wire`.
+ * 되감기 입력 장(frame) 부호화 v1 · v2 — 실시간 1:1 공용(아잉 박치기 축구 v1 · 아잉 탱크 1:1 v2). 정본 NET.md §3.6 · 골든 `bump-soccer/wire`.
+ *
+ * v2(12-18, 탱크 1:1): 글자 모양 · 규칙은 v1 과 같고 `"v":2` 이며 **갈래 0 값이 0…8191**(이동 4비트 + 겨눔 8비트 + 겨눔 유효 1비트)이다.
+ * 갈래 1 은 v1 과 같이 0…3. `ls:tank_duel:` 토픽에서만 쓴다 — 축구 장은 v1 그대로. 골든 `tank-duel/wire`.
  *
  *   {"v":1,"s":<자리 0|1>,"q":<장 번호>,"c":<지금 걸음>,"m":<앞섬×10 정수>,"e":<받은 상대 q, 없으면 -1>,"h":<그 뒤 ms 정수>,
  *    "a":[<갈래0 받은 끝>,<갈래1 받은 끝>],"g":[[<시작0>,<끝0>,"<RLE>"],[<시작1>,<끝1>,"<드문>"]],"k":[<체크포인트 걸음>,"<지문 16진 16자>"]}
@@ -40,9 +43,14 @@ data class LockstepWireFrame(
     val held: LockstepWireRun,
     val edge: LockstepWireRun,
     val checkpoint: LockstepCheckpoint? = null,
+    /** 이 장의 판(`v`, 1 · 2). */
+    val wireVersion: Long = version,
 ) {
     companion object {
+        /** v1(축구). 받는 쪽은 1 · 2 만 읽고, 세션은 자기 판과 다른 장을 버린다. */
         const val version: Long = 1
+        /** 넓은 장(탱크 1:1 — 갈래 0 값 0…8191). */
+        const val wideVersion: Long = 2
         /** broadcast 이벤트 이름. */
         const val event: String = "in"
         const val maxValues: Int = 128
@@ -59,8 +67,13 @@ sealed interface LockstepWireDecoded {
 }
 
 object LockstepWire {
-    /** 칸 값 상한(2비트). */
+    /** 칸 값 상한(2비트) — v1 두 갈래 · v2 갈래 1. */
     const val maxValue: Int = 3
+    /** v2 갈래 0 값 상한(13비트). */
+    const val wideHeldMax: Int = 8_191
+
+    /** 장 판의 갈래 0 상한(모르는 판은 v1 값). */
+    fun heldMax(version: Long): Int = if (version == LockstepWireFrame.wideVersion) wideHeldMax else maxValue
     /** 정수 칸의 크기 상한(±2^40). */
     const val magnitudeLimit: Long = 1L shl 40
 
@@ -72,7 +85,7 @@ object LockstepWire {
         val edge = clipped(frame.edge)
         require(frame.acks.size == 2) { "받은 끝은 갈래마다 하나 — 둘" }
         val out = StringBuilder()
-        out.append("{\"v\":").append(LockstepWireFrame.version).append(",\"s\":").append(frame.side).append(",\"q\":").append(frame.seq)
+        out.append("{\"v\":").append(frame.wireVersion).append(",\"s\":").append(frame.side).append(",\"q\":").append(frame.seq)
             .append(",\"c\":").append(frame.cur).append(",\"m\":").append(frame.lead10).append(',')
         out.append("\"e\":").append(frame.echo).append(",\"h\":").append(frame.holdMs).append(",\"a\":[").append(frame.acks[0]).append(',')
             .append(frame.acks[1]).append("],")
@@ -110,21 +123,21 @@ object LockstepWire {
 
     // 읽기
 
-    /** 글자 → 장. 규칙 밖이면 까닭. */
-    fun decode(text: String): LockstepWireDecoded {
+    /** 글자 → 장. 규칙 밖이면 까닭. `wireVersion` 은 이 채널이 받는 장 판(축구 1 · 탱크 2) — 다른 판은 `version` 으로 버린다. */
+    fun decode(text: String, wireVersion: Long = LockstepWireFrame.version): LockstepWireDecoded {
         val obj = try {
             Json.parseToJsonElement(text) as? JsonObject
         } catch (_: Exception) {
             null
         } ?: return LockstepWireDecoded.Rejected(LockstepWireRejection.notObject)
-        return decode(obj)
+        return decode(obj, wireVersion)
     }
 
     /** broadcast 본문 객체 → 장(소켓 길). 글자 길도 이 함수를 거친다 — 두 길이 같은 검사를 쓴다. */
-    fun decode(p: JsonObject): LockstepWireDecoded {
+    fun decode(p: JsonObject, wireVersion: Long = LockstepWireFrame.version): LockstepWireDecoded {
         fun reject(r: LockstepWireRejection) = LockstepWireDecoded.Rejected(r)
         val v = int(p["v"]) ?: return reject(if (p["v"] == null) LockstepWireRejection.field else LockstepWireRejection.version)
-        if (v != LockstepWireFrame.version) return reject(LockstepWireRejection.version)
+        if (v != wireVersion || (v != LockstepWireFrame.version && v != LockstepWireFrame.wideVersion)) return reject(LockstepWireRejection.version)
         val s = int(p["s"])
         val q = int(p["q"])
         val c = int(p["c"])
@@ -152,7 +165,7 @@ object LockstepWire {
         val n0 = runLength(s0, e0)
         val n1 = runLength(s1, e1)
         if (n0 == null || n1 == null) return reject(LockstepWireRejection.runLength)
-        val v0 = unrle(c0, n0) ?: return reject(LockstepWireRejection.rle)
+        val v0 = unrle(c0, n0, heldMax(v)) ?: return reject(LockstepWireRejection.rle)
         val v1 = unsparse(c1, n1) ?: return reject(LockstepWireRejection.sparse)
         var checkpoint: LockstepCheckpoint? = null
         val kAny = p["k"]
@@ -166,7 +179,7 @@ object LockstepWire {
             checkpoint = LockstepCheckpoint(kt, fp)
         }
         return LockstepWireDecoded.Ok(
-            LockstepWireFrame(s, q, c, m, e, h, listOf(a0, a1), LockstepWireRun(s0, v0), LockstepWireRun(s1, v1), checkpoint),
+            LockstepWireFrame(s, q, c, m, e, h, listOf(a0, a1), LockstepWireRun(s0, v0), LockstepWireRun(s1, v1), checkpoint, v),
         )
     }
 
@@ -203,8 +216,8 @@ object LockstepWire {
         return s.toLong()
     }
 
-    /** RLE 풀기. 토큰 = 한 자리 값(0…3) 또는 `값x길이`(길이 ≥ 2). 풀어 낸 길이가 count 와 달라도 null. */
-    fun unrle(s: String, count: Int): List<Int>? {
+    /** RLE 풀기. 토큰 = 값(0…maxValue — v1 은 한 자리 0…3) 또는 `값x길이`(길이 ≥ 2). 풀어 낸 길이가 count 와 달라도 null. */
+    fun unrle(s: String, count: Int, maxValue: Int = LockstepWire.maxValue): List<Int>? {
         val out = ArrayList<Int>(count)
         if (s.isNotEmpty()) {
             for (tok in s.split(",")) {

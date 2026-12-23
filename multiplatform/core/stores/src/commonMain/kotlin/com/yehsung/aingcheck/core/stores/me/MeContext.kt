@@ -124,6 +124,18 @@ interface MeLinks {
      */
     fun noteEquippedOmokSkin(skin: com.yehsung.aingcheck.core.rules.achievements.OmokStoneSkin?) {}
 
+    /**
+     * 〔12-21〕 이 조립에 산타 보스전 판 화면이 있는가(폰 조립 = `AppConfig.santaBossScreen`). 능력 번호 15 · 미션 화면 산타 줄의 문.
+     * Windows · 시험 조립은 거짓 — 14 에 머물고 산타 줄 · 상태 조회가 없다(맥 `santaBossScreen: true` 자리).
+     */
+    val santaBossPlayable: Boolean get() = false
+
+    /** 서버 게임 스위치(`game_switches().off`)가 이 키를 껐는가 — 폰 조립이 게임 탭 스위치 한 벌을 읽는다. 고리가 없으면 켜짐. */
+    fun isGameSwitchedOff(key: String): Boolean = false
+
+    /** 서버가 `game_off` 로 거절했다 — 스위치를 곧바로 다시 읽는다(다른 게임과 같은 방아쇠). 고리가 없으면 아무 일도 안 한다. */
+    fun gameSwitchedOff() {}
+
     /** 나 탭 경로를 루트로(Swift `context.router.popToRoot(.me)`, W2-f). */
     fun popMeToRoot() {}
 

@@ -35,6 +35,8 @@ object GamesBusyText {
         GamesBusyGame.hillDuel -> "${com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title} 대결"
         // 박치기 축구 1:1(12-08 — 아이폰 `ChessPhoneText.BusyGame.matchNoun` 과 같은 글자 "아잉 박치기 축구 대결").
         GamesBusyGame.bumpSoccer -> "${com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName} 대결"
+        // 아잉 탱크 1:1(12-18 — 아이폰 matchNoun "아잉 탱크 대결").
+        GamesBusyGame.tankDuel -> "${com.yehsung.aingcheck.core.stores.tankduel.TankDuelNoticeText.gameName} 대결"
     }
 
     /** 다른 판을 두는 중이라 입구가 막혔다 — "오목을 두는 중이에요" · "체스를 두는 중이에요" · "1:1 테트리스 대결 중이에요". */
@@ -43,7 +45,7 @@ object GamesBusyText {
         GamesBusyGame.gomoku, GamesBusyGame.chess, GamesBusyGame.reversi -> "${playing.gameName}${objectParticle(playing.gameName)} 두는 중이에요"
         // 1:1 길건너 · 1:1 알까기도 겨룬다(iOS 1.0.18 — 테트리스와 같은 말).
         // 박치기 축구 1:1 도 겨룬다(아이폰 12-08 — "아잉 박치기 축구 대결 중이에요").
-        GamesBusyGame.tetris, GamesBusyGame.crossyDuel, GamesBusyGame.alkkagi, GamesBusyGame.tug, GamesBusyGame.hillDuel, GamesBusyGame.bumpSoccer -> "${playing.gameName} 대결 중이에요"
+        GamesBusyGame.tetris, GamesBusyGame.crossyDuel, GamesBusyGame.alkkagi, GamesBusyGame.tug, GamesBusyGame.hillDuel, GamesBusyGame.bumpSoccer, GamesBusyGame.tankDuel -> "${playing.gameName} 대결 중이에요"
         GamesBusyGame.rummy -> "${playing.gameName} 하는 중이에요"
         GamesBusyGame.mahjong, GamesBusyGame.yut -> "${playing.gameName}${objectParticle(playing.gameName)} 하는 중이에요"
     }

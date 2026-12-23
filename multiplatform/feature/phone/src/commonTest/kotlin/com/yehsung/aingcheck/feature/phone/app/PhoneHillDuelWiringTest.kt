@@ -40,10 +40,10 @@ class PhoneHillDuelWiringTest {
     private var minBuild = 7L
 
     private fun lobbyText(): String =
-        """{"status":"ok","server_now_ms":$NOW_MS,"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":1,"physics_version":1,""" +
+        """{"status":"ok","server_now_ms":$NOW_MS,"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":2,"physics_version":2,""" +
             """"me":{"ruby_balance":10,"wins":0,"losses":0,"draws":0,"active_match_id":null,""" +
             """"incoming":[{"match_id":"eeeeeeee-0000-4000-8000-000000000071","from":{"id":"$PEER","display_name":"비"},"stake":3,""" +
-            """"expires_at_ms":${NOW_MS + 600_000},"terrain_version":1,"physics_version":1}],"outgoing":null},""" +
+            """"expires_at_ms":${NOW_MS + 600_000},"terrain_version":2,"physics_version":2}],"outgoing":null},""" +
             """"users":[{"id":"$PEER","display_name":"비","capable":true,"is_working":true}]}"""
 
     private fun route(r: RecordedRequest): Reply? = when (r.rpcName) {
@@ -196,7 +196,7 @@ class PhoneHillDuelWiringTest {
         hill.applyState(
             SwiftJson.decode(
                 HillDuelStatePayload.serializer(),
-                """{"match_id":"$MATCH","status":"active","stake":3,"seed":7,"terrain_version":1,"physics_version":1,"goal_m":1000,"limit_s":180,""" +
+                """{"match_id":"$MATCH","status":"active","stake":3,"seed":7,"terrain_version":2,"physics_version":2,"goal_m":1000,"limit_s":180,""" +
                     """"server_now_ms":$NOW_MS,"start_at_ms":${NOW_MS + 3_000},"me":{"id":"${PhoneHarness.ME}","ready":true,"seq":1},""" +
                     """"opponent":{"id":"$PEER","display_name":"비","ready":true,"seq":1},"my_device":"this","frames":null}""",
             ),

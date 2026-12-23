@@ -156,6 +156,8 @@ class PhoneContext(
     var hillDuel: com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore? = null
     /** 아잉 박치기 축구 1:1(12-08). 떼어 내기 깃발이 꺼지면 null. */
     var bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore? = null
+    /** 아잉 탱크 1:1(12-18). 떼어 내기 깃발이 꺼지면 null. */
+    var tankDuel: com.yehsung.aingcheck.core.stores.tankduel.TankDuelStore? = null
 
     /** 코어 1:1 알까기 스토어(판 8). null = 이 조립에 없다(떼어 내기 깃발). */
     var alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore? = null
@@ -175,6 +177,10 @@ class PhoneContext(
     override val meLinks: MeLinks = PhoneMeLinks(this)
 
     /** 판이 서버에 남은 직후 일일 미션 재조회(Swift `context.links.me?.refreshAchievementsAfterGameResult`). 고리가 없으면 아무 일도 안 한다. */
+    /** 〔판 16 · 16번〕 자랑하기 상대에서 내가 차단한 사람을 뺀다(메시지 스토어가 아는 차단 목록 — 모르면 서버가 막을 때 접는다). */
+    override fun isBlockedPeer(userID: String): Boolean =
+        links.messages?.blockedPeople?.any { it.userID.equals(userID, ignoreCase = true) } == true
+
     override fun refreshAchievementsAfterGameResult(game: String) {
         links.me?.refreshAchievementsAfterGameResult(game)
     }
@@ -247,6 +253,15 @@ class PhoneMeLinks(private val context: PhoneContext) : MeLinks {
     override val mahjongPlayable: Boolean get() = context.mahjong != null
     override val tugPlayable: Boolean get() = context.tug != null
     override val yutPlayable: Boolean get() = context.yut != null
+
+    /** 〔12-21〕 산타 보스전 판 화면 — 조립 깃발(`AppConfig.santaBossScreen` · 안드로이드 참). */
+    override val santaBossPlayable: Boolean get() = context.appConfig.santaBossScreen
+
+    override fun isGameSwitchedOff(key: String): Boolean = context.links.games?.isSwitchedOff(key) == true
+
+    override fun gameSwitchedOff() {
+        context.links.games?.context?.gameSwitches?.refresh(force = true)
+    }
 
     override fun popMeToRoot() {
         context.router.popToRoot(PhoneTab.me)

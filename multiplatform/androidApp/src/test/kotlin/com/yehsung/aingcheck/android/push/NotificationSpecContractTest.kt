@@ -71,6 +71,7 @@ class NotificationSpecContractTest {
                 tap = RouteRequest(AingRoute.Message("0a11ce00-0000-4000-8000-00000000a501")),
                 actions = emptyList(),
                 category = NotificationSpecs.CATEGORY_MESSAGE,
+                sweepKey = NotificationSweep.messageKey("0a11ce00-0000-4000-8000-00000000a501"), // 〔판 16 · 4번〕 읽으면 저절로 지운다
             ),
             spec,
         )
@@ -124,11 +125,33 @@ class NotificationSpecContractTest {
             NotificationSpec(
                 AingChannel.WORK_CHECK, "아직 근무 중이에요?", "10분 안에 앱을 열면 근무가 이어져요", "work-check", null,
                 RouteRequest(AingRoute.Now), emptyList(), NotificationSpecs.CATEGORY_REMINDER,
+                sweepKey = NotificationSweep.WORK_ASK, // 〔판 16 · 4번〕 답하거나 근무가 끝나면 저절로 지운다
             ),
             post("work_check"),
         )
         // 서버 collapse_id 와 같은 태그(같은 근무 확인은 하나만 보인다).
         assertEquals("work-check", data("work_check")["thread_id"])
+    }
+
+    /**
+     * 〔판 16 · 12-18 기능 조사 13번〕 서버가 폰 근무를 '확인 알림에 답이 없어' 닫으면 같은 kind 로 한 번 더 보낸다(state=ended — 계약 ④).
+     * 같은 태그 · 같은 id 라 떠 있는 '아직 근무 중이에요?'를 그 자리에서 갈아 끼우고(알림 수가 늘지 않는다), 글은 서버 글 그대로다.
+     */
+    @Test
+    fun anEndedWorkCheckReplacesTheAskInPlace() {
+        val ended = data("work_check") + mapOf(
+            "state" to "ended", "ended_at" to "2026-12-18T04:20:00+00:00",
+            "title" to "근무를 끝냈어요", "body" to "확인 알림에 답이 없어 13:20에 자동 종료됐어요",
+        )
+        val ask = post("work_check")
+        val spec = (NotificationSpecs.decide(ended, null, true) as PushDecision.Post).spec
+        assertEquals(ask.tag, spec.tag)
+        assertEquals(ask.channel, spec.channel)
+        assertEquals("근무를 끝냈어요", spec.title)
+        assertEquals("확인 알림에 답이 없어 13:20에 자동 종료됐어요", spec.body)
+        assertEquals(RouteRequest(AingRoute.Now), spec.tap)
+        assertEquals("끝냈다는 알림은 소리 · 진동 없이(계약 ④)", true, spec.silent)
+        assertEquals("'아직 근무 중이에요?'는 그대로 운다", false, ask.silent)
     }
 
     @Test

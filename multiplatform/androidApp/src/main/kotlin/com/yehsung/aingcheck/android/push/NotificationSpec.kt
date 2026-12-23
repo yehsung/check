@@ -35,6 +35,7 @@
 package com.yehsung.aingcheck.android.push
 
 import com.yehsung.aingcheck.android.routing.AingDuelGame
+import com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys
 import com.yehsung.aingcheck.android.routing.AingRoute
 import com.yehsung.aingcheck.android.routing.RouteRequest
 import com.yehsung.aingcheck.feature.phone.push.PhonePushMegaphone
@@ -57,6 +58,10 @@ data class NotificationSpec(
     val actions: List<NotificationActionSpec>,
     /** android.app.Notification.CATEGORY_* 값. */
     val category: String,
+    /** 〔판 16 · 13번〕 소리 · 진동 없이 띄운다(근무를 끝냈다는 알림 — 서버 계약 ④: 아이폰도 소리 없음). */
+    val silent: Boolean = false,
+    /** 〔판 16 · 4번〕 읽거나 지나면 저절로 지울 알림의 열쇠([NotificationSweep]) — 알림 extras 에 싣는다. null = 지우지 않음. */
+    val sweepKey: String? = null,
 )
 
 /** 받은 data 메시지로 할 일. 셋 다 [refresh] 로 "그 스토어를 다시 읽어라"를 알린다(W2-f 가 쓴다). */
@@ -90,6 +95,12 @@ object NotificationSpecs {
     /** 〔WP-18〕 운영자 신고 푸시(A-18 — Android 는 버린다). */
     const val REPORT_ADMIN = "report_admin"
 
+    /**
+     * 〔판 16 다음 · 미룬 A09 · 대표 #d_SRA5joGpIdGa〕 신고한 사람에게 '신고 검토를 마쳤어요'(서버 계약 B14-A09 — 결과는 말하지 않는다 · 신고 id 없음).
+     * 채널을 새로 두지 않고 '제보 답장' 채널을 같이 쓴다(끄는 줄도 그 하나 — 정보 덜기 · 아이폰과 같다). 글은 서버 title · body 그대로, 누르면 앱만 연다(지금 탭).
+     */
+    const val REPORT_DONE = "report_done"
+
     // android.app.Notification.CATEGORY_* (상수 값을 글자로 — 순수 시험용).
     const val CATEGORY_MESSAGE = "msg"
     const val CATEGORY_SOCIAL = "social"
@@ -109,9 +120,47 @@ object NotificationSpecs {
         duelsEnabled: Boolean = false,
         isForeground: Boolean = viewing != null,
         collapseKey: String? = null,
+        switchedOff: Set<String> = emptySet(),
+    ): PushDecision {
+        val decided = decideIgnoringSwitches(data, viewing, duelsEnabled, isForeground, collapseKey)
+        val channel = (decided as? PushDecision.Post)?.spec?.channel ?: return decided
+        val key = switchKey(channel) ?: return decided
+        if (key !in switchedOff) return decided
+        // 〔판 15 · 게임 스위치〕 쉬는 중인 게임의 신청(서버가 끄기 직전에 보낸 것뿐): 앞이면 띄우지 않고, 뒤면 [수락] 없이 게시한다 —
+        // 눌러 열면 GamesStore.routeStep 이 게임 탭 + "지금은 쉬는 중인 게임이에요" 한 줄로 돌린다(아이폰 willPresent .hidden 과 같다).
+        if (isForeground) return PushDecision.Hide(decided.spec.tap.route, channel)
+        return decided.copy(spec = decided.spec.copy(actions = emptyList()))
+    }
+
+    /** 〔판 15 · 게임 스위치〕 대결 신청 알림의 스위치 키(계약 §2 — 테트리스 · 길건너는 1:1 키). 신청이 아니면 null. */
+    fun switchKey(channel: AingChannel): String? = when (channel) {
+        AingChannel.GOMOKU_INVITE -> GameSwitchKeys.gomoku
+        AingChannel.CHESS_INVITE -> GameSwitchKeys.chess
+        AingChannel.TETRIS_INVITE -> GameSwitchKeys.tetrisDuel
+        AingChannel.REVERSI_INVITE -> GameSwitchKeys.reversi
+        AingChannel.CROSSY_DUEL_INVITE -> GameSwitchKeys.crossyDuel
+        AingChannel.ALKKAGI_INVITE -> GameSwitchKeys.alkkagi
+        AingChannel.RUMMY_INVITE -> GameSwitchKeys.rummy
+        AingChannel.MAHJONG_INVITE -> GameSwitchKeys.mahjong
+        else -> null
+    }
+
+    private fun decideIgnoringSwitches(
+        data: Map<String, String>,
+        viewing: AingRoute?,
+        duelsEnabled: Boolean,
+        isForeground: Boolean,
+        collapseKey: String?,
     ): PushDecision {
         val rawType = data["type"]?.trim()?.lowercase() ?: return PushDecision.Drop("type 없음")
         if (rawType == REPORT_ADMIN) return PushDecision.Drop("report_admin — Android 에 운영 화면이 없다(A-18)")
+        if (rawType == REPORT_DONE) {
+            val channel = AingChannel.FEEDBACK_REPLY
+            return post(
+                channel, data["title"]?.takeIf { it.isNotBlank() } ?: "신고 검토를 마쳤어요", data["body"].orEmpty(),
+                tag = REPORT_DONE, group = null, route = AingRoute.Now, CATEGORY_SOCIAL,
+            )
+        }
         val channel = AingChannel.fromId(rawType) ?: return PushDecision.Drop("모르는 type '$rawType'")
         val title = data["title"]?.takeIf { it.isNotBlank() } ?: channel.title
         val body = data["body"].orEmpty()
@@ -134,7 +183,10 @@ object NotificationSpecs {
                     )
                 }
                 if (viewing == route) return PushDecision.Hide(route, channel)
-                inAppOrPost(isForeground, route, spec(channel, title, body, tag = "message-$peer", group = MESSAGE_GROUP, route = route, CATEGORY_MESSAGE))
+                inAppOrPost(
+                    isForeground, route,
+                    spec(channel, title, body, tag = "message-$peer", group = MESSAGE_GROUP, route = route, CATEGORY_MESSAGE).copy(sweepKey = NotificationSweep.messageKey(peer)),
+                )
             }
             AingChannel.GOMOKU_INVITE -> {
                 val match = safeId(data["match_id"]) ?: return PushDecision.Drop("gomoku_invite 에 match_id 가 없거나 모양이 틀렸다")
@@ -150,7 +202,19 @@ object NotificationSpecs {
             }
             AingChannel.WORK_CHECK ->
                 // session_id 는 참고값이다 — 여는 곳은 언제나 지금 탭. 앱을 여는 것 자체가 '아직 근무 중'이라는 답이다.
-                post(channel, title, body, tag = "work-check", group = null, route = AingRoute.Now, CATEGORY_REMINDER)
+                // 〔판 16 · 13번〕 state=ended = 확인 알림에 답이 없어 서버가 근무를 닫았다 — 같은 태그로 떠 있는 '아직 근무 중이에요?'를 소리 없이 갈아 끼운다.
+                if (data["state"] == "ended") {
+                    PushDecision.Post(
+                        spec(channel, title, body, tag = "work-check", group = null, route = AingRoute.Now, CATEGORY_REMINDER)
+                            .copy(silent = true, sweepKey = NotificationSweep.WORK_ENDED),
+                        refresh = channel,
+                    )
+                } else {
+                    PushDecision.Post(
+                        spec(channel, title, body, tag = "work-check", group = null, route = AingRoute.Now, CATEGORY_REMINDER).copy(sweepKey = NotificationSweep.WORK_ASK),
+                        refresh = channel,
+                    )
+                }
             AingChannel.TEAM_CHAT -> {
                 val team = safeId(data["team_id"]) ?: return PushDecision.Drop("team_chat 에 team_id 가 없거나 모양이 틀렸다")
                 val route = AingRoute.TeamChat(team)
@@ -162,7 +226,7 @@ object NotificationSpecs {
                         channel, serverText(data["title"]) ?: serverText(data["team_name"]) ?: channel.title,
                         serverText(data["body"]) ?: teamChatBody(data),
                         tag = teamChatTag(team, data), group = TEAM_CHAT_GROUP, route = route, CATEGORY_MESSAGE,
-                    ),
+                    ).copy(sweepKey = NotificationSweep.teamKey(team)),
                 )
             }
             AingChannel.TEAM_JOIN_REQUEST -> {

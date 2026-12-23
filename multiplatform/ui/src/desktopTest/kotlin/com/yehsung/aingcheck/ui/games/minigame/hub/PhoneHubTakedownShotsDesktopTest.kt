@@ -62,7 +62,8 @@ class PhoneHubTakedownShotsDesktopTest {
 
     private fun store(): GamesStore = phoneLikeHubStore { now }
 
-    private val down = listOf("hill", "hill.duel", "bump_soccer", "tank", "yut", "tug")
+    // 〔12-18〕 윷 · 줄다리기는 판 16 에서 다시 열었다(#d_uplcKyndgOiX). 〔판 18〕 언덕도 다시 열었다(#d_I46mw2DgbD4Q) — 내린 칸은 축구 · 혼자 탱크 둘.
+    private val down = listOf("bump_soccer", "tank")
 
     private enum class Scene(val group: GamesHubGroup?) { hub(null), solo(GamesHubGroup.solo), duel(GamesHubGroup.duel), multi(GamesHubGroup.multi) }
 
@@ -93,9 +94,9 @@ class PhoneHubTakedownShotsDesktopTest {
 
     @Test
     fun hubAndGridsStayTidyInBothModes() {
-        assertTrue(down.all { GamesTakedown.hides(GamesHubCatalog.entry(it)!!.blockKey) }, "시험 전제: 여섯 칸을 내린 판")
+        assertTrue(down.all { GamesHubCatalog.entry(it)!!.let { e -> GamesTakedown.hidesEntry(e.blockKey, e.group == GamesHubGroup.solo) } }, "시험 전제: 두 칸을 내린 판")
         val expected = mapOf(
-            Scene.solo to listOf("timing_bar", "flappy", "tetris", "crossy"),
+            Scene.solo to listOf("hill", "timing_bar", "flappy", "tetris", "crossy"),
             Scene.duel to listOf("gomoku", "chess", "tetris.duel", "crossy.duel", "alkkagi", "reversi"),
             Scene.multi to listOf("rummy", "mahjong"),
         )

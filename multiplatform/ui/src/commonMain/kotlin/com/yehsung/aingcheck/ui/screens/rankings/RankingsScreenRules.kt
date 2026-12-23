@@ -37,7 +37,7 @@ object RankingsScreenRules {
      * 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 폰도 내린 게임([GamesTakedown] — 언덕 드라이브) 칩을 세우지 않는다(게임 탭에 칸이 없는 게임의 순위표).
      */
     fun miniGameKinds(isPhone: Boolean = false): List<MiniGameKind> =
-        if (isPhone) MiniGameKind.phoneCases.filterNot { GamesTakedown.hides(it.rawValue) } else MiniGameKind.phoneCases - MiniGameKind.crossy - MiniGameKind.hill
+        if (isPhone) MiniGameKind.phoneCases.filterNot { GamesTakedown.hidesSolo(it.rawValue) } else MiniGameKind.phoneCases - MiniGameKind.crossy - MiniGameKind.hill
 
     fun leagueEmpty(state: RankingsLoadState, unfilteredCount: Int, isPastWeek: Boolean, leagueIsEmpty: Boolean, group: Boolean = false): RankingsEmptyCardState =
         RankingsEmptyCardState(

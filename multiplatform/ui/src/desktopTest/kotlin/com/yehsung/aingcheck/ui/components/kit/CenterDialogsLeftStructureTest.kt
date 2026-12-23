@@ -28,9 +28,7 @@ class CenterDialogsLeftStructureTest {
             // 차단 해제 확인도 폰은 시트 · Windows 길만 옛 창.
             "${ui}screens/settingscommon/BlockedPeopleScreen.kt",
             // 언덕 1:1 기권 확인은 판 14 대표 고칠 점 ①(기권 창은 가운데 상자)로 M3 알림창에서 판 게임 가운데 상자(GameConfirmBox)로 옮겼다 — 목록에서 뺀다.
-            // 대표 12-09: 판 14 의 윷 · 줄다리기 코드는 손대지 않는다.
-            "${ui}games/yut/GamesYutScreen.kt",
-            "${ui}games/tug/GamesTugScreen.kt",
+            // 윷 · 줄다리기는 판 15 새 화면(#d_N3SndJHjKRhW)이 기권 확인을 판 게임 가운데 상자로 옮겨 목록에서 뺀다.
         )
         val found = filesWithAlertDialog("ui/src/commonMain") + filesWithAlertDialog("androidApp/src/main")
         assertEquals(left.sorted(), found.sorted(), "가운데 확인 창이 남은 곳 — 바꾼 화면(지금 탭 · 상점 · 교환 · 그룹 · 프로필)은 ConfirmSheet/AingSheet 여야 한다")

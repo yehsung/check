@@ -25,4 +25,7 @@ interface GamesMiniGameContext : SessionContext {
      * [force] = 서버가 `game_blocked` 로 거절했다 → 곧바로. force 가 아니면 조립은 아무것도 안 한다(게임 탭을 열 때 다시 읽지 않는다 — v2).
      */
     fun refreshGameBlocks(force: Boolean = false) {}
+
+    /** 〔판 16 · 16번〕 내가 차단한 사람인가(자랑하기 상대에서 뺀다). 조립이 메시지 스토어의 차단 목록으로 잇는다. 기본은 아니다(서버가 막으면 그때 접는다). */
+    fun isBlockedPeer(userID: String): Boolean = false
 }

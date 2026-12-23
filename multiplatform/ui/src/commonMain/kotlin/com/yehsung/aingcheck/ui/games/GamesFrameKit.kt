@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +61,18 @@ import com.yehsung.aingcheck.ui.theme.AingType
  * (메시지 isPhone 과 같은 가름 — 옛 기준 그림이 그대로 돌아 Windows 길을 지킨다).
  */
 val LocalGamesPhoneDesign = staticCompositionLocalOf { false }
+
+/**
+ * 〔판 15 · 게임 끄고 켜기 — 상시 규칙 #r_YBPkONiO6CrC〕 이 화면의 게임이 서버에서 쉬는 중이면 참 — 끝난 판의 [다시] · 새 판 단추를 숨긴다
+ * (돌던 판은 끝까지 · [로비로]는 그대로). 게임 화면 입구([GamesNewRoundsGate])가 준다. 아이폰 환경값 `gamesNewRoundsOff` 와 같은 뜻.
+ */
+val LocalGamesNewRoundsOff = compositionLocalOf { false }
+
+/** 〔판 15 · 게임 스위치〕 게임 화면 입구: [off] 면 안쪽의 [다시] 단추가 숨는다. */
+@Composable
+fun GamesNewRoundsGate(off: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalGamesNewRoundsOff provides off, content = content)
+}
 
 /** 결과 덮개 · 단추 줄 공통 글(아이폰 `GamesResultText`). 게임마다 다른 제목 · 까닭 · [다시] 글은 각 게임 문구 그대로. */
 object GamesResultText {
@@ -446,7 +460,8 @@ fun GamesResultActions(
     val lobby: @Composable (Modifier) -> Unit = { m ->
         AingButton(lobbyTitle, onLobby, m.testTag(lobbyTag), kind = ButtonKind.Secondary, size = ButtonSize.Lg, fillsWidth = true, maxLines = 1)
     }
-    if (againTitle == null) {
+    // 〔판 15 · 게임 스위치〕 쉬는 중인 게임은 [다시] 없이 [로비로]만.
+    if (againTitle == null || LocalGamesNewRoundsOff.current) {
         lobby(modifier.fillMaxWidth())
         return
     }

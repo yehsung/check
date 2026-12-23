@@ -78,8 +78,8 @@ class RankingsScreenRulesTest {
             MiniGameKind.phoneCases.filterNot { com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown.hides(it.rawValue) },
             RankingsScreenRules.miniGameKinds(isPhone = true),
         )
-        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy), RankingsScreenRules.miniGameKinds(isPhone = true))
-        assertFalse(MiniGameKind.hill in RankingsScreenRules.miniGameKinds(isPhone = true), "내린 언덕 드라이브 칩이 폰 순위에 섰다")
+        // 〔판 18 다시 엶 · #d_I46mw2DgbD4Q〕 언덕 드라이브 칩은 다시 선다(혼자 탱크만 내림).
+        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy, MiniGameKind.hill), RankingsScreenRules.miniGameKinds(isPhone = true))
         assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris), RankingsScreenRules.miniGameKinds())
         assertFalse(MiniGameKind.crossy in RankingsScreenRules.miniGameKinds())
     }

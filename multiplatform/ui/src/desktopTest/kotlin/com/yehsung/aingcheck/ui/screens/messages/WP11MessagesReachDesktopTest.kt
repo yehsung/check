@@ -176,7 +176,7 @@ class WP11MessagesReachDesktopTest {
             WP11Scenes.person(WP11Scenes.BORI, "보리", true, "g-2"),
             WP11Scenes.person(WP11Scenes.JADU, "자두", false, "g-2"),
         ),
-        groups = listOf(WP11Scenes.group("g-2", secondGroupName), WP11Scenes.group("g-1", "소마 15기")),
+        groups = listOf(WP11Scenes.group("g-2", secondGroupName), WP11Scenes.group("g-1", "호두 연구소")),
     )
 
     private fun readOnlyStore(canSend: Boolean) = WP11Scenes.store(
@@ -344,7 +344,7 @@ class WP11MessagesReachDesktopTest {
             waitForIdle()
             onNodeWithTag(MessagesReachTags.section("g-2")).assertExists()
             onNodeWithText("주말 스터디 · 3명").assertExists()
-            onNodeWithText("소마 15기 · 1명").assertExists()
+            onNodeWithText("호두 연구소 · 1명").assertExists()
             onNodeWithText("근무 중 2").assertDoesNotExist()
         }
         val personal = WP11Scenes.store(groups = emptyList())

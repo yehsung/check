@@ -463,6 +463,8 @@ data class WorkSessionRow(
     @SerialName("started_at") val startedAt: String,
     @SerialName("ended_at") val endedAt: String? = null,
     @SerialName("duration_seconds") val durationSeconds: Long? = null,
+    /** 〔판 16 다음 · 미룬 B47〕 저절로 끝난 까닭(sleep · away · long_session · abandoned · phone_no_reply · 손으로 끝냈으면 null). 칸을 물을 때만 온다. */
+    @SerialName("auto_closed_reason") val autoClosedReason: String? = null,
 )
 
 /**

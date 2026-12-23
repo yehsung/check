@@ -2763,7 +2763,7 @@ func tokenBoardToolMixCaptionShrinksInsteadOfTruncating() throws {
             != pair.bottom.slice(fromPoints: captionFrom, toPoints: captionTo)
     }
 
-    // (1) 주 케이스 — 칩 없는 보통 행, 27자. 프로덕션 실측 수준의 값이다(1위 45.6억 + 코덱스 1,234만).
+    // (1) 주 케이스 — 칩 없는 보통 행, 27자. 있을 법한 큰 값이다(45.6억 + 코덱스 1,234만).
     //     캡이 보통 행에 안 걸리면 "Claude 45.6억 · Codex 1,23…" 이 돼 1,234만이 123만으로 읽힌다.
     #expect(entry(claude: 4_564_338_243, codex: 12_340_000).toolUsageLabel == "Claude 45.6억 · Codex 1,234만")
     #expect(try captionTailSurvives(claude: 4_564_338_243, codex: 12_340_000, codexBumped: 12_350_000, crowded: false))

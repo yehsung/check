@@ -158,6 +158,22 @@ class PhoneWorkControllerTest {
         assertTrue(h.widgetReloads > reloadsBefore, "시작 뒤 위젯 즉시 새로고침")
     }
 
+    /** 〔판 16 · 12-18 7번〕 '근무를 시작했어요'는 맥에서 근무를 끝내면(카드가 근무 안 함으로 바뀌면) 걷힌다. */
+    @Test
+    fun theStartedNoticeGoesAwayWhenTheWorkEndsElsewhere() = runTest {
+        val server = PhoneWorkServer()
+        val h = rig(server)
+        h.app.work.clockIn()
+        advanceUntilIdle()
+        val now = h.app.now
+        assertEquals(NowText.workStarted, now.workNotice)
+        server.meWorking = false
+        now.refresh()
+        advanceUntilIdle()
+        assertFalse(now.isMyWorkOpen)
+        assertNull(now.workNotice, "근무가 끝났는데 '근무를 시작했어요'가 남았다")
+    }
+
     @Test
     fun alreadyWorkingOnMacAndNoTeamNotices() = runTest {
         val server = PhoneWorkServer()
@@ -191,6 +207,7 @@ class PhoneWorkControllerTest {
         assertEquals(NowText.workChanged, h.app.now.workNotice)
         assertEquals(0, weekly)
         server.stop = Reply.Json("""{"status":"not_working"}""")
+        server.meWorking = false // 서버가 '근무 안 함'이라 답하면 카드도 그렇게 읽힌다(〔판 16 · 7번〕 안내는 그 상태에서만 보인다).
         work.clockOut()
         advanceUntilIdle()
         assertEquals(NowText.alreadyStopped, h.app.now.workNotice)
@@ -238,6 +255,41 @@ class PhoneWorkControllerTest {
         advanceUntilIdle()
         assertEquals(2, h.count("work_phone_touch"), "근무 확인 알림은 스로틀 없이 바로 신호를 보낸다(앱을 연 것이 답이다)")
         assertTrue(h.appRequests.count { it.path == "/rest/v1/work_statuses" } >= 1, "카드도 다시 읽는다")
+    }
+
+    /** 〔판 16 · 12-18 2번〕 확인 답이 실패하면 5 · 15 · 30초에 다시 보내고, 끝내 못 보내면 경고 — 연결이 돌아오면 또 보내고 성공하면 걷는다. */
+    @Test
+    fun aFailedWorkCheckAnswerIsResentAndThenSaysSo() = runTest {
+        val server = PhoneWorkServer()
+        val ok = server.touch
+        server.touch = Reply.Offline
+        val h = rig(server)
+        val work = h.app.work
+        work.didReceiveWorkCheckPush()
+        advanceUntilIdle()
+        assertEquals(4, h.count("work_phone_touch"), "처음 한 번 + 5 · 15 · 30초 뒤 세 번")
+        assertTrue(work.checkUnsent)
+        assertEquals("근무 확인을 보내지 못했어요. 연결되면 다시 보낼게요", NowText.workCheckUnsent)
+        server.touch = ok
+        work.networkDidReturn()
+        advanceUntilIdle()
+        assertEquals(5, h.count("work_phone_touch"), "연결이 돌아오면 바로 다시")
+        assertFalse(work.checkUnsent, "닿으면 경고를 걷는다")
+        work.networkDidReturn()
+        advanceUntilIdle()
+        assertEquals(5, h.count("work_phone_touch"), "보낼 답이 없으면 연결 회복이 신호를 더 내지 않는다")
+    }
+
+    @Test
+    fun aFailedOrdinaryTouchDoesNotRetryOnATimer() = runTest {
+        val server = PhoneWorkServer()
+        server.touch = Reply.Offline
+        val h = rig(server)
+        val work = h.app.work
+        work.appDidBecomeActive()
+        advanceUntilIdle()
+        assertEquals(1, h.count("work_phone_touch"), "확인 알림이 아닌 평소 신호는 예전처럼 다음 활성화를 기다린다")
+        assertFalse(work.checkUnsent)
     }
 
     @Test

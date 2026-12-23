@@ -43,8 +43,9 @@ class V9MessagePhotoWiringTest {
         assertTrue(view.contains("MessagesPhotoPreviewSheet(store,peerID,draft)"))
         assertTrue(view.contains("confirmValueChange={it!=androidx.compose.material3.SheetValue.Hidden||!store.isSending}"), "보내는 중에 미리 보기를 밀어 닫을 수 있다")
         // 〔판 13 · 반응〕 사진 길게 누르기 메뉴 = 받은 사진의 [신고] · 반응을 달 수 있으면 여섯 칸(내 사진도) — 둘 다 없으면 길게 누르기 없음.
+        // 〔A06 둘째 판〕 폰(덮개 있음)은 길게 누르기가 덮개(openPress — 같은 [신고] · 반응 막대) · 덮개 없는 조립은 예전 메뉴 그대로.
         assertTrue(
-            view.contains("MessagesPhotoBubble(photo,photoHooks,entry.id,onLongPress=if(onReport!=null||canReact)({menu=true})elsenull)"),
+            view.contains("MessagesPhotoBubble(photo,photoHooks,entry.id,onLongPress=if(press!=null)openPresselseif(onReport!=null||canReact)({menu=true})elsenull)"),
             "받은 사진은 길게 눌러 신고 · 반응",
         )
         val photos = code("ui/src/commonMain/kotlin/com/yehsung/aingcheck/ui/screens/messages/MessagesPhotoViews.kt")

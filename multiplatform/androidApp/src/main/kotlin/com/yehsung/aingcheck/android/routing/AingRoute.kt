@@ -117,13 +117,15 @@ sealed interface AingRoute {
         const val SCHEME = "aingcheck"
 
         /**
-         * 〔WP-13〕 초대 링크를 내보내는 랜딩 호스트(계약 §13 ◇38 — 앱은 서버가 준 `link` 를 그대로 쓰고 주소를 짓지 않는다). 매니페스트 App Links
-         * 필터(autoVerify · pathPrefix [INVITE_PATH_PREFIX])와 같은 값이다(MergedManifestTest 가 이 상수로 잰다). 바뀌면 매니페스트 한 줄과 같이(A-24).
+         * 〔WP-13 · 판 16〕 초대 링크를 받는 랜딩 호스트(계약 §13 ◇38 — 앱은 서버가 준 `link` 를 그대로 쓰고 주소를 짓지 않는다). 매니페스트 App Links
+         * 필터(autoVerify · pathPrefix [INVITE_PATH_PREFIX])의 호스트 줄과 같은 목록이다(MergedManifestTest 가 이 값으로 잰다). 바뀌면 매니페스트와 같이(A-24).
+         * 12-17 새 주소 aing-check.com(#d_LCBeItklxsfC)을 더했고, 옛 주소는 이미 보낸 링크 때문에 남긴다. www 는 넣지 않는다(바깥 주소로 308 —
+         * App Links 확인은 넘기기를 따라가지 않는다). 두 호스트 모두 같은 assetlinks.json 이 200 이어야 안드로이드 11 이하에서도 확인이 산다.
          */
-        const val INVITE_HOST = "aing-check.vercel.app"
+        val INVITE_HOSTS: List<String> = listOf("aing-check.vercel.app", "aing-check.com")
         const val INVITE_PATH_PREFIX = "/g/"
 
-        /** `aingcheck://…` 또는 초대 링크(`https://aing-check.vercel.app/g/<코드>`) 문자열 → 값. 다른 스킴·모르는 모양이면 null. */
+        /** `aingcheck://…` 또는 초대 링크(`https://aing-check.com/g/<코드>` · 옛 `https://aing-check.vercel.app/g/<코드>`) 문자열 → 값. 다른 스킴·모르는 모양이면 null. */
         fun parse(url: String): AingRoute? {
             inviteLink(url)?.let { return it }
             val colon = url.indexOf(':')
@@ -145,7 +147,7 @@ sealed interface AingRoute {
         }
 
         /**
-         * 〔WP-13〕 `https://aing-check.vercel.app/g/<코드>`(호스트 대소문자 무시 · 끝 `/`·질의·조각 무시 · 포트 무시) → [GroupInvite].
+         * 〔WP-13 · 판 16〕 `https://aing-check.com/g/<코드>` · `https://aing-check.vercel.app/g/<코드>`(호스트 대소문자 무시 · 끝 `/`·질의·조각 무시 · 포트 무시) → [GroupInvite].
          * https 가 아니거나 · 다른 호스트 · `/g/<코드>` 한 토막이 아니면 null(아이폰 AingRoute.inviteRoute 와 같은 판정).
          */
         private fun inviteLink(url: String): AingRoute? {
@@ -156,7 +158,7 @@ sealed interface AingRoute {
             val afterSlashes = rest.substring(2)
             val authority = afterSlashes.substringBefore('/')
             val host = hostOf(authority) ?: return null
-            if (!host.equals(INVITE_HOST, ignoreCase = true)) return null
+            if (INVITE_HOSTS.none { host.equals(it, ignoreCase = true) }) return null
             val path = percentDecode(afterSlashes.substring(authority.length)) ?: return null
             val parts = path.split('/').filter { it.isNotEmpty() }
             if (parts.size != 2 || parts[0].lowercase() != "g") return null

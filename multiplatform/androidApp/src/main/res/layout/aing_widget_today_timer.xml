@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 〔판 16 · 12-18 5번 · #d_MLDlyb896lxD〕 '내 오늘' 위젯의 큰 시계 — 앱이 닫혀 있어도 스스로 흐른다(아이폰 Text(timerInterval:) 자리).
+     글자 크기 · 굵기는 Glance 의 큰 숫자(28 · 굵게)와 같고, 색은 그리는 쪽이 낮·밤 짝으로 넣는다(AingWidgets.TodayTimer). -->
+<Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/aing_widget_today_timer"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:maxLines="1"
+    android:textSize="28sp"
+    android:textStyle="bold" />

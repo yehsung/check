@@ -50,6 +50,8 @@ import com.yehsung.aingcheck.ui.theme.AingType
 object TeamChatTags {
     const val SECTION = "team-chat-section"
     const val ROOM_SCREEN = "team-chat-room"
+    /** 〔판 16 · 10번〕 처음 불러오기 실패 줄 + [다시 시도]. */
+    const val LOAD_RETRY = "team-chat-load-retry"
     const val BACK = "team-chat-back"
     /** 옛 ⋯ 메뉴(〔B11c〕 머리 종으로 옮겨 이제 없다 — 시험이 '없음'을 잰다). */
     const val MENU = "team-chat-menu"
@@ -60,6 +62,8 @@ object TeamChatTags {
     const val MUTED_ICON = "team-chat-muted-icon"
     const val NOTICE = "team-chat-notice"
     const val COMPOSER_FIELD = "team-chat-field"
+    /** 〔판 18 · 맑은 유리〕 떠 있는 입력 알약. */
+    const val COMPOSER_PILL = "team-chat-composer-pill"
     const val SEND = "team-chat-send"
     const val COUNTER = "team-chat-counter"
     const val PHOTO_BUTTON = "team-chat-photo-button"
@@ -117,13 +121,13 @@ fun TeamChatListSection(store: TeamChatStore, onOpen: (String) -> Unit, modifier
     Column(modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin).testTag(TeamChatTags.SECTION)) {
         // 〔다음 판 · 아이폰 그림 ④〕 묶음 머리 '그룹 대화방' · 오른쪽 'N개'(아래 1:1 묶음 머리 '1:1 대화'와 같은 모양 — [GroupListHeader]).
         GroupListHeader(TeamChatText.sectionTitle, TeamChatText.sectionCount(rooms.size))
-        // 〔새 디자인 3단계 · C09 — 아이폰 299fbb45〕 1:1 줄 묶음과 같은 면(surface · 반지름 groupRadius) · 구분선은 글자 시작(16 + 44 + 12).
+        // 〔새 디자인 3단계 · C09〕 1:1 줄 묶음과 같은 면(surface · 반지름 groupRadius) · 구분선은 글자 시작(〔판 15〕 16 + 52 + 14 — MessagesRowLayout).
         Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius))) {
             rooms.forEachIndexed { index, room ->
                 if (index > 0) {
                     HorizontalDivider(
                         color = colors.separator, thickness = AingDimens.hairline,
-                        modifier = Modifier.padding(start = AingDimens.cardPadding + ROOM_COVER + 12.dp),
+                        modifier = Modifier.padding(start = com.yehsung.aingcheck.ui.screens.messages.MessagesRowLayout.dividerStart),
                     )
                 }
                 TeamChatRoomRowView(room) { onOpen(room.teamID) }
@@ -132,13 +136,13 @@ fun TeamChatListSection(store: TeamChatStore, onOpen: (String) -> Unit, modifier
     }
 }
 
-/** 〔새 디자인 3단계 · C09〕 그룹 대화방 줄 표지 44 · 위아래 6(줄 56 — 1:1 줄 얼굴 40 · 위아래 8 과 한 높이). */
-private val ROOM_COVER = 44.dp
+/** 〔판 15 · #d_O5VZQj1ukw0m〕 그룹 대화방 줄 표지 52 · 위아래 12(줄 76 — 1:1 줄 얼굴 52 와 한 높이). */
+private val ROOM_COVER = com.yehsung.aingcheck.ui.screens.messages.MessagesRowLayout.face
 
 /**
- * 그룹 대화방 줄(〔새 디자인 3단계 · C09 — 아이폰 GroupChatRow 299fbb45〕 1:1 줄과 한 꼴 — 두 줄 56): 표지 44 · 이름 type16 500(안 읽음 600) +
- * 'n명' type12 label3Text + (빗금 종 label3Text) · 시각 type12 label3Text(안 읽음 · 알림 켬이면 accent) · 미리보기 type15 label2 한 줄 ·
- * '@' type15 600 accent + 숫자 배지 C07(알림 끈 방 = fill + label2).
+ * 그룹 대화방 줄(〔판 15 · 대표 결재 #d_O5VZQj1ukw0m — 아이폰 1.0.26 GroupChatRow〕 1:1 줄과 한 꼴 — 76): 표지 52 · 이름 17/600 늘 + (빗금 종) —
+ * 'n명' 은 목록에서 뺀다(TalkBack 말 · 대화방 머리는 그대로) · 마지막 대화 15/400 label3Text(안 읽은 방만 label2) · 오른쪽 칸 시각 13/400 label3Text 위 ·
+ * 아래 '@'(나를 부른 안 읽은 글) + 숫자 배지 20(알림 끈 방 = fill + label2).
  */
 @Composable
 private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
@@ -146,6 +150,7 @@ private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
     // 〔판 13 · 멘션〕 안 읽은 글에 나를 부른 글이 있으면 줄 말 끝에 한마디(알림 끈 방도 — 그 방도 불린 글은 알림이 갔다).
     val description = TeamChatText.rowAccessibility(room.name, room.unread, room.muted) +
         if (room.mentionsUnread > 0) ", ${TeamChatText.mentionUnreadLabel}" else ""
+    val unread = room.unread > 0
     Row(
         Modifier
             .fillMaxWidth()
@@ -156,60 +161,60 @@ private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
                 onClick { onClick(); true }
                 testTag = TeamChatTags.row(room.teamID)
             }
-            .padding(horizontal = AingDimens.cardPadding, vertical = 6.dp)
+            .padding(horizontal = AingDimens.cardPadding, vertical = com.yehsung.aingcheck.ui.screens.messages.MessagesRowLayout.vertical)
             .heightIn(min = ROOM_COVER),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(com.yehsung.aingcheck.ui.screens.messages.MessagesRowLayout.gap),
     ) {
-        // 네모 그림(그룹) — 1:1 줄의 둥근 얼굴과 갈린다. 〔다음 판 · 아이폰 GroupBadgeIcon〕 파란 둥근 네모 44dp 안 그룹 이름 첫 글자.
-        // 〔판 13 · 그룹 사진〕 사진이 있으면 사진, 없으면 첫 글자 네모. 줄 말이 이름을 읽으므로 표지 말은 숨긴다(CONTRACT §8-3-5).
+        // 네모 그림(그룹) — 1:1 줄의 둥근 얼굴과 갈린다. 〔판 13 · 그룹 사진〕 사진이 있으면 사진, 없으면 첫 글자 네모. 줄 말이 이름을 읽으므로 표지 말은 숨긴다.
         GroupPhotoIcon(room.photoPath, room.name, ROOM_COVER)
-        // 〔다음 판 · 대표 "단체방도 콕/메세지 창으로 위치하게"〕 1:1 대화 줄과 같은 짜임 — 윗줄 이름(+종 꺼짐) · 오른쪽 끝 마지막 글 시각,
-        // 아랫줄 마지막 말(이모티콘은 '아잉이 기쁨') · 오른쪽 끝 안 읽은 수.
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        room.name,
-                        style = if (room.unread > 0) AingType.type16Strong else AingType.type16,
-                        color = colors.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    room.memberCount?.let { Text(TeamChatText.memberCount(it), style = AingType.type12Regular, color = colors.label3Text, maxLines = 1) }
-                    if (room.muted) AingIcon(AppIcon.NotificationsOff, null, size = 13.dp, tint = colors.label3Text)
-                }
-                room.timeText?.let {
-                    val unread = room.unread > 0
-                    Text(
-                        it,
-                        style = (if (unread) AingType.type12 else AingType.type12Regular).copy(fontFeatureSettings = "tnum"),
-                        color = if (unread && !room.muted) colors.accent else colors.label3Text,
-                        maxLines = 1,
-                        modifier = Modifier.testTag(TeamChatTags.roomTime(room.teamID)),
-                    )
-                }
-            }
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(com.yehsung.aingcheck.ui.screens.messages.MessagesRowLayout.lineGap),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    room.preview, style = AingType.type15, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    room.name,
+                    style = com.yehsung.aingcheck.ui.screens.messages.messagesNameStyle,
+                    color = colors.label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                // 〔판 13 · 멘션〕 나를 부른 안 읽은 글 — 수 배지 앞 강조색 '@'(알림 끈 회색 배지 방에서도 강조색).
-                if (room.mentionsUnread > 0) {
-                    Text(
-                        "@", style = AingType.type15Strong, color = colors.accent,
-                        modifier = Modifier.testTag(TeamChatTags.mentionMark(room.teamID)),
-                    )
-                }
-                if (room.unread > 0) {
-                    com.yehsung.aingcheck.ui.components.kit.CountBadge(
-                        room.unread.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), Modifier.testTag(TeamChatTags.badge(room.teamID)), muted = room.muted,
-                    )
-                }
+                if (room.muted) AingIcon(AppIcon.NotificationsOff, null, size = 14.dp, tint = colors.label3Text)
             }
+            Text(
+                room.preview,
+                style = com.yehsung.aingcheck.ui.screens.messages.messagesPreviewStyle,
+                color = if (unread) colors.label2 else colors.label3Text,
+                maxLines = com.yehsung.aingcheck.ui.screens.messages.messagesPreviewLines(),
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+        val hasBadge = unread || room.mentionsUnread > 0
+        com.yehsung.aingcheck.ui.screens.messages.MessagesRowMeta(
+            room.timeText,
+            timeModifier = Modifier.testTag(TeamChatTags.roomTime(room.teamID)),
+            badge = if (!hasBadge) null else {
+                {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // 〔판 13 · 멘션〕 나를 부른 안 읽은 글 — 수 배지 앞 강조색 '@'(알림 끈 회색 배지 방에서도 강조색).
+                        if (room.mentionsUnread > 0) {
+                            Text(
+                                "@", style = AingType.type15Strong, color = colors.accent,
+                                modifier = Modifier.testTag(TeamChatTags.mentionMark(room.teamID)),
+                            )
+                        }
+                        if (unread) {
+                            com.yehsung.aingcheck.ui.screens.messages.MessagesRowBadge(
+                                com.yehsung.aingcheck.ui.components.kit.countBadgeText(room.unread.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
+                                Modifier.testTag(TeamChatTags.badge(room.teamID)), muted = room.muted,
+                            )
+                        }
+                    }
+                }
+            },
+        )
     }
 }
 

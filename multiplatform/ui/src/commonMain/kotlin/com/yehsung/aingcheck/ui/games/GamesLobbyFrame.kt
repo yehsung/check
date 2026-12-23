@@ -96,7 +96,11 @@ object GamesLobbyText {
  * 그림 바탕이 단색이라 띠 바탕과 이어진다. 왼쪽 아래 유리 딱지 = 내 전적 · 그 옆 내 루비(옛 요약 카드의 두 값 그대로 · 값이 없으면 그 딱지만 빠짐).
  */
 @Composable
-fun GamesLobbyHero(entryID: String, record: String?, ruby: Long?, modifier: Modifier = Modifier, recordAccessibility: String? = null) {
+fun GamesLobbyHero(
+    entryID: String, record: String?, ruby: Long?, modifier: Modifier = Modifier, recordAccessibility: String? = null,
+    /** 루비 대신 서는 한 마디(윷놀이 '루비 없이 하는 게임' — 루비를 걸지 않는 게임 · 아이폰 GamesLobbyHero.note). null 이면 없음. */
+    note: String? = null,
+) {
     val shape = RoundedCornerShape(AingDimens.radiusCard)
     val entry = GamesHubCatalog.entry(entryID)
     Box(
@@ -112,6 +116,7 @@ fun GamesLobbyHero(entryID: String, record: String?, ruby: Long?, modifier: Modi
                 AingChip(record, Modifier.testTag(GamesLobbyTags.HERO_RECORD).clearAndSetSemantics { contentDescription = recordAccessibility ?: record }, style = ChipStyle.Overlay)
             }
             if (ruby != null) HeroRubyChip(ruby)
+            if (note != null) AingChip(note, style = ChipStyle.Overlay)
         }
     }
 }

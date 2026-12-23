@@ -65,6 +65,9 @@ fun SettingsRouteScreen(
     openSignedInDevices: () -> Unit = {},
     /** 〔판 14 · A48〕 '내 주간 목표' 화면 열기. */
     openWeeklyGoal: () -> Unit = {},
+    openFocusSchedule: () -> Unit = {},
+    /** 〔판 16 · 9번〕 근무 중이면 로그아웃 때 근무도 끝낼지 묻는다(없으면 예전 확인만). */
+    signOutGuard: SignOutWorkGuard? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -116,12 +119,14 @@ fun SettingsRouteScreen(
     val goAccountDeletion = openAccountDeletion
     val goSignedInDevices = openSignedInDevices
     val goWeeklyGoal = openWeeklyGoal
+    val goFocusSchedule = openFocusSchedule
     val actions = remember(store) {
         object : SettingsActions {
             override fun openBlockedPeople() = goBlockedPeople()
             override fun openAccountDeletion() = goAccountDeletion()
             override fun openSignedInDevices() = goSignedInDevices()
             override fun openWeeklyGoal() = goWeeklyGoal()
+            override fun openFocusSchedule() = goFocusSchedule()
             override fun confirmSignOut() {
                 confirmingSignOut = true
             }
@@ -140,18 +145,5 @@ fun SettingsRouteScreen(
         focus = messages,
     )
 
-    if (confirmingSignOut) {
-        // 〔새 디자인 4단계 · §10 C20〕 로그아웃 확인 = 아래 확인 시트(빨강 [로그아웃] · 회색 [취소]). 문구 · 결과 그대로.
-        com.yehsung.aingcheck.ui.components.kit.ConfirmSheet(
-            title = MeText.signOutConfirmTitle,
-            message = MeText.signOutConfirmMessage,
-            confirmText = MeText.signOut,
-            cancelText = SettingsText.signOutCancel,
-            onConfirm = {
-                confirmingSignOut = false
-                scope.launch { store.signOut() }
-            },
-            onDismiss = { confirmingSignOut = false },
-        )
-    }
+    if (confirmingSignOut) SignOutConfirm(store, signOutGuard, onClose = { confirmingSignOut = false })
 }

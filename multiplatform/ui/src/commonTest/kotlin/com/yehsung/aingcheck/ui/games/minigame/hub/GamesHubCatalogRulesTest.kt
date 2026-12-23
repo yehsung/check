@@ -25,12 +25,13 @@ import kotlin.test.assertTrue
 
 class GamesHubCatalogRulesTest {
     @Test
-    fun eighteenTilesFifteenGamesGroupsInScreenOrder() {
+    fun nineteenTilesFifteenGamesGroupsInScreenOrder() {
+        // 〔12-18〕 아잉 탱크 1:1 `tank.duel` 을 더했다(그림은 혼자 탱크와 같은 'tank' — 서로 다른 게임 수는 15 그대로).
         val all = GamesHubCatalog.entries
-        assertEquals(18, all.size)
-        assertEquals(18, all.map { it.id }.toSet().size)
+        assertEquals(19, all.size)
+        assertEquals(19, all.map { it.id }.toSet().size)
         assertEquals(15, all.map { it.artKey }.toSet().size)
-        assertEquals(listOf(6, 10, 2), GamesHubGroup.entries.map { GamesHubCatalog.entries(it).size })
+        assertEquals(listOf(6, 11, 2), GamesHubGroup.entries.map { GamesHubCatalog.entries(it).size })
         assertEquals(all.map { it.group }, all.map { it.group }.sortedBy { it.ordinal }, "무리 차례 혼자 → 1:1 → 여럿이")
         assertEquals(listOf("gomoku", "chess", "tetris.duel", "crossy.duel", "alkkagi", "reversi"), GamesHubCatalog.entries(GamesHubGroup.duel).take(6).map { it.id })
     }
@@ -129,8 +130,10 @@ class GamesHubCatalogRulesTest {
         assertEquals(14, GamesHubCatalog.newGameDays)
         // 이번 판 새 게임(언덕 · 탱크 · 윷 · 줄다리기 · 1:1 언덕 · 박치기 축구)만 since 가 있고 모두 같은 날(출시 날).
         val fresh = GamesHubCatalog.entries.filter { it.since != null }
-        assertEquals(listOf("hill", "tank", "yut", "tug", "hill.duel", "bump_soccer"), fresh.map { it.id })
-        assertEquals(1, fresh.map { it.since }.toSet().size, "새 게임 since 가 서로 다르다")
+        assertEquals(listOf("hill", "tank", "yut", "tug", "hill.duel", "bump_soccer", "tank.duel"), fresh.map { it.id })
+        // 12-11 판 여섯은 같은 날 · 〔12-18〕 탱크 1:1 은 제 출시 날(아이폰과 같은 since — 출시 날로 맞춘다).
+        assertEquals(1, fresh.dropLast(1).map { it.since }.toSet().size, "12-11 새 게임 since 가 서로 다르다")
+        assertEquals(GamesHubCatalog.entry("tank.duel")?.since, "2026-12-18")
         val hill = GamesHubCatalog.entry("hill")!!
         val start = GamesHubCatalog.dayNumber(hill.since!!)!!
         assertFalse(GamesHubCatalog.isNew(hill, start - 1), "since 전날에 새 게임")

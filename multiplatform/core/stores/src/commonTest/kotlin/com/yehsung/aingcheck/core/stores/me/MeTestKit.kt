@@ -145,6 +145,16 @@ class RecordingMeLinks : MeLinks {
     override fun noteTokenUsagePublic(isPublic: Boolean) { tokenPublic += isPublic }
     override fun popMeToRoot() { poppedToRoot += 1 }
     override fun pushMe(destination: MeDestination) { pushed += destination }
+
+    /** 〔12-21〕 산타 보스전 판 화면이 있는 조립인가(기본 거짓 — 옛 시험은 산타 조회를 안 본다). */
+    var santaBoss = false
+    /** 서버 스위치가 끈 키(산타 줄 입구 판정). */
+    val switchedOff = mutableSetOf<String>()
+    /** `game_off` 거절 뒤 스위치를 곧바로 다시 읽으라고 한 횟수. */
+    var switchRefreshes = 0
+    override val santaBossPlayable: Boolean get() = santaBoss
+    override fun isGameSwitchedOff(key: String): Boolean = key in switchedOff
+    override fun gameSwitchedOff() { switchRefreshes += 1 }
 }
 
 object MeFixtures {

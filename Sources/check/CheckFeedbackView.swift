@@ -989,7 +989,7 @@ struct FeedbackNoteField: View {
 /// 답장을 **조합 중이던 마지막 음절까지** 실어 보내는 문. `CheckEditorSend.commitThenSend` 와 같은 일을
 /// 하지만 **다른 뷰 계열**을 상대한다.
 ///
-/// **왜 문이 하나 더 필요한가**(2026-09-12 실측). v0.3.11 의 "뒤에 한 글자가 사라져요"(기모찌 제보)는
+/// **왜 문이 하나 더 필요한가**(2026-09-12 실측). v0.3.11 의 마지막 글자가 빠지는 문제(제보)는
 /// `CheckEditorTextView`(NSTextView)에서 고쳤고, 그 문은 `CheckEditorTextView.focusedEditor` 로만 대상을
 /// 찾는다. 답장 칸은 `TextField`(→ `NSTextField`)라 그 정적 참조에 **한 번도 등록되지 않는다** — 그래서
 /// 같은 결함이 새 자리에 그대로 났다. 헤드리스로 화면을 올려 잰 값이 그것이다:

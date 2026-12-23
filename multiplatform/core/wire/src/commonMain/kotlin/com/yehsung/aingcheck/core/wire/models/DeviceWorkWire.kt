@@ -122,6 +122,11 @@ data class PushPrefs(
     val feedbackReply: Boolean = true,
     /** 그룹 대화방 알림. null = 서버가 모른다(키 없음) = 켜짐. */
     val teamChat: Boolean? = null,
+    /**
+     * 〔판 16 다음 · A09〕 신고 검토 마침(`report_done`). 앱에 따로 줄이 없다 — '제보 답장' 줄이 [feedbackReply] 와 함께 쓴다(아이폰 1.0.27 `PushPrefs.reportDone` 과 같다).
+     * null 이면 키째 뺀다(지금 바이트 그대로 — 계약 골든 setPushPrefs). 운영 `set_push_prefs` 는 12-18 부터 이 키를 저장한다.
+     */
+    val reportDone: Boolean? = null,
 ) {
     /** 그룹 대화방 알림이 켜져 있는가(키가 없으면 켜짐). */
     val isTeamChatOn: Boolean get() = teamChat ?: true
@@ -135,6 +140,7 @@ data class PushPrefs(
                 gomokuInvite = c.lossyBool("gomoku_invite") ?: true,
                 feedbackReply = c.lossyBool("feedback_reply") ?: true,
                 teamChat = c.lossyBool("team_chat"),
+                reportDone = c.lossyBool("report_done"),
             )
         }
         override fun serialize(encoder: Encoder, value: PushPrefs) {
@@ -144,6 +150,7 @@ data class PushPrefs(
                     "gomoku_invite" to JsonPrimitive(value.gomokuInvite),
                     "feedback_reply" to JsonPrimitive(value.feedbackReply),
                     "team_chat" to value.teamChat?.let(::JsonPrimitive),
+                    "report_done" to value.reportDone?.let(::JsonPrimitive),
                 ),
             )
         }

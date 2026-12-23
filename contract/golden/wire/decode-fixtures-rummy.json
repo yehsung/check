@@ -4478,10 +4478,10 @@
             "badge": null,
             "capable": false,
             "character": null,
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "focusMode": false,
             "id": {
-              "$uuid": "267a3495-643c-40cc-b1a7-14967166eae1"
+              "$uuid": "26111111-0000-4000-8000-0000000000a1"
             },
             "inMatch": false,
             "isWorking": false,
@@ -4495,7 +4495,7 @@
             "displayName": "거부목록사용자",
             "focusMode": false,
             "id": {
-              "$uuid": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+              "$uuid": "f4111111-0000-4000-8000-0000000000d4"
             },
             "inMatch": false,
             "isWorking": false,
@@ -4523,7 +4523,7 @@
             "displayName": "씨앗다섯",
             "focusMode": false,
             "id": {
-              "$uuid": "785b5732-75fe-4a71-931a-2e3f06e63505"
+              "$uuid": "78111111-0000-4000-8000-0000000000e5"
             },
             "inMatch": false,
             "isWorking": false,
@@ -4534,10 +4534,10 @@
             "badge": null,
             "capable": false,
             "character": null,
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "focusMode": false,
             "id": {
-              "$uuid": "3e240c02-8972-478e-a674-014f498a641b"
+              "$uuid": "3e111111-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
             "isWorking": false,
@@ -4548,10 +4548,10 @@
             "badge": null,
             "capable": false,
             "character": null,
-            "displayName": "코덱스토큰도둑지유",
+            "displayName": "코코넛나무밑호랑이",
             "focusMode": false,
             "id": {
-              "$uuid": "544e3837-f01c-4560-b82f-4d44c269f044"
+              "$uuid": "54111111-0000-4000-8000-0000000000c3"
             },
             "inMatch": false,
             "isWorking": false,
@@ -5596,10 +5596,10 @@
             "badge": null,
             "capable": false,
             "character": null,
-            "displayName": "abto.app",
+            "displayName": "acorn-01",
             "focusMode": false,
             "id": {
-              "$uuid": "267a3495-643c-40cc-b1a7-14967166eae1"
+              "$uuid": "26111111-0000-4000-8000-0000000000a1"
             },
             "inMatch": false,
             "isWorking": false,
@@ -5613,7 +5613,7 @@
             "displayName": "거부목록사용자",
             "focusMode": false,
             "id": {
-              "$uuid": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
+              "$uuid": "f4111111-0000-4000-8000-0000000000d4"
             },
             "inMatch": false,
             "isWorking": false,
@@ -5641,7 +5641,7 @@
             "displayName": "씨앗다섯",
             "focusMode": false,
             "id": {
-              "$uuid": "785b5732-75fe-4a71-931a-2e3f06e63505"
+              "$uuid": "78111111-0000-4000-8000-0000000000e5"
             },
             "inMatch": false,
             "isWorking": false,
@@ -5652,10 +5652,10 @@
             "badge": null,
             "capable": false,
             "character": null,
-            "displayName": "코덱스토큰도둑예은",
+            "displayName": "코코넛나무밑다람쥐",
             "focusMode": false,
             "id": {
-              "$uuid": "3e240c02-8972-478e-a674-014f498a641b"
+              "$uuid": "3e111111-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
             "isWorking": false,
@@ -5666,10 +5666,10 @@
             "badge": null,
             "capable": false,
             "character": null,
-            "displayName": "코덱스토큰도둑지유",
+            "displayName": "코코넛나무밑호랑이",
             "focusMode": false,
             "id": {
-              "$uuid": "544e3837-f01c-4560-b82f-4d44c269f044"
+              "$uuid": "54111111-0000-4000-8000-0000000000c3"
             },
             "inMatch": false,
             "isWorking": false,

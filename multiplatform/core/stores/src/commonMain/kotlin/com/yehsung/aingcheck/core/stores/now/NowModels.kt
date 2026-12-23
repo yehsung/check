@@ -172,6 +172,12 @@ object NowText {
     const val pcWorkCaption = "PC에서 연 근무예요 · 여기서 끝낼 수도 있어요"
     const val pushOffWarning = "알림이 꺼져 있어 확인 알림 없이 근무가 끝날 수 있어요"
 
+    /** 〔판 16 · 12-18 24번 · #d_No2YTDbLRzGz〕 앱 알림은 켜져 있는데 '근무 확인' 알림 종류만 꺼졌다(안드로이드 채널) — 같은 경고 자리 한 줄. */
+    const val workCheckOffWarning = "확인 알림이 꺼져 있어 근무가 저절로 끝날 수 있어요"
+
+    /** 〔판 16 · 12-18 2번 · #d_xFMCxcpAnMct〕 '아직 근무 중이에요?'에 답하는 신호를 끝내 못 보냈다(다시 보내기는 계속 — 아이폰과 같은 글). */
+    const val workCheckUnsent = "근무 확인을 보내지 못했어요. 연결되면 다시 보낼게요"
+
     /** 〔B4〕 설정 '근무' 묶음 머리(폰). 주간 목표 줄이 있으면 이 묶음 안에 선다. */
     const val settingsWorkSection = "근무"
 
@@ -182,8 +188,28 @@ object NowText {
         "폰에서 연 근무는 폰을 잠가도 이어지고, 앱을 오래 열지 않으면 확인 알림을 보내요",
         "맥 · PC에서 연 근무도 지금 탭에서 끝낼 수 있어요",
     )
+    /**
+     * 〔판 16 · 12-18 기능 조사 13번 · #d_MUNlmJyt8KUW〕 근무가 저절로 끝난 '언제 · 왜' 한 줄(지금 탭 근무 단추 아래 — 근무 안 함일 때만).
+     * 글은 서버 계약(맥 0.4.8 WorkEndNote) 그대로 · 모르는 까닭은 아이폰과 같게 '…에 근무가 저절로 끝났어요'로 접는다.
+     */
+    fun autoEnded(reason: String, time: String): String = when (reason) {
+        "sleep" -> "잠자기로 ${time}에 자동 종료됐어요"
+        "away" -> "자리 비움으로 ${time}에 자동 종료됐어요"
+        "long_session" -> "장시간 미확인으로 ${time}에 자동 종료됐어요"
+        "abandoned" -> "연결이 끊겨 ${time}에 자동 종료됐어요"
+        "phone_no_reply" -> "확인 알림에 답이 없어 ${time}에 자동 종료됐어요"
+        else -> "${time}에 근무가 저절로 끝났어요"
+    }
+
     fun idleClosed(time: String?): String =
         if (time == null) "앱을 오래 열지 않아 근무를 끝냈어요" else "앱을 오래 열지 않아 ${time}에 근무를 끝냈어요"
+
+    /** 〔판 16 · 12-18 20번 · #d_vnQh4V5j2mGO〕 든 그룹 없이 가입 요청이 살아 있으면 개인 카드 맨 위 한 줄(아이폰과 같은 글). */
+    fun pendingJoin(name: String, others: Int): String =
+        if (others <= 0) "$name 그룹 승인 기다리는 중" else "$name 그룹 외 ${others}곳 승인 기다리는 중"
+
+    /** 요청한 그룹 이름을 하나도 모를 때(아이폰이 정한 글). */
+    fun pendingJoinUnnamed(count: Int): String = "그룹 ${count}곳 승인 기다리는 중"
 
     // ---------------------------------------------------------------- 〔판 10 · WP-06〕 그룹 모드(B안 — layout-B.md)
 
@@ -218,7 +244,7 @@ object NowText {
     /** 〔다음 판〕 카드 그룹 이름(▾) 단추의 누르기 설명(TalkBack — 아이폰 `GroupsText.pickerHint`). */
     const val pickerHint = "그룹 바꾸기"
 
-    /** 칩 톡백 "소마 15기, 안 읽은 대화 12개". */
+    /** 칩 톡백 "호두 연구소, 안 읽은 대화 12개". */
     fun groupChipSpoken(name: String, unread: Long): String = if (unread > 0) "$name, 안 읽은 대화 ${unread}개" else name
 
     const val personalGuideTitle = "그룹에 들면 같이 일하는 사람이 여기 보여요"
@@ -282,7 +308,18 @@ data class NowPhoneSession(
     val origin: NowWorkOrigin,
     val checkAt: SwiftDate? = null,
     val checkAfterSeconds: Int? = null,
-)
+) {
+    /**
+     * 〔판 16 · 12-18 기능 조사 5번 · #d_MLDlyb896lxD〕 폰이 연 근무가 늦어도 끝나는 때 — 다음 확인 시각 + 10분(서버가 그때 답 없는 근무를 닫는다).
+     * 위젯이 이 시각에서 센 시간을 멈춘다(아이폰 `NowPhoneSession.latestEnd` 와 같은 값). 폰이 연 근무가 아니거나 확인 시각을 모르면 null.
+     */
+    val latestEnd: SwiftDate?
+        get() = if (origin == NowWorkOrigin.phone) checkAt?.addingTimeInterval(CHECK_GRACE_SECONDS) else null
+
+    companion object {
+        const val CHECK_GRACE_SECONDS: Double = 600.0
+    }
+}
 
 /**
  * `fetchOwnMembership` 의 결과(주 팀 하나). 〔판 10 · WP-06〕 group 모드에서는 **고른 그룹**(세션 프로필 `team_mine` 줄)에서 만든다 —
@@ -395,6 +432,42 @@ object NowTimeMath {
 
 /** 우리 팀 상태를 화면이 어떻게 그릴지(loading 스피너 · failed "불러오지 못했어요" · loaded). */
 enum class NowLoadState { loading, failed, loaded }
+
+/**
+ * 〔판 16 · 12-18 7번 · #d_WJWEMxsoQfXr〕 근무 단추 아래 안내가 맞는 상태. 세운 뒤 근무 상태가 바뀌었는데(맥에서 끝냄 포함) 바뀐 상태가 그 글과
+ * 어긋나거나, KST 날짜가 넘어가면 보이지 않는다(아이폰과 같은 규칙). true = 근무 중에 맞는 글 · false = 근무 안 함에 맞는 글 · null = 상태가 바뀌면 걷는 글.
+ * 세울 때 카드가 아직 옛 상태여도(곧 새로 읽힌다) 새로 읽은 상태가 글과 맞으면 그대로 둔다.
+ */
+/**
+ * 〔판 16 · 12-18 20번〕 개인 카드 맨 위 한 줄 — 가장 최근 가입 요청의 그룹 이름(이름 없는 요청은 건너뜀) · 둘 이상이면 '외 N곳'.
+ * 이름을 하나도 모르면 '그룹 N곳 승인 기다리는 중'. 요청이 없으면 null.
+ */
+object NowPendingJoin {
+    fun line(requests: List<com.yehsung.aingcheck.core.wire.models.GroupOutgoingRequest>): String? {
+        if (requests.isEmpty()) return null
+        val latest = requests.filter { !it.name.isNullOrBlank() }.maxByOrNull { it.createdAt.orEmpty() }
+            ?: return NowText.pendingJoinUnnamed(requests.size)
+        return NowText.pendingJoin(latest.name!!.trim(), requests.size - 1)
+    }
+}
+
+object NowWorkNoticeRules {
+    private val whileWorking: Set<String> = setOf(NowText.workStarted, NowText.workResumed, NowText.alreadyWorking, NowText.alreadyWorkingOnMac, NowText.stopFailed)
+    private val whileIdle: Set<String> = setOf(
+        NowText.workStopped, NowText.alreadyStopped, NowText.startFailed, NowText.workNeedsTeam, NowText.workNeeds(true), NowText.idleClosed(null),
+    )
+    private val idleClosedPrefix = "앱을 오래 열지 않아 "
+
+    fun expectedOpen(text: String): Boolean? = when {
+        text in whileWorking -> true
+        text in whileIdle || text.startsWith(idleClosedPrefix) -> false
+        else -> null
+    }
+
+    /** 지금 보여도 되는가. [seenOpen] = 세울 때의 근무 상태. */
+    fun visible(expectedOpen: Boolean?, setDay: String?, seenOpen: Boolean, isOpen: Boolean, today: String): Boolean =
+        (setDay == null || setDay == today) && (isOpen == seenOpen || expectedOpen == isOpen)
+}
 
 object NowFormat {
     private fun pad2(n: Int): String = n.toString().padStart(2, '0')

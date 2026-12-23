@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.core.stores.messages.MobileLoadText
+import com.yehsung.aingcheck.core.stores.me.SuspensionAppeal
+import androidx.compose.ui.platform.testTag
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
@@ -79,6 +81,43 @@ fun Modifier.glassEdge(shape: Shape): Modifier {
         .border(AingDimens.hairline, c.stroke, shape)
         .border(AingDimens.hairline, Brush.verticalGradient(0f to c.highlight, 0.22f to Color.Transparent), shape)
 }
+
+// ---------------------------------------------------------------- 'A 맑은 유리'(판 18)
+
+/**
+ * 투명도 줄이기(판 18 · 'A 맑은 유리' — 아이폰 '투명도 줄이기'와 같은 뜻). 켜지면 [liquidGlass] 가 지금의 불투명 surface + 테로 돌아간다.
+ * 안드로이드 껍데기가 '고대비 글자'(Settings.Secure high_text_contrast_enabled)로 넣는다 · 그 밖(시험 · Windows)은 꺼짐.
+ */
+val LocalReduceTransparency = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
+ * 〔판 18 · 'A 맑은 유리' #d_RpQeZ6JCynLY〕 화면 위에 **떠서 내용이 밑으로 지나가는 것만** 유리 — 목록 줄 · 카드 · 말풍선 · 게임 칸은 불투명 그대로.
+ * 바탕 [AingColors.glass](밝음 70% · 어두움 74% surface) + 1dp 밝은 테(위 빛이 위에서 아래로 테 색으로 잦아든다). 그림자 없음.
+ * 안드로이드는 뒤 내용 흐림을 쓰지 않는다(Compose 에 배경 흐림이 없고 바깥 라이브러리를 들이지 않는다) — 모든 판 · 두 모드가 같은 반투명.
+ * [dense] 면 바탕만 불투명 surface(글이 있거나 밑으로 말풍선이 지나가는 떠 있는 판 — 아래 까닭) · 테 · 모양 · 자리는 같다.
+ * [LocalReduceTransparency] 면 불투명 surface + [glassEdge].
+ */
+@Composable
+fun Modifier.liquidGlass(shape: Shape, edge: Color? = null, dense: Boolean = false): Modifier {
+    val c = AingTheme.colors
+    if (LocalReduceTransparency.current) {
+        return this.background(c.surface, shape).then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier.glassEdge(shape))
+    }
+    return this
+        .background(if (dense) c.surface else c.glass, shape)
+        .border(1.dp, edge?.let { Brush.verticalGradient(listOf(it, it)) } ?: Brush.verticalGradient(0f to c.highlight, 0.55f to c.stroke, 1f to c.stroke), shape)
+}
+
+/*
+ * 〔판 18 · 맑은 유리 · 모바일 디자인 확인 12-20〕 안드로이드는 흐림이 없어 바탕은 불투명이고, 떠 있는 모양과 자리만 아이폰과 같다.
+ * 아이폰 유리는 밑을 흐려 글이 섞이지 않지만 안드로이드는 90% 로도 밑 말풍선 글이 비쳐(G2 · G8 그림) 아래 여섯은 `liquidGlass(dense = true)`(surface + 1dp 테):
+ * 글이 있는 판 넷(확성기 띠 · 메시지 알림 띠 · 부르기 목록 · 이모티콘 시트) + 밑으로 말풍선이 지나가는 둘(대화 입력 알약 · 떠 있는 '새 글' 단추).
+ * 밑으로 지나가는 게 없는 머리 알약 · 루비 · 설정 원만 [AingColors.glass] 반투명.
+ */
+
+/** 〔판 18 · 맑은 유리 3번〕 이모티콘 시트의 바탕 — 불투명 바탕색(위 까닭: 흐림 없는 안드로이드에서 글 있는 판은 불투명). 칸 모양은 그대로. */
+@Composable
+fun liquidSheetColor(): Color = AingTheme.colors.background
 
 /** 누름을 받는 자리의 눌림 상태(불투명도 75% 를 바로 — 이징 없음). */
 @Composable
@@ -244,6 +283,8 @@ fun GlassIconButton(
     size: Dp = AingDimens.minimumTarget,
     isBusy: Boolean = false,
     dimmed: Boolean = false,
+    /** 〔판 18 · 맑은 유리〕 떠 있는 자리(나 탭 설정)만 유리 원 — 게임 판 · 시트 머리는 거짓(불투명 그대로). */
+    liquid: Boolean = false,
 ) {
     val c = AingTheme.colors
     val (source, pressed) = rememberPress()
@@ -255,7 +296,8 @@ fun GlassIconButton(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(size).alpha(if (pressed && enabled) PRESSED_ALPHA else 1f).clip(CircleShape).background(c.surface, CircleShape).glassEdge(CircleShape),
+            Modifier.size(size).alpha(if (pressed && enabled) PRESSED_ALPHA else 1f).clip(CircleShape)
+                .then(if (liquid) Modifier.liquidGlass(CircleShape) else Modifier.background(c.surface, CircleShape).glassEdge(CircleShape)),
             contentAlignment = Alignment.Center,
         ) {
             if (isBusy) {
@@ -519,13 +561,15 @@ fun SheetHeader(
     closeEnabled: Boolean = true,
     closeModifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
+    /** 〔판 18 · 맑은 유리〕 유리 시트(이모티콘 고르기) 안에서만 ✕ 도 유리 원 — 불투명 시트 안에서는 그대로. */
+    liquid: Boolean = false,
 ) {
     val c = AingTheme.colors
     Box(modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp)) {
         GlassIconButton(
             AppIcon.Close, closeLabel, onClose,
             modifier = Modifier.align(Alignment.CenterStart).then(closeModifier),
-            enabled = closeEnabled, iconSize = 17.dp, size = 36.dp,
+            enabled = closeEnabled, iconSize = 17.dp, size = 36.dp, liquid = liquid,
         )
         if (title.isNotEmpty() || subtitle != null) {
             Column(
@@ -722,7 +766,11 @@ fun EmptyState(
 /** 안내 뜻(C21): info 는 회색 · warning 앰버 · error 빨강 — 기호만 뜻 색, 글은 label2(정보색 파랑 없앰). */
 enum class NoticeTone { Info, Warning, Error }
 
-/** 줄 안 안내(C21): 바탕 없는 한 줄 · 기호 16 · 13/500 label2. [mergesText] 는 읽는 말을 한 덩이로 묶을지(옛 키트마다 달랐다 — 그대로 옮긴다). */
+/**
+ * 줄 안 안내(C21): 바탕 없는 한 줄 · 기호 16 · 13/500 label2. [mergesText] 는 읽는 말을 한 덩이로 묶을지(옛 키트마다 달랐다 — 그대로 옮긴다).
+ * 〔판 16 다음 · A15〕 끝에 작은 단추 하나([action] · [onAction]). 따로 주지 않아도, 정지 중([LocalSuspensionAppeal])이고 글이 '정지로 막혔다' 한 줄
+ * ([SuspensionAppeal.blockedLines])이면 [이의 신청]이 저절로 선다 — 메시지 · 대결 · 그룹 화면을 하나하나 고치지 않는다.
+ */
 @Composable
 fun InlineNotice(
     text: String,
@@ -730,6 +778,8 @@ fun InlineNotice(
     tone: NoticeTone = NoticeTone.Info,
     textStyle: TextStyle = AingType.type13,
     mergesText: Boolean = true,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     val c = AingTheme.colors
     val (icon, tint) = when (tone) {
@@ -737,13 +787,25 @@ fun InlineNotice(
         NoticeTone.Warning -> AppIcon.WarningFill to c.pending
         NoticeTone.Error -> AppIcon.ErrorFill to c.danger
     }
+    val appeal = LocalSuspensionAppeal.current
+    val button: Pair<String, () -> Unit>? = when {
+        action != null && onAction != null -> action to onAction
+        appeal != null && text in SuspensionAppeal.blockedLines -> SuspensionAppeal.action to appeal
+        else -> null
+    }
     Row(
-        modifier.fillMaxWidth().padding(vertical = 4.dp).then(if (mergesText) Modifier.semantics(mergeDescendants = true) {} else Modifier),
+        modifier.fillMaxWidth().padding(vertical = 4.dp).then(if (mergesText && button == null) Modifier.semantics(mergeDescendants = true) {} else Modifier),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = if (button == null) Alignment.Top else Alignment.CenterVertically,
     ) {
         AingIcon(icon, contentDescription = null, size = 16.dp, tint = tint, modifier = Modifier.padding(top = 1.dp))
         Text(text, style = textStyle, color = c.label2, modifier = Modifier.weight(1f))
+        if (button != null) {
+            AingButton(
+                button.first, button.second, Modifier.testTag(SuspensionAppealTags.ACTION),
+                kind = ButtonKind.Tinted, size = ButtonSize.Sm, maxLines = 1,
+            )
+        }
     }
 }
 
@@ -808,6 +870,8 @@ fun Toast(
     iconTint: Color? = null,
     /** 동작 단추에 거는 수식자(시험 꼬리표 자리). */
     actionModifier: Modifier = Modifier,
+    /** 그려진 글 배치(줄 수로 보이는 시간을 정하는 화면 — 확성기 배너 결과 한 줄 · SPEC §2-3 '두 줄이면 4초'). */
+    onTextLayout: ((androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null,
 ) {
     val c = AingTheme.colors
     val shape = RoundedCornerShape(AingDimens.radiusBand)
@@ -822,7 +886,7 @@ fun Toast(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) AingIcon(icon, contentDescription = null, size = 17.dp, tint = iconTint ?: c.label2)
-        Text(text, style = AingType.type15, color = c.label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(text, style = AingType.type15, color = c.label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), onTextLayout = onTextLayout)
         if (actionLabel != null && onAction != null) {
             AingButton(actionLabel, onAction, actionModifier, kind = ButtonKind.Plain, size = ButtonSize.Md, maxLines = 1)
         }

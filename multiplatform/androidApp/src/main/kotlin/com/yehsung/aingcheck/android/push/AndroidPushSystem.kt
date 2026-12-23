@@ -87,6 +87,9 @@ class AndroidPushSystem(
         FirebaseMessaging.getInstance().deleteToken()
     }
 
+    /** 〔판 16 · 24번〕 '근무 확인' 채널이 시스템에서 꺼졌다(채널이 아직 없으면 꺼진 것으로 치지 않는다). */
+    override fun isWorkCheckOff(): Boolean = NotificationChannels.isBlockedBySystem(context, AingChannel.WORK_CHECK) == true
+
     override fun removeAllDeliveredNotifications() {
         NotificationManagerCompat.from(context).cancelAll()
     }

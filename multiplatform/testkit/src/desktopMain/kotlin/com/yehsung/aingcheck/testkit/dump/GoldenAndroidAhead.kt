@@ -22,11 +22,19 @@ object GoldenAndroidAhead {
      */
     private fun isRegisterDevice(o: JsonObject): Boolean = "deviceId" in o && "pushPrefs" in o && "status" in o
 
+    /**
+     * 〔판 16 다음 · 미룬 B47〕 근무 세션 행(`WorkSessionRow`)의 `autoClosedReason`(저절로 끝난 까닭). 아이폰 1.0.27(ios-1027-c)이 같은 칸을 더했지만
+     * 골든을 뽑는 이 가지의 Swift(main 바탕)에는 아직 없다. **값이 null 일 때만** 뺀다 — Swift 골든에 칸이 생기면 걷는다.
+     * 〔A09〕 알림 설정(`PushPrefs`)의 `reportDone`(신고 검토 끝 알림 — 안드로이드는 '제보 답장' 스위치를 바꿀 때만 싣는다)도 같은 까닭.
+     * 〔답장〕 메시지 줄 · 대화방 글 · 보내기 응답의 `replyTo`(원글 요약)도 같은 까닭.
+     */
+    private val nullOnlyKeys: Set<String> = setOf("autoClosedReason", "reportDone", "replyTo")
+
     /** 덤프 나무에서 [keys] 칸 · 기기 등록 응답의 빈 `reason` 을 뺀다(다른 칸 · 순서는 그대로). 〔GGL v2〕 일일 미션 `blocked` 는 앱에서 걷어 뺄 것이 없다. */
     fun strip(e: JsonElement): JsonElement = when (e) {
         is JsonObject -> JsonObject(
             e.filter { (k, v) ->
-                k !in keys && !(k == "reason" && v is JsonNull && isRegisterDevice(e))
+                k !in keys && !(k == "reason" && v is JsonNull && isRegisterDevice(e)) && !(k in nullOnlyKeys && v is JsonNull)
             }.mapValues { (_, v) -> strip(v) },
         )
         is JsonArray -> JsonArray(e.map(::strip))

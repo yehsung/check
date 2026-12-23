@@ -51,7 +51,7 @@ object FirstRunGuideText {
     val pages: List<Page> = listOf(
         Page("work", AppIcon.ScheduleFill, CharacterMood.Working, "근무를 시작해요", "지금 탭에서 [근무 시작]을 누르면 그룹 사람들에게 '근무 중'으로 보여요. 맥 앱에서 시작해도 같아요."),
         Page("group", AppIcon.GroupsFill, CharacterMood.Plain, "그룹에 들어가요", "초대 코드를 넣거나 공개 그룹을 찾아 들어가면 함께 일하는 사람들이 지금 탭에 보여요."),
-        Page("message", AppIcon.ChatBubbleFill, CharacterMood.Plain, "메시지를 주고받아요", "1:1 대화와 그룹 대화방에서 이야기하고, 콕 찔러 가볍게 인사할 수 있어요."),
+        Page("message", AppIcon.ChatBubbleFill, CharacterMood.Plain, "메시지를 주고받아요", "1:1 대화와 그룹 대화방에서 이야기하고, 맥 앱에서는 콕 찔러 가볍게 인사할 수 있어요."),
         Page("notify", AppIcon.NotificationsFill, CharacterMood.Plain, "알림을 켜 두세요", "새 메시지와 대결 신청, 근무 확인 알림을 놓치지 않아요."),
     )
 

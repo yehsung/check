@@ -502,8 +502,8 @@ func codexClampsCumulativeResetToZeroDelta() {
 }
 
 // (핵심·프로덕션 정정) 파일의 첫 관측 누적치는 "이번에 쓴 양"이 아니라 직전 세션에서 이어받은 카운터다 — 델타를 만들지
-// 않고 기준선만 세운다. v0.2.30 진단 계측이 회수한 실측: 실사용자 2인의 rollout 이 파일당 평균 6.6억/4.2억 토큰에서
-// '시작'했고(dup 0 / drop 0), 파일마다 기준선을 0 으로 잡은 옛 산식이 그 전액을 이번 달 델타로 계상해 앱값의 37%/59%가
+// 않고 기준선만 세운다. v0.2.30 진단으로 본 모양: rollout 이 파일마다 수억 토큰에서
+// '시작'했고(dup 0 / drop 0), 파일마다 기준선을 0 으로 잡은 옛 산식이 그 전액을 이번 달 델타로 계상해 앱값의 절반 가까이가
 // 이월분이었다. 여기선 그 모양(큰 시작 누적 + 작은 실사용 10,000)을 그대로 재현해 월 합계가 실사용분뿐인지 못 박는다.
 @Test
 func codexFirstEventSetsBaselineSoCarriedOverCumulativeIsNotCounted() {
@@ -915,11 +915,11 @@ func codexStatesFromSchemaVersion2CacheAreDiscardedToForceCorrectiveReparse() {
     // (그래서 이 테스트는 '옛 튜플이라 디코드 실패'가 아니라 버전 비교 그 자체를 못 박는다).
     let v2JSON = """
     {"claudeFileStates":{"/a/b.jsonl":[10,999,8]},"claudeEntries":{"msg\\u0000req":[20260722103000,1,2,3,4]},\
-    "codexFileStates":{"/p/rollout.jsonl":[10,20,30,665000000,"2026-07",96805065798,"2026-07-14",42]},\
+    "codexFileStates":{"/p/rollout.jsonl":[10,20,30,665000000,"2026-07",90000000000,"2026-07-14",42]},\
     "codexSchemaVersion":2}
     """
     let decoded = try! JSONDecoder().decode(TokenUsageCache.self, from: Data(v2JSON.utf8))
-    #expect(decoded.codexFileStates.isEmpty)                  // 부풀어 박힌 monthContribTotal(96,805,065,798)을 안 물려받는다
+    #expect(decoded.codexFileStates.isEmpty)                  // 부풀어 박힌 monthContribTotal(90,000,000,000)을 안 물려받는다
     #expect(decoded.claudeFileStates["/a/b.jsonl"] != nil)    // Claude 상태는 보존(재스캔 비용 없음)
     #expect(decoded.claudeEntries["msg\u{0}req"]?.input == 1)
     #expect(TokenUsageCache.currentCodexSchemaVersion >= 3)   // 2 이하로 되돌리면 위 폐기가 일어나지 않는다
@@ -957,7 +957,7 @@ func codexFileProgressRoundTripsEventAttributionFields() {
 func codexStatesFromSchemaVersion3CacheAreDiscardedForArchiveAwareReparse() throws {
     let v3JSON = """
     {"claudeFileStates":{"/a/b.jsonl":[10,999,8]},"claudeEntries":{"msg\\u0000req":[20260722103000,1,2,3,4]},\
-    "codexFileStates":{"/p/rollout.jsonl":[10,20,30,665000000,"2026-07",96805065798,"2026-07-14",42]},\
+    "codexFileStates":{"/p/rollout.jsonl":[10,20,30,665000000,"2026-07",90000000000,"2026-07-14",42]},\
     "codexSchemaVersion":3}
     """
     // 게이트가 없으면 옛 8원소 튜플을 새 형식으로 디코드하다 던진다(문자열 자리에 숫자) — 그 경우 여기서 실패로 기록된다.

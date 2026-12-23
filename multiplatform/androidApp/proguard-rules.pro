@@ -27,3 +27,9 @@
 -keep class com.yehsung.aingcheck.android.generated.ProdConfig { public static final java.lang.String *; }
 # 판 신원(K4)은 AppContainer 가 쓰지만 kotlinc 가 상수를 접어 넣어 클래스가 남지 않는다. 빼면(실측) dex.buildIdentity 가 빨갛다.
 -keep class com.yehsung.aingcheck.android.generated.BuildIdentity { public static final java.lang.String *; }
+# ---------- 산타 보스전 웹뷰 다리(12-21) ----------
+# 웹이 `SantaAndroid.post(글)` 로 부르는 자바 다리 메서드 이름을 지킨다. 빼면 R8 이 이름을 바꿔(또는 쓰는 곳이 없다고 지워) 출시 판에서만
+# 웹 → 앱 글이 끊긴다(시작 · 잡기 · 닫기가 아무 일도 안 한다). 붙은 표식(@JavascriptInterface)이 있는 메서드만 — 다른 것은 그대로 줄인다.
+-keepclassmembers class com.yehsung.aingcheck.android.screens.games.santa.** {
+    @android.webkit.JavascriptInterface <methods>;
+}

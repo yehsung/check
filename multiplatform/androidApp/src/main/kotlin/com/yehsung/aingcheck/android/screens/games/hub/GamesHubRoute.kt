@@ -18,6 +18,7 @@ import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBoardFacts
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBumpSoccer
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubGroup
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubSanta
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank
 import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHub
 import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHubGroupScreen
@@ -50,6 +51,8 @@ object GamesRoutes {
         GamesDestination.BumpSoccer -> Dest.BumpSoccer
         // 아잉 탱크(12-07). 카드는 폰 조립만 세운다(GamesHubTank — 데스크톱 · Windows 창엔 입구가 없다).
         GamesDestination.Tank -> Dest.Tank
+        // 아잉 탱크 1:1(12-18). 칸은 스토어가 있고 서버 문이 열렸을 때만 선다(스위치 tank_duel 이 꺼지면 숨는다).
+        GamesDestination.TankDuel -> Dest.TankDuel
     }
 
     /**
@@ -89,6 +92,7 @@ fun GamesHubRoute(
     modifier: Modifier = Modifier,
     bumpSoccer: GamesHubBumpSoccer? = null,
     tank: GamesHubTank? = null,
+    santa: GamesHubSanta? = null,
 ) {
     PhoneGamesHub(
         store = store,
@@ -101,6 +105,7 @@ fun GamesHubRoute(
         contentBottom = LocalShellContentBottom.current,
         bumpSoccer = bumpSoccer,
         tank = tank,
+        santa = santa,
     )
 }
 

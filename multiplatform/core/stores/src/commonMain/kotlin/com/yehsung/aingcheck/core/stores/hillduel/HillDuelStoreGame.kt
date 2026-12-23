@@ -292,7 +292,8 @@ private fun HillDuelStore.reportStep(g: HillGame, m: HillDuelMatch, now: Double,
                 pollStateFromLoop(now)
             }
         }
-        HillGame.EndReason.timeUp, HillGame.EndReason.crashed, HillGame.EndReason.courseEnd, HillGame.EndReason.quit -> {
+        HillGame.EndReason.timeUp, HillGame.EndReason.crashed, HillGame.EndReason.courseEnd, HillGame.EndReason.quit,
+        HillGame.EndReason.pit -> {
             // 3분 — 마지막 거리를 곧바로 한 번, 서버가 덜 적었으면 유예 안에서 다시. 그 뒤로는 1초마다 state(계약 §6-5 grace_end 뒤).
             val graceEnd = start + m.limitS + 3
             if (!endReportSent && since >= HillDuelTiming.REPORT_FLOOR_SECONDS) {

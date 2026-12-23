@@ -132,6 +132,8 @@ data class MessagesPendingOutgoing(
     val body: String,
     val createdAt: SwiftDate,
     val state: State,
+    /** 〔판 16 다음 · 답장〕 답장으로 보내는 중이면 기기가 쥔 원글 요약(보내는 중 말풍선이 곧바로 원글을 그린다 · 보낸 뒤엔 서버 값이 이긴다). */
+    val replyTo: com.yehsung.aingcheck.core.wire.models.ChatReplyTo? = null,
 ) {
     sealed interface State {
         /** 서버 왕복 중. */

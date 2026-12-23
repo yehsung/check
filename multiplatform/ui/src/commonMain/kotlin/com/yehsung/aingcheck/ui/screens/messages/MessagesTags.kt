@@ -7,6 +7,9 @@ object MessagesTags {
     const val NAMEPLATE = "messages-nameplate"
     const val LIST_SCREEN = "messages-list"
     const val MARK_ALL_READ = "messages-mark-all-read"
+    /** 〔판 18 · 맑은 유리〕 목록 머리 유리 알약 · 그 안 ⋯ 단추. */
+    const val HEADER_PILL = "messages-header-pill"
+    const val HEADER_MORE = "messages-header-more"
     const val LIST_SUBTITLE = "messages-list-subtitle"
     const val MEGAPHONE_BUTTON = "messages-megaphone"
     const val NEW_CONVERSATION_BUTTON = "messages-new-conversation"
@@ -33,6 +36,8 @@ object MessagesTags {
     const val REACTION_NOTICE = "conversation-reaction-notice"
 
     const val COMPOSER_FIELD = "composer-field"
+    /** 〔판 18 · 맑은 유리〕 떠 있는 입력 알약(1:1 · 그룹 대화방). */
+    const val COMPOSER_PILL = "composer-pill"
     const val SEND = "composer-send"
     const val COUNTER = "composer-counter"
     const val SEND_NOTICE = "composer-send-notice"
@@ -45,7 +50,6 @@ object MessagesTags {
     const val NEW_CONVERSATION_SHEET = "new-conversation-sheet"
     const val NEW_CONVERSATION_SEARCH = "new-conversation-search"
     /** 지난 확성기(판 9) — 작성 시트의 문 · 페이지 · 줄 · 더 보기. */
-    const val MEGAPHONE_FEED_ENTRY = "megaphone-feed-entry"
     /** 대화 맨 위 '이전 대화 더 보기' 줄(판 9). */
     const val OLDER_ROW = "conversation-older-row"
     const val MEGAPHONE_FEED_PAGE = "megaphone-feed-page"

@@ -1,6 +1,10 @@
 import Foundation
 
-// MARK: - 되감기 입력 장(frame) 부호화 v1 — 실시간 1:1 공용(아잉 박치기 축구 · 뒷날 탱크)
+// MARK: - 되감기 입력 장(frame) 부호화 v1 · v2 — 실시간 1:1 공용(아잉 박치기 축구 v1 · 아잉 탱크 1:1 v2)
+//
+// v2(12-18, 탱크 1:1): 글자 모양 · 규칙은 v1 과 같고 `"v":2` 이며 **갈래 0 값이 0…8191**(이동 4비트 + 겨눔 8비트 + 겨눔 유효 1비트)이다.
+// 갈래 1 은 v1 과 같이 0…3. `ls:tank_duel:` 토픽에서만 쓴다 — 축구 장은 v1 그대로라 이미 나간 앱은 영향이 없다.
+// 골든: `contract/golden/tank-duel/wire.json`.
 //
 // 정본: `.claude/minigames-1206/soccer/v2/NET.md` §3.6 · 비트 기준 `soccer/v2/wire/wire_codec.py`(파이썬 참조).
 // 골든: `contract/golden/bump-soccer/wire.json`(글자 ↔ 값 · 버리는 장). 안드로이드는 이 파일과 골든만 보고 옮긴다.
@@ -26,9 +30,9 @@ import Foundation
 /// 갈래 하나의 이어진 입력 칸. `start` 걸음부터 `values.count` 칸.
 package struct LockstepWireRun: Equatable, Hashable, Sendable {
     package var start: Int64
-    package var values: [UInt8]
+    package var values: [UInt16]
 
-    package init(start: Int64, values: [UInt8]) {
+    package init(start: Int64, values: [UInt16]) {
         self.start = start
         self.values = values
     }
@@ -50,8 +54,10 @@ package struct LockstepCheckpoint: Equatable, Hashable, Sendable {
 
 /// 입력 장 하나(풀린 값). 갈래는 늘 둘 — 뜻은 게임이 정한다(축구: 0 = 좌·우, 1 = 점프·차기).
 package struct LockstepWireFrame: Equatable, Hashable, Sendable {
-    /// 장 판 번호(`v`). 다르면 받는 쪽이 버린다.
+    /// 장 판 번호(`v`) — v1(축구). 받는 쪽은 1 · 2 만 읽고, 세션은 자기 판과 다른 장을 버린다.
     package static let version: Int64 = 1
+    /// 넓은 장(탱크 1:1 — 갈래 0 값 0…8191).
+    package static let wideVersion: Int64 = 2
     /// broadcast 이벤트 이름(서버 `state.frames.event`).
     package static let event = "in"
     /// 한 갈래 최대 칸.
@@ -76,9 +82,13 @@ package struct LockstepWireFrame: Equatable, Hashable, Sendable {
     package var edge: LockstepWireRun
     /// 체크포인트(`k`, 없으면 nil).
     package var checkpoint: LockstepCheckpoint?
+    /// 이 장의 판(`v`, 1 · 2).
+    package var wireVersion: Int64
 
     package init(side: Int64, seq: Int64, cur: Int64, lead10: Int64, echo: Int64, holdMs: Int64, acks: [Int64],
-                 held: LockstepWireRun, edge: LockstepWireRun, checkpoint: LockstepCheckpoint? = nil) {
+                 held: LockstepWireRun, edge: LockstepWireRun, checkpoint: LockstepCheckpoint? = nil,
+                 wireVersion: Int64 = LockstepWireFrame.version) {
+        self.wireVersion = wireVersion
         self.side = side
         self.seq = seq
         self.cur = cur
@@ -96,7 +106,7 @@ package struct LockstepWireFrame: Equatable, Hashable, Sendable {
 package enum LockstepWireRejection: String, Error, Equatable, Hashable, Sendable {
     /// JSON 이 아니거나 객체가 아님.
     case notObject
-    /// `v` 가 1 이 아님.
+    /// `v` 가 1 · 2 가 아님.
     case version
     /// 필수 칸이 없거나 정수 · 모양이 틀림.
     case field
@@ -113,8 +123,13 @@ package enum LockstepWireRejection: String, Error, Equatable, Hashable, Sendable
 }
 
 package enum LockstepWire {
-    /// 칸 값 상한(2비트).
-    package static let maxValue: UInt8 = 3
+    /// 칸 값 상한(2비트) — v1 두 갈래 · v2 갈래 1.
+    package static let maxValue: UInt16 = 3
+    /// v2 갈래 0 값 상한(13비트).
+    package static let wideHeldMax: UInt16 = 8_191
+
+    /// 장 판의 갈래 0 상한(모르는 판은 v1 값).
+    package static func heldMax(version: Int64) -> UInt16 { version == LockstepWireFrame.wideVersion ? wideHeldMax : maxValue }
     /// 정수 칸의 크기 상한(±2^40 — 걸음 · 장 번호가 닿을 수 없는 크기. JSON 정밀도 2^53 안).
     package static let magnitudeLimit: Int64 = 1 << 40
 
@@ -125,7 +140,7 @@ package enum LockstepWire {
         let held = clipped(frame.held)
         let edge = clipped(frame.edge)
         precondition(frame.acks.count == 2, "받은 끝은 갈래마다 하나 — 둘")
-        var out = "{\"v\":\(LockstepWireFrame.version),\"s\":\(frame.side),\"q\":\(frame.seq),\"c\":\(frame.cur),\"m\":\(frame.lead10),"
+        var out = "{\"v\":\(frame.wireVersion),\"s\":\(frame.side),\"q\":\(frame.seq),\"c\":\(frame.cur),\"m\":\(frame.lead10),"
         out += "\"e\":\(frame.echo),\"h\":\(frame.holdMs),\"a\":[\(frame.acks[0]),\(frame.acks[1])],"
         out += "\"g\":[[\(held.start),\(held.end),\"\(rle(held.values))\"],[\(edge.start),\(edge.end),\"\(sparse(edge.values))\"]]"
         if let k = frame.checkpoint {
@@ -140,7 +155,7 @@ package enum LockstepWire {
         let held = clipped(frame.held)
         let edge = clipped(frame.edge)
         var p: [String: Any] = [
-            "v": LockstepWireFrame.version, "s": frame.side, "q": frame.seq, "c": frame.cur, "m": frame.lead10, "e": frame.echo,
+            "v": frame.wireVersion, "s": frame.side, "q": frame.seq, "c": frame.cur, "m": frame.lead10, "e": frame.echo,
             "h": frame.holdMs, "a": frame.acks,
             "g": [[held.start, held.end, rle(held.values)] as [Any], [edge.start, edge.end, sparse(edge.values)] as [Any]],
         ]
@@ -154,7 +169,7 @@ package enum LockstepWire {
     }
 
     /// 같은 값 이어짐 묶기: `값` 또는 `값x길이`(길이 ≥ 2).
-    package static func rle(_ values: [UInt8]) -> String {
+    package static func rle(_ values: [UInt16]) -> String {
         var parts: [String] = []
         var i = 0
         while i < values.count {
@@ -168,7 +183,7 @@ package enum LockstepWire {
     }
 
     /// 0 아닌 칸만 `칸차:값`.
-    package static func sparse(_ values: [UInt8]) -> String {
+    package static func sparse(_ values: [UInt16]) -> String {
         var parts: [String] = []
         for (i, v) in values.enumerated() where v != 0 { parts.append("\(i):\(v)") }
         return parts.joined(separator: ",")
@@ -182,17 +197,18 @@ package enum LockstepWire {
 
     // MARK: 읽기
 
-    /// 글자 → 장. 규칙 밖이면 까닭.
-    package static func decode(text: String) -> Result<LockstepWireFrame, LockstepWireRejection> {
+    /// 글자 → 장. 규칙 밖이면 까닭. `wireVersion` 은 이 채널이 받는 장 판(축구 1 · 탱크 2) — 다른 판은 `.version` 으로 버린다.
+    package static func decode(text: String, wireVersion: Int64 = LockstepWireFrame.version) -> Result<LockstepWireFrame, LockstepWireRejection> {
         guard let data = text.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .failure(.notObject) }
-        return decode(payload: object)
+        return decode(payload: object, wireVersion: wireVersion)
     }
 
     /// broadcast 본문 객체 → 장(소켓 길). `decode(text:)` 도 이 함수를 거친다 — 두 길이 같은 검사를 쓴다.
-    package static func decode(payload p: [String: Any]) -> Result<LockstepWireFrame, LockstepWireRejection> {
+    package static func decode(payload p: [String: Any],
+                               wireVersion: Int64 = LockstepWireFrame.version) -> Result<LockstepWireFrame, LockstepWireRejection> {
         guard let v = int(p["v"]) else { return .failure(p["v"] == nil ? .field : .version) }
-        guard v == LockstepWireFrame.version else { return .failure(.version) }
+        guard v == wireVersion, v == LockstepWireFrame.version || v == LockstepWireFrame.wideVersion else { return .failure(.version) }
         guard let s = int(p["s"]), let q = int(p["q"]), let c = int(p["c"]), let m = int(p["m"]), let e = int(p["e"]),
               let h = int(p["h"]), let a = p["a"] as? [Any], a.count == 2, let a0 = int(a[0]), let a1 = int(a[1]),
               let g = p["g"] as? [Any], g.count == 2, let g0 = g[0] as? [Any], let g1 = g[1] as? [Any],
@@ -202,7 +218,7 @@ package enum LockstepWire {
         else { return .failure(.field) }
         guard s == 0 || s == 1, q >= 0, c >= 0, e >= -1, h >= 0, a0 >= 0, a1 >= 0 else { return .failure(.range) }
         guard let n0 = runLength(start: s0, end: e0), let n1 = runLength(start: s1, end: e1) else { return .failure(.runLength) }
-        guard let v0 = unrle(c0, count: n0) else { return .failure(.rle) }
+        guard let v0 = unrle(c0, count: n0, maxValue: heldMax(version: v)) else { return .failure(.rle) }
         guard let v1 = unsparse(c1, count: n1) else { return .failure(.sparse) }
         var checkpoint: LockstepCheckpoint?
         if let kAny = p["k"] {
@@ -213,7 +229,7 @@ package enum LockstepWire {
         }
         return .success(LockstepWireFrame(side: s, seq: q, cur: c, lead10: m, echo: e, holdMs: h, acks: [a0, a1],
                                           held: LockstepWireRun(start: s0, values: v0), edge: LockstepWireRun(start: s1, values: v1),
-                                          checkpoint: checkpoint))
+                                          checkpoint: checkpoint, wireVersion: v))
     }
 
     /// 길이 0…128 · 시작 ≥ 1.
@@ -243,9 +259,9 @@ package enum LockstepWire {
         return Int64(s)
     }
 
-    /// RLE 풀기. 토큰 = 한 자리 값(0…3) 또는 `값x길이`(길이 ≥ 2). 풀어 낸 길이가 count 와 달라도 nil.
-    package static func unrle(_ s: String, count: Int) -> [UInt8]? {
-        var out: [UInt8] = []
+    /// RLE 풀기. 토큰 = 값(0…maxValue — v1 은 한 자리 0…3) 또는 `값x길이`(길이 ≥ 2). 풀어 낸 길이가 count 와 달라도 nil.
+    package static func unrle(_ s: String, count: Int, maxValue: UInt16 = LockstepWire.maxValue) -> [UInt16]? {
+        var out: [UInt16] = []
         out.reserveCapacity(count)
         if !s.isEmpty {
             for tok in s.split(separator: ",", omittingEmptySubsequences: false) {
@@ -257,22 +273,22 @@ package enum LockstepWire {
                     n = c
                 }
                 guard out.count + Int(n) <= count else { return nil }
-                out += Array(repeating: UInt8(v), count: Int(n))
+                out += Array(repeating: UInt16(v), count: Int(n))
             }
         }
         return out.count == count ? out : nil
     }
 
     /// 드문 풀기. 토큰 = `칸차:값`, 칸차 0…count−1 오름차순, 값 1…3.
-    package static func unsparse(_ s: String, count: Int) -> [UInt8]? {
-        var out = Array(repeating: UInt8(0), count: count)
+    package static func unsparse(_ s: String, count: Int) -> [UInt16]? {
+        var out = Array(repeating: UInt16(0), count: count)
         guard !s.isEmpty else { return out }
         var last: Int64 = -1
         for tok in s.split(separator: ",", omittingEmptySubsequences: false) {
             let parts = tok.split(separator: ":", omittingEmptySubsequences: false)
             guard parts.count == 2, let i = digits(parts[0]), let v = digits(parts[1]),
                   i > last, i < Int64(count), v >= 1, v <= Int64(maxValue) else { return nil }
-            out[Int(i)] = UInt8(v)
+            out[Int(i)] = UInt16(v)
             last = i
         }
         return out

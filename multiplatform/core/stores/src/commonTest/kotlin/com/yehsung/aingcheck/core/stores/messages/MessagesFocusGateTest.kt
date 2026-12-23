@@ -35,8 +35,8 @@ class MessagesFocusGateTest {
     /** 서버 실출력(재생 하네스 · 8칸 = 운영 20261108120500 적용 뒤 · 7칸 = 그 전). 8칸에서 집중을 켠 사람은 하나다. */
     private val directory8 = RepoFiles.readText("Tests/checkTests/Fixtures/directory-rpc/app_user_directory__draft_8col.json")
     private val directory7 = RepoFiles.readText("Tests/checkTests/Fixtures/directory-rpc/app_user_directory__current_7col.json")
-    private val focusedInFixture = "3e240c02-8972-478e-a674-014f498a641b"
-    private val notFocusedInFixture = "544e3837-f01c-4560-b82f-4d44c269f044"
+    private val focusedInFixture = "3e111111-0000-4000-8000-0000000000b2"
+    private val notFocusedInFixture = "54111111-0000-4000-8000-0000000000c3"
     private val senderFocusedReply = RepoFiles.readText("Tests/checkTests/Fixtures/sender-focus-rpc/send_message__sender_focused.json")
 
     /** 시험 조립: 메시지 서버 + 내 집중 GET + (있으면) 지금 탭 서버. 내 집중 응답은 [myFocus] 가 정한다. */

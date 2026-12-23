@@ -47,7 +47,7 @@ object MiniGameExposure {
      * ([GamesTakedown] — 지금은 언덕 드라이브)을 뺀다. 칸 · 오늘 순위 받기 · openScreen · `games/hill` 링크(GamesStore.routeStep) · MiniGameRoute 가
      * 모두 허브 목록 하나를 보므로 함께 빠진다. 증거 깃발([visible])과 엔진 · 골든 · 게임 시험은 그대로 돈다(다시 열 때 목록에서 빼면 그대로 돌아온다).
      */
-    val phoneVisible: List<MiniGameKind> get() = visible.filterNot { GamesTakedown.hides(it.rawValue) }
+    val phoneVisible: List<MiniGameKind> get() = visible.filterNot { GamesTakedown.hidesSolo(it.rawValue) }
 
     /**
      * 데스크톱(Windows)에 보이는 게임 — 폰에 길건너가 열린 뒤로 폰 노출과 같은 목록이다(W-9 #6 의 데스크톱 전용 넓힘은 이제 일이 없다).

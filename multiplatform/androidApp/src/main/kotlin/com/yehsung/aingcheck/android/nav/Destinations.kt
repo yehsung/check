@@ -97,6 +97,8 @@ object Dest {
     @Serializable data object BumpSoccer
     /** 아잉 탱크(12-07 — 혼자 20판 깨기 · 시작 카드 · 판 · 결과 한 화면). 딥링크 · 푸시 글자가 없다. */
     @Serializable data object Tank
+    /** 아잉 탱크 1:1(12-18 · #d_n2D4WxXkAbNo — 로비 · 판 · 결과 한 화면, 연습 없음). 딥링크 · 푸시 글자가 없다. */
+    @Serializable data object TankDuel
     /** 판돈 고르기(오목·체스·테트리스 — 판돈 목록은 서버값). [game] = gomoku·chess·tetris. */
     @Serializable data class StakeSheet(val game: String)
 
@@ -108,6 +110,8 @@ object Dest {
     @Serializable data object RubyLedger
     @Serializable data object GachaOddsSheet
     @Serializable data object GachaMachine
+    /** 〔12-21 · #d_DsRR0MIxBrlY〕 산타 보스전 판 화면(미션 화면 '크리스마스 이벤트' 산타 줄의 [도전] — 전체 화면 · 가로 · 웹뷰). 딥링크 · 푸시 글자가 없다. */
+    @Serializable data object SantaBoss
     @Serializable data object CharacterPicker
     @Serializable data object Profile
     /** null = 제보 목록. */
@@ -118,6 +122,9 @@ object Dest {
     @Serializable data object SignedInDevices
     /** 〔판 14 · A48〕 설정 > 내 주간 목표. */
     @Serializable data object WeeklyGoal
+
+    /** 〔판 16 다음 · A11〕 설정 > 집중 모드 '시간 정해 두기'. */
+    @Serializable data object FocusSchedule
     @Serializable data object AccountDeletion
     /** 잔디 상세(축: work·tokens …). */
     @Serializable data class GrassDetail(val axis: String)

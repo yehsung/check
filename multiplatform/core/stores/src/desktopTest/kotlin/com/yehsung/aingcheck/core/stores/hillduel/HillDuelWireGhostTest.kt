@@ -4,6 +4,7 @@
 package com.yehsung.aingcheck.core.stores.hillduel
 
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillCar
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillCourse
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillTerrain
 import com.yehsung.aingcheck.core.wire.games.HillDuelActionResponse
@@ -30,9 +31,12 @@ class HillDuelWireGhostTest {
     /** 판 번호 둘은 엔진 상수와 같아야 한다 — 엔진 표를 바꾸고 번호를 안 올리면 서로 다른 길에서 겨룬다. */
     @Test
     fun versionsFollowTheEngineAndTheDoorIsTheAndroidOne() {
-        assertEquals(HillTerrain.hillTerrainVersion.toLong(), HillDuelWire.terrainVersion)
-        assertEquals(HillCar.hillPhysicsVersion.toLong(), HillDuelWire.physicsVersion)
-        assertTrue(HillDuelWire.versionsMatchApp(1, 1))
+        // 12-18 묘기 코스(#d_PZX2vbgQZGea): 앱이 쓰는 코스(HillCourse.current)의 번호 — 고전 1 · 1 → 묘기 2 · 2.
+        assertEquals(HillCourse.terrainVersion.toLong(), HillDuelWire.terrainVersion)
+        assertEquals(HillCourse.physicsVersion.toLong(), HillDuelWire.physicsVersion)
+        assertEquals(2L, HillDuelWire.terrainVersion)
+        assertTrue(HillDuelWire.versionsMatchApp(2, 2))
+        assertTrue(!HillDuelWire.versionsMatchApp(1, 1), "고전 코스 판(옛 앱)과는 한 판을 못 한다")
         assertTrue(HillDuelWire.versionsMatchApp(null, null), "비었으면 이 앱 값으로 본다")
         assertFalse(HillDuelWire.versionsMatchApp(2, 1))
         assertFalse(HillDuelWire.versionsMatchApp(1, 2))

@@ -127,7 +127,13 @@ class MainActivity : ComponentActivity(), SystemBarIconHost {
             val dark = mode.isDark(isSystemInDarkTheme())
             val configuration = LocalConfiguration.current
             LaunchedEffect(dark, configuration) { applySystemBars() }
+            // 〔판 18 · 맑은 유리〕 '고대비 글자'를 켠 사람에게는 반투명 유리 대신 불투명 면(아이폰 '투명도 줄이기'와 같은 뜻 · LocalReduceTransparency).
+            //   구성이 바뀔 때(화면 모드 · 글자 크기 등) 다시 읽는다.
+            val reduceTransparency = remember(configuration) {
+                runCatching { android.provider.Settings.Secure.getInt(contentResolver, "high_text_contrast_enabled", 0) == 1 }.getOrDefault(false)
+            }
             AingTheme(mode = mode) {
+                androidx.compose.runtime.CompositionLocalProvider(com.yehsung.aingcheck.ui.components.kit.LocalReduceTransparency provides reduceTransparency) {
                 Surface {
                     AingShell(
                         phase = phase,
@@ -145,6 +151,7 @@ class MainActivity : ComponentActivity(), SystemBarIconHost {
                         },
                         app = screens,
                     )
+                }
                 }
             }
         }

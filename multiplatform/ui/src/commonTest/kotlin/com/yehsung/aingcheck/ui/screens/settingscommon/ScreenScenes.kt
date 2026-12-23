@@ -177,6 +177,8 @@ object ScreenScenes {
         /** 〔판 14 · A48〕 my_weekly_goal 응답(null = 설정 줄을 모르는 조립 — 지금 설정 화면). 주면 받아 둔 한 벌을 `weeklyGoal` 로 잇는다. */
         weeklyGoal: String? = null,
         weeklyGoalPreview: Boolean = false,
+        /** 〔B47 · 맥 글 맞추기 12-18〕 내 근무 기록 응답 맨 앞에 덧붙일 행들(JSON 객체를 쉼표로 이은 글). 구간이 많은 날·까닭 줄 시험용. */
+        extraWorkSessions: String? = null,
     ): MeStore {
         lateinit var store: MeStore
         runTest {
@@ -198,6 +200,9 @@ object ScreenScenes {
                             .replace("📝", statusGlyph)
                     // 줄 끝을 LF 로 접고 바꾼다: Windows 러너의 체크아웃은 core.autocrlf 로 픽스처가 CRLF 라 "\n" 을 낀 바늘이 빗나간다
                     // (7차 CI — 바꾸기 실패 → 이 응답이 던져져 잔디가 통째로 비어 음성 기준선이 화면 절반 이상 달랐다).
+                    extraWorkSessions != null && r.path == "/rest/v1/work_sessions" && r.query.any { it.first == "limit" } ->
+                        DemoFixture("me/rest.work_sessions.get@limit=5000.json").read().replace("\r\n", "\n")
+                            .replaceFirst("[", "[$extraWorkSessions,")
                     todayShorter && r.path == "/rest/v1/work_sessions" && r.query.any { it.first == "limit" } ->
                         DemoFixture("me/rest.work_sessions.get@limit=5000.json").read().replace("\r\n", "\n")
                             .replace("\"ended_at\": \"2026-09-17T03:30:00+00:00\",\n  \"duration_seconds\": 9000", "\"ended_at\": \"2026-09-17T03:00:00+00:00\",\n  \"duration_seconds\": 7200")

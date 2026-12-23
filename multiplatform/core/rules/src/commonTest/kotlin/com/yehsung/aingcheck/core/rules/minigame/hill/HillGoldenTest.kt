@@ -51,6 +51,11 @@ class HillGoldenTest {
             HillGame.Event.Kind.Respawn -> "respawn:0"
             is HillGame.Event.Kind.StageChanged -> "stage:${k.stage.rawValue}"
             is HillGame.Event.Kind.Ended -> "end:${k.reason.rawValue}"
+            // 묘기 코스(12-18) 사건 — 고전 코스 골든엔 나오지 않는다(HillStuntGoldenTest 가 본다).
+            HillGame.Event.Kind.LoopIn -> "loopIn:0"
+            HillGame.Event.Kind.LoopSlow -> "loopSlow:0"
+            HillGame.Event.Kind.Loop -> "loop:1"
+            is HillGame.Event.Kind.Flip -> "flip:${k.turns}"
         }
         return "${e.seq}@${e.tick}:$body"
     }

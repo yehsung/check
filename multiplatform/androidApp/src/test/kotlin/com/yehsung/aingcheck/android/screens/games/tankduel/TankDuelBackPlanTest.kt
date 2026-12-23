@@ -1,0 +1,59 @@
+@file:OptIn(com.yehsung.aingcheck.core.stores.tankduel.TankDuelPreviewOnly::class)
+
+// 원본 없음 — 탱크 1:1 화면의 시스템 뒤로 가기(TankDuelRoute → TankDuelBackPlan · 12-18).
+//
+// 덮개(기권 확인 · 판돈 덮개)를 먼저 닫는다 · 3-2-1 · 판 중에는 나가지 않고 기권 확인을 연다(나가는 길은 [기권] 하나 — 손가락으로 밀다 나가면
+// 자리 비움이 쌓여 진다) · 준비 · 결과 · 로비는 나간다(닫기는 기권이 아니다). 기준선: 같은 판이 판 중이 아니면 나간다.
+package com.yehsung.aingcheck.android.screens.games.tankduel
+
+import com.yehsung.aingcheck.core.rules.minigame.tankduel.TankDuelOutcome
+import com.yehsung.aingcheck.core.stores.tankduel.TankDuelMatch
+import com.yehsung.aingcheck.core.stores.tankduel.TankDuelStore
+import com.yehsung.aingcheck.core.stores.tankduel.stagePreview
+import com.yehsung.aingcheck.core.wire.SwiftDate
+import com.yehsung.aingcheck.core.wire.games.TankDuelUserRow
+import com.yehsung.aingcheck.ui.games.tankduel.TankDuelFacts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TankDuelBackPlanTest {
+    @Test
+    fun systemBackNeverLeavesALiveMatch() {
+        val store = TankDuelStore(null, CoroutineScope(Dispatchers.Unconfined), clock = { SwiftDate(1_789_621_500.0) })
+        val facts = TankDuelFacts(store)
+        var backs = 0
+        store.stagePreview(match = TankDuelMatch(id = "m", opponentID = "p"))
+        assertTrue("기준선: 기권할 수 있는 판", store.canResign)
+        TankDuelBackPlan.systemBack(facts, { backs += 1 }, live = true)
+        assertEquals("판 중 뒤로 가기가 화면을 나갔다(자리 비움이 된다)", 0, backs)
+        assertTrue("판 중 뒤로 가기는 기권 확인을 연다", facts.confirmingResign)
+        TankDuelBackPlan.systemBack(facts, { backs += 1 }, live = true)
+        assertFalse("뒤로 가기가 기권 확인을 먼저 닫는다", facts.confirmingResign)
+        assertEquals(0, backs)
+        // 내 최종 보고 뒤(기권 단추 없음): 판 중이면 그대로 머문다.
+        store.stagePreview(match = store.match!!.copy(meFinalSent = true))
+        TankDuelBackPlan.systemBack(facts, { backs += 1 }, live = true)
+        assertFalse(facts.confirmingResign)
+        assertEquals(0, backs)
+        // 기준선: 준비 기다림(판 중 아님)은 나간다 — 판은 그대로(닫기는 기권이 아니다).
+        TankDuelBackPlan.systemBack(facts, { backs += 1 }, live = false)
+        assertEquals(1, backs)
+        // 결과 카드도 나간다.
+        store.stagePreview(match = store.match!!.copy(isFinished = true, outcome = TankDuelOutcome.win))
+        TankDuelBackPlan.systemBack(facts, { backs += 1 })
+        assertEquals(2, backs)
+        // 로비의 판돈 덮개: 먼저 닫는다 · 그다음 나간다.
+        store.stagePreview(match = null)
+        facts.stakeTarget = TankDuelUserRow("u1", "받는사람", capable = true)
+        TankDuelBackPlan.systemBack(facts, { backs += 1 })
+        assertNull("뒤로 가기가 판돈 덮개를 먼저 닫는다", facts.stakeTarget)
+        assertEquals(2, backs)
+        TankDuelBackPlan.systemBack(facts, { backs += 1 })
+        assertEquals(3, backs)
+    }
+}

@@ -66,6 +66,10 @@ class RouteIntentsTest {
         val link = Incoming(Intent.ACTION_VIEW, "https://aing-check.vercel.app/g/K7Q2M9XA/?utm=kakao", routeExtra = null, acceptExtra = true, proofExtra = proof)
         assertEquals(RouteRequest(AingRoute.GroupInvite("K7Q2M9XA"), accept = false), RouteIntents.parse(link, proof))
         assertNull(RouteIntents.parse(link.copy(dataString = "http://aing-check.vercel.app/g/K7Q2M9XA"), proof))
+        // 판 16: 새 주소 aing-check.com 도 같은 시트(평문·www 는 아니다).
+        assertEquals(RouteRequest(AingRoute.GroupInvite("K7Q2M9XA"), accept = false), RouteIntents.parse(link.copy(dataString = "https://aing-check.com/g/K7Q2M9XA"), proof))
+        assertNull(RouteIntents.parse(link.copy(dataString = "http://aing-check.com/g/K7Q2M9XA"), proof))
+        assertNull(RouteIntents.parse(link.copy(dataString = "https://www.aing-check.com/g/K7Q2M9XA"), proof))
         assertNull(RouteIntents.parse(link.copy(dataString = "https://evil.example/g/K7Q2M9XA"), proof))
         // 앱 안 이동(알림 · 위젯)도 같은 글자로 연다.
         assertEquals(RouteRequest(AingRoute.TeamChat("t1")), RouteIntents.parse(open(AingRoute.TeamChat("t1").url, true, proof), proof))

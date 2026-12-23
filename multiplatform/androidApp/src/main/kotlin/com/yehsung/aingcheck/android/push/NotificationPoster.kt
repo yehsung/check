@@ -42,6 +42,8 @@ class NotificationPoster(
             .setAutoCancel(true)
             .setContentIntent(pendingIntent(spec.tap, proof = if (spec.tap.megaphone != null) proof else null, requestCode = requestCode(spec.tag, 0)))
         spec.group?.let { builder.setGroup(it) }
+        if (spec.silent) builder.setSilent(true)
+        spec.sweepKey?.let { builder.addExtras(android.os.Bundle().apply { putString(NotificationSweep.EXTRA, it) }) }
         spec.actions.forEachIndexed { index, action ->
             if (action.request.accept && proof == null) return@forEachIndexed // 증표 없이 수락 버튼을 만들지 않는다
             builder.addAction(

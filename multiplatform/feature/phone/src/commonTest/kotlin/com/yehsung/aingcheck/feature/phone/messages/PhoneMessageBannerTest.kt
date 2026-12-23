@@ -84,6 +84,21 @@ class PhoneMessageBannerTest {
         assertNull(h.app.messageBanner.current)
     }
 
+    /** 〔12-22 입력 연결 검토 AND-F1〕 산타 보스전 판 화면 위에는 새 글 배너 · 확성기 배너가 내려오지 않는다(누르면 대화로 넘어가 판이 버려졌다). 닫으면 이어 뜬다. */
+    @Test
+    fun santaBossScreenHoldsBothBanners() = runTest {
+        val h = rig()
+        h.app.games.isSantaBossScreenVisible = true
+        assertTrue(h.app.isMegaphoneBannerDeferred, "산타 판 화면이 떠 있으면 확성기를 미룬다")
+        assertEquals(PhonePushPresentation.banner, h.app.push.didReceive(dm), "판 위에는 앱 안 배너 대신 시스템 알림 그대로")
+        assertNull(h.app.messageBanner.current, "산타 판 위로 새 글 배너가 내려왔다")
+        h.app.megaphoneBanner.presentFromPush("g-s", senderName = "보낸이", body = "📢 산타 중", senderID = "peer-9")
+        assertNull(h.app.megaphoneBanner.current, "산타 판 위로 확성기 배너가 내려왔다")
+        h.app.games.isSantaBossScreenVisible = false
+        h.app.syncMegaphoneBannerDeferral()
+        assertEquals("g-s", h.app.megaphoneBanner.current?.megaphoneID, "판 화면을 닫으면 기다리던 확성기가 뜬다")
+    }
+
     @Test
     fun megaphoneAndChatBannersTakeTurns() = runTest {
         val h = rig()

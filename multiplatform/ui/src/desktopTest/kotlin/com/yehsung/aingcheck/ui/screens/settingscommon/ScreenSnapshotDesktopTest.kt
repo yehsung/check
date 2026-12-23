@@ -4,6 +4,7 @@
 //  ① 새로 세 번 그려도 같다 ② 골든과 같다(기록 기계 = 픽셀 그대로, 다른 러너 = 굵은 대조) ③ 같은 크기에 한 군데만 다른 장면은 다르다.
 package com.yehsung.aingcheck.ui.screens.settingscommon
 
+import com.yehsung.aingcheck.core.stores.me.startSuspensionAppeal
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -126,6 +127,29 @@ class ScreenSnapshotDesktopTest {
             scene(false, FEEDBACK_H) { FeedbackScene(subTyped, it) },
         )
     }
+
+    /**
+     * 〔판 16 다음 · A15〕 정지 중 제보 화면 — 맨 위 '이용이 정지된 계정이에요 · 잘못 막혔다면 알려 주세요' + [이의 신청](새 띠 없음).
+     * 장면 = [이의 신청]을 누른 뒤(종류 요청 · 머리 채움). 기준선 = 같은 정지 화면에서 누르기 전(쓰기 칸 · 종류만 다름).
+     */
+    private fun feedbackSuspended(dark: Boolean) {
+        val appealed = fresh {
+            ScreenScenes.me(subScreens = true).also { it.feedbackDraft = "어제부터 갑자기 메시지가 안 보내져요"; it.startSuspensionAppeal(); it.feedbackAppealFocusPending = false }
+        }
+        val before = fresh { ScreenScenes.me(subScreens = true) }
+        check(
+            "screens/me", "me-feedback-suspended-${theme(dark)}", FEEDBACK_H,
+            scene(dark, FEEDBACK_H) { m ->
+                CompositionLocalProvider(com.yehsung.aingcheck.ui.components.kit.LocalSuspensionAppeal provides {}) { FeedbackScene(androidx.compose.runtime.remember { appealed() }, m) }
+            },
+            scene(dark, FEEDBACK_H) { m ->
+                CompositionLocalProvider(com.yehsung.aingcheck.ui.components.kit.LocalSuspensionAppeal provides {}) { FeedbackScene(androidx.compose.runtime.remember { before() }, m) }
+            },
+        )
+    }
+
+    @Test fun feedbackSuspendedLight() = feedbackSuspended(false)
+    @Test fun feedbackSuspendedDark() = feedbackSuspended(true)
 
     /**
      * 〔판 14 · B15〕 이어 쓰기 스위치가 꺼진 운영 지금 모습(옮긴 운영자 줄만 있는 이력을 받은 뒤)은 지금 제보 화면과 **한 점도 다르지 않다** —

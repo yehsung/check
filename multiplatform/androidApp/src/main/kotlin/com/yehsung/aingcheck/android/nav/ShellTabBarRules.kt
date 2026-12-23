@@ -49,11 +49,15 @@ object ShellTabBarRules {
         Row(Dest.BumpSoccer::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides },
         // 아잉 탱크 판(시작 카드 · 결과 카드는 보인다) — 판이 프레임 시계로 흐른다. 화면이 알린다(TankRoute → onTabBarHidden: 판이 돌면 참).
         Row(Dest.Tank::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides },
+        // 아잉 탱크 1:1 판 · 결과(아이폰 `.hidesTabBar(for: .miniGamePlay)`) — 화면이 알린다(TankDuelRoute → onTabBarHidden: 판이 있으면 참 · 로비는 거짓).
+        Row(Dest.TankDuel::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides },
         Row(Dest.Shop::class, TabBarPolicy.Screen.shop) { true },
         Row(Dest.MiniGame::class, TabBarPolicy.Screen.miniGamePlay) { true },
         Row(Dest.GrassDetail::class, TabBarPolicy.Screen.grassDetail) { true },
         // Android 만: 뽑기 기계는 전체 화면 목적지다(iOS 는 fullScreenCover 라 탭 막대를 덮는다 — iOS 표에 없는 까닭).
         Row(Dest.GachaMachine::class, null) { true },
+        // 〔12-21〕 산타 보스전 판 화면 — 전체 화면 가로 웹뷰(아이폰은 전체 화면 덮개라 탭 막대를 덮는다).
+        Row(Dest.SantaBoss::class, null) { true },
     )
 
     /** [route] 목적지에서 탭 막대를 숨기는가. iOS 화면이 있는 줄은 iOS 답([TabBarPolicy.hidesTabBar])을 지나서 숨긴다. */

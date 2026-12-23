@@ -108,6 +108,10 @@ data class AppBootstrap(
          * 게임 입구 자물쇠 · 미션 자물쇠를 그린다. 못 읽음 · 키 없음 · 참/거짓 아님 = 꺼짐. 맨 끝.
          */
         val teamGameBlocks: Boolean? = null,
+        /** 〔판 16 다음 · A06〕 `chat_unsend`(그룹 모드 ∧ 서버 `app_config.chat_unsend_on`) — 참일 때만 내 글 [지우기](10분 안). 맨 끝. */
+        val chatUnsend: Boolean? = null,
+        /** 〔판 16 다음 · 답장〕 `chat_reply`(그룹 모드 ∧ 서버 `app_config.chat_reply_on`) — 참일 때만 [답장] 메뉴 · 입력칸 띠. 받은 답장은 문과 상관없이 그린다. 맨 끝. */
+        val chatReply: Boolean? = null,
     ) {
         fun toJson(): JsonObject = jsonObjectOfPresent(
             "groups_ui" to groupsUi?.let(::JsonPrimitive),
@@ -122,6 +126,8 @@ data class AppBootstrap(
             "chat_reactions" to chatReactions?.let(::JsonPrimitive),
             "team_chat_hide" to teamChatHide?.let(::JsonPrimitive),
             "team_game_blocks" to teamGameBlocks?.let(::JsonPrimitive),
+            "chat_unsend" to chatUnsend?.let(::JsonPrimitive),
+            "chat_reply" to chatReply?.let(::JsonPrimitive),
         )
 
         object Serializer : KSerializer<Features> {
@@ -141,6 +147,8 @@ data class AppBootstrap(
                     chatReactions = c.lossyBool("chat_reactions"),
                     teamChatHide = c.lossyBool("team_chat_hide"),
                     teamGameBlocks = c.lossyBool("team_game_blocks"),
+                    chatUnsend = c.lossyBool("chat_unsend"),
+                    chatReply = c.lossyBool("chat_reply"),
                 )
             }
             override fun serialize(encoder: Encoder, value: Features) {

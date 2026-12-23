@@ -541,25 +541,32 @@ class MiniGamePhonePauseTest {
         assertTrue(c.isPlaying, "앞 판의 정지가 새 판 상한에 들어갔다")
     }
 
-    /** 상한 문구는 토큰을 든 판에만 — 오래 나가 있어 토큰이 죽은 판은 '못 올렸어요'이고 제출도 없다. */
+    /**
+     * 〔12-18 맞춤 ① · 맥 · 아이폰과 같은 길〕 오래 나가 있어 토큰이 30분을 넘긴 판도 **버리지 않는다** — 늙은 토큰은 보내지 않고 새 토큰으로 그날 안에 올린다.
+     * 예전(f68520382 까지)엔 '이번 판은 순위에 못 올렸어요'로 버렸다. 서버 시간 하한은 새 토큰부터 다시 잰다(방어 그대로).
+     */
     @Test
-    fun anExpiredTokenIsToldTheTruthOnTheCap() = runTest {
+    fun anExpiredTokenRoundGoesUpWithAFreshToken() = runTest {
         val (r, c) = started(MiniGameKind.tetris)
+        val stale = r.hub.roundToken
         r.hub.appDidEnterBackground()
         advance(GamesMiniGameHub.pendingSubmitTtlSeconds + 1)
         r.hub.sceneDidComeForward()
         assertFalse(c.isPlaying)
-        assertEquals(GamesMiniGameText.submitTokenDead, r.hub.submitNotice, "안 올라간 점수를 기록했다고 말했다")
         advanceUntilIdle()
-        assertEquals(emptyList(), r.submits(), "죽은 토큰을 보냈다")
-        assertEquals(7L, r.hub.localBest[MiniGameKind.tetris], "로컬 최고는 올라야 한다")
-        assertEquals(GamesMiniGameText.submitTokenDead, r.hub.submitNotice, "다음 토큰 선발급이 그 말을 지웠다")
+        val sent = r.submits()
+        assertEquals(1, sent.size, "판이 올라가야 한다(버리지 않는다)")
+        assertTrue(stale != null && !sent.single().hasToken(stale), "늙은 토큰을 그대로 보냈다")
+        assertTrue(sent.single().hasScore(7))
+        assertEquals(null, r.hub.submitNotice, "올라갔는데 못 올렸다고 말했다")
+        assertEquals(emptyList(), r.hub.pendingSubmits)
     }
 
-    /** 상한 없는 플래피가 30분 넘게 얼었다 끝나면 '이번 판은 순위에 못 올렸어요'로 끝난다. */
+    /** 상한 없는 플래피가 30분 넘게 얼었다 끝나도 새 토큰으로 올라간다(〔12-18 맞춤 ①〕 — 예전엔 '이번 판은 순위에 못 올렸어요'). */
     @Test
-    fun aFlappyRoundFrozenPastTheTokenTTLIsToldTheTruth() = runTest {
+    fun aFlappyRoundFrozenPastTheTokenTTLGoesUpWithAFreshToken() = runTest {
         val (r, c) = started(MiniGameKind.flappy)
+        val stale = r.hub.roundToken
         r.hub.togglePause()
         advance(GamesMiniGameHub.pendingSubmitTtlSeconds + 1)
         r.hub.togglePause()
@@ -567,9 +574,11 @@ class MiniGamePhonePauseTest {
         assertEquals(MiniGamePauseState.None, c.pauseState)
         drive(c, 100.0, 60 * 20) { it.flappy.phase == FlappyGame.Phase.Result }
         assertEquals(FlappyGame.Phase.Result, c.flappy.phase, "전제: 판이 끝났다")
-        assertEquals(GamesMiniGameText.submitTokenDead, r.hub.submitNotice)
         advanceUntilIdle()
-        assertEquals(emptyList(), r.submits())
+        val sent = r.submits()
+        assertEquals(1, sent.size)
+        assertTrue(stale != null && !sent.single().hasToken(stale), "늙은 토큰을 그대로 보냈다")
+        assertEquals(emptyList(), r.hub.pendingSubmits)
     }
 
     /** 토큰을 기다리는 판에 상한이 오면 '올리는 중'을 '기록했어요'로 덮지 않는다. */
@@ -1066,11 +1075,26 @@ class MiniGamePhonePauseTest {
         assertNull(r.draftText())
     }
 
-    /** 토큰 수명을 넘긴 채 되살아나면 보내지 않고 다음에 화면을 열 때 말한다 · 로컬 최고는 남는다. */
+    /** 〔12-18〕 토큰 수명을 넘겼어도 같은 날이면 새 토큰으로 올린다(죽은 토큰은 보내지 않는다) · 로컬 최고도 남는다. */
     @Test
-    fun anExpiredOrphanedDraftIsDroppedAndTold() = runTest {
+    fun anOrphanedDraftWithAnAgedTokenIsUploadedTheSameDay() = runTest {
         val prefs = MemoryPrefs()
         val old = StoreFixtures.clock(this).now().timeIntervalSince1970 - (GamesMiniGameHub.pendingSubmitTtlSeconds + 60)
+        prefs.putString(GamesMiniGameHub.pauseDraftKey(owner), """{"id":0,"kind":"tetris","score":9,"token":"t-old","tokenIssuedAt":$old,"recordedAt":$old}""")
+        val r = rig(Stub(), prefs)
+        r.hub.retryPendingSubmitIfAny()
+        advanceUntilIdle()
+        assertEquals(1, r.submits().size, "같은 날 판이 안 올라갔다")
+        assertTrue(r.submits()[0].hasScore(9) && !r.submits()[0].hasToken("t-old"), r.submits()[0])
+        assertNull(r.draftText())
+        assertTrue((r.hub.localBest[MiniGameKind.tetris] ?: 0L) >= 9L, "로컬 최고까지 잃었다")
+    }
+
+    /** 어제 판으로 되살아나면 보내지 않고 다음에 화면을 열 때 말한다 · 로컬 최고는 남는다. */
+    @Test
+    fun anOrphanedDraftFromYesterdayIsDroppedAndTold() = runTest {
+        val prefs = MemoryPrefs()
+        val old = StoreFixtures.clock(this).now().timeIntervalSince1970 - 86_400.0
         prefs.putString(GamesMiniGameHub.pauseDraftKey(owner), """{"id":0,"kind":"tetris","score":9,"token":"t-old","tokenIssuedAt":$old,"recordedAt":$old}""")
         val r = rig(Stub(), prefs)
         r.hub.retryPendingSubmitIfAny()
@@ -1078,7 +1102,7 @@ class MiniGamePhonePauseTest {
         assertEquals(emptyList(), r.submits(), "죽은 토큰을 보냈다")
         assertNull(r.draftText())
         r.hub.openScreen(MiniGameKind.tetris)
-        assertEquals(GamesMiniGameText.submitExpired, r.hub.submitNotice, "그 판이 사라진 것을 아무도 말하지 않는다")
+        assertEquals(GamesMiniGameText.submitDayPassed, r.hub.submitNotice, "그 판이 사라진 것을 아무도 말하지 않는다")
         assertEquals(9L, r.hub.localBest[MiniGameKind.tetris], "로컬 최고까지 잃었다")
     }
 
@@ -1282,13 +1306,16 @@ class MiniGamePhonePauseTest {
         advanceUntilIdle()
         assertEquals(1, h.server.count("minigame_submit_score"))
 
-        // 30분 묵은 토큰의 문구도 그대로다(폰만 '못 올렸어요').
+        // 30분 묵은 토큰 — 폰처럼 '못 올렸어요'로 끝내지 않는다. 〔12-18〕 그날 안이면 새 토큰을 받아 올린다(예전엔 인편째 버렸다).
         hub.prefetchRoundToken(MiniGameKind.tetris)
         advanceUntilIdle()
         assertNotNull(hub.roundToken)
         advanceTimeBy(((GamesMiniGameHub.pendingSubmitTtlSeconds + 1) * 1000).toLong())
         hub.recordScore(MiniGameKind.tetris, 3)
-        assertEquals(GamesMiniGameText.submitExpired, hub.submitNotice)
+        advanceUntilIdle()
+        assertTrue(hub.submitNotice != GamesMiniGameText.submitExpired && hub.submitNotice != GamesMiniGameText.submitTokenDead, "${hub.submitNotice}")
+        assertEquals(2, h.server.count("minigame_submit_score"), "30분 묵은 토큰의 판이 새 토큰으로 안 올라갔다")
+        assertNull(hub.pendingSubmit)
     }
 
     // MARK: 문구

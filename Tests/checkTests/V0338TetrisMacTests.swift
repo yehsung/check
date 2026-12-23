@@ -525,7 +525,7 @@ func theRankRowFitsEightDigits() throws {
 
     // 이름 칸이 20pt 줄었다 — 별명이 잘리는지 확인한다. `minimumScaleFactor(0.75)` 는 그 아래로는
     // 줄이지 않고 "…" 로 **자른다**. 그러니 실제 별명 폭 ÷ 172 가 0.75 위에 있어야 한다.
-    for name in ["킹재영", "Binary는호남선", "아주아주긴별명을쓰는사람"] {
+    for name in ["김시험", "Sample은시험용", "아주아주긴별명을쓰는사람"] {
         let natural = try tmNaturalWidth(Text(name).font(.caption.weight(.semibold)))
         let needed = natural / nameRoom
         print("[순위] 별명 '\(name)' \(String(format: "%.1f", natural))pt → 축소율 \(String(format: "%.2f", max(1, needed)))")

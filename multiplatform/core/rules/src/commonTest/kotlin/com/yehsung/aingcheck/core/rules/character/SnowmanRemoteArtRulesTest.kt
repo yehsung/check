@@ -20,7 +20,9 @@ class SnowmanRemoteArtRulesTest {
         assertEquals(listOf("aing_snowman"), ShopWire.snowmanCharacterIDs)
         assertEquals(listOf("aing_snowman"), ShopWire.remoteArtCharacterIDs, "원격 그림 목록 = 눈사람 하나(Storage 폴더 snowman 과 짝)")
         assertEquals(12, ShopWire.protocolVersion(v13), "판 13 그림 = 12")
-        assertEquals(13, ShopWire.protocolVersion(v13 + "aing_snowman"), "번들 ∪ 원격 눈사람 = 13")
+        // 〔판 16〕 이 빌드는 눈사람 잠긴 칸 글자도 알아 13 자리에서 14 를 말한다(눈사람 행은 min_protocol 14 — 13 판은 '뽑기 전용'으로 잘못 그린다).
+        assertEquals(14, ShopWire.snowmanShowcaseProtocol)
+        assertEquals(14, ShopWire.protocolVersion(v13 + "aing_snowman"), "번들 ∪ 원격 눈사람 = 14(판 16 — 판 14 · 15 는 13)")
         assertEquals(ShopWire.santaProtocol, ShopWire.protocolVersion(v13 - "aing_reindeer" + "aing_snowman"), "누적 — 순록이 없으면 눈사람이 있어도 11")
         assertEquals(ShopWire.legacyProtocol, ShopWire.protocolVersion(setOf("aing_snowman")), "눈사람 하나만으로는 아무 번호에도 닿지 않는다")
     }

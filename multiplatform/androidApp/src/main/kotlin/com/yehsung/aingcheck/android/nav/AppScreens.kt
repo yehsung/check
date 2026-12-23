@@ -72,7 +72,12 @@ class AppScreens(
     bumpSoccerArtSource: BumpSoccerArtSource? = null,
     /** 〔B9〕 게임 칸 그림 받기·디스크(AndroidHubArtSource). null 이면 앱 안 그림만(계측 시험 — 망을 타지 않는다). */
     hubArtSource: com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubArtSource? = null,
+    /** 〔판 15〕 윷놀이 · 줄다리기 새 판 그림 받기·디스크(AndroidYutTugArtSource). null 이면 벡터만(계측 시험 — 망을 타지 않는다). */
+    yutTugArtSource: com.yehsung.aingcheck.ui.games.yuttug.YutTugArtSource? = null,
 ) {
+    /** 〔판 15〕 윷놀이 · 줄다리기 새 판 그림 저장소(앱에 하나 — 받기는 실행에 한 번 · 없는 그림은 벡터). */
+    val yutTugArt: com.yehsung.aingcheck.ui.games.yuttug.YutTugArt = com.yehsung.aingcheck.ui.games.yuttug.YutTugArt(yutTugArtSource)
+
     /** 〔B9〕 게임 칸 그림 저장소(앱에 하나 — 게임 고르기를 처음 열 때 실행에 한 번 받는다 · 없으면 앱 안 그림). */
     val hubArt: com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubArt = com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubArt(hubArtSource)
 
@@ -245,6 +250,8 @@ class PhoneNowWork(private val phone: PhoneAppModel) : NowWorkActions {
     override val isMyWorkOpen: Boolean get() = phone.work.isMyWorkOpen
     override val myWorkOrigin: NowWorkOrigin get() = phone.work.myWorkOrigin
     override val isPushDenied: Boolean get() = phone.push.authorization == PhonePushAuthorization.denied
+    override val isWorkCheckOff: Boolean get() = phone.push.workCheckOff
+    override val isCheckUnsent: Boolean get() = phone.work.checkUnsent
     override suspend fun clockIn() = phone.work.clockIn()
     override suspend fun clockOut() = phone.work.clockOut()
 }
@@ -280,6 +287,7 @@ object NavRequests {
                     GamesDestination.HillDuel -> Dest.HillDuel
                     GamesDestination.BumpSoccer -> Dest.BumpSoccer
                     GamesDestination.Tank -> Dest.Tank
+                    GamesDestination.TankDuel -> Dest.TankDuel
                     is GamesDestination.MiniGame -> RouteTargets.miniGame(d.kind)?.let { Dest.MiniGame(it.raw) }
                 }
                 dest?.let { nav.navigate(it) { launchSingleTop = true } }

@@ -162,6 +162,9 @@ object PhoneGamesHubTags {
     const val BAND: String = "games.hub.band"
     /** 〔B8〕 띠의 상대 얼굴. */
     const val BAND_FACE: String = "games.hub.band.face"
+    /** 〔12-23〕 맨 위 산타 보스전 카드. */
+    const val SANTA: String = "games.hub.santa"
+    const val SANTA_PLAY: String = "games.hub.santa.play"
     const val PRIZE: String = "games.hub.prize"
     const val TOAST: String = "games.hub.toast"
     const val GRID: String = "games.hub.grid"
@@ -182,10 +185,18 @@ fun phoneHubTiles(
     tank: GamesHubTank? = null,
     today: Int? = null,
     hidden: Set<String> = GamesTakedown.hidden,
-): List<PhoneHubTile> = GamesHubCatalog.entries.filterNot { GameBlockKeys.keyOf(it.blockKey) in hidden }.mapNotNull { e ->
+    /** 혼자 판만 내린 키(기본 [GamesTakedown.hiddenSolo] — 아잉 탱크 혼자 칸). 1:1 칸은 이 목록으로 안 거른다. */
+    hiddenSolo: Set<String> = GamesTakedown.hiddenSolo,
+    /** 〔판 15 · 게임 끄고 켜기〕 서버가 꺼 둔 스위치 키(기본 = 앱의 [GameSwitchStore] 값). 내 판이 흐르는 칸은 남긴다. */
+    switchedOff: Set<String> = store.context.gameSwitches?.off ?: emptySet(),
+): List<PhoneHubTile> = GamesHubCatalog.entries.filterNot { GameBlockKeys.keyOf(it.blockKey) in hidden || (it.group == GamesHubGroup.solo && it.blockKey in hiddenSolo) }.mapNotNull { e ->
     // 〔12-11 내림〕 내린 게임(GamesTakedown — 윷놀이 · 줄다리기)은 칸이 서지 않는다(스토어가 있어도 — 입구 · '새 게임' 딱지 · 머리 개수 모두 빠짐).
     // 〔12-12〕 새 게임 셋(언덕 드라이브 혼자 · 1:1 · 박치기 축구 · 아잉 탱크 — 대표 #d_gyqkKyZxfxXW)도 같은 거르개로 빠진다(칸 blockKey hill · bump_soccer · tank).
-    phoneHubTile(store, board, e, bumpSoccer, tank)?.let { t ->
+    phoneHubTile(store, board, e, bumpSoccer, tank)?.takeUnless { t ->
+        // 〔판 15 · 게임 끄고 켜기 — 계약 §5〕 꺼진 게임 칸은 통째로 숨긴다(회색 · 자물쇠 없음). 내 판이 흐르면 끝날 때까지 남긴다 —
+        // 칸이 사라지면 '새 게임' 딱지 · 무리 머리 개수 · 진행 중 띠도 함께 따른다. 박치기 축구는 연습까지 숨는다(연습도 같은 칸).
+        e.switchKey in switchedOff && !t.facts.mine
+    }?.let { t ->
         val dated = if (today != null && GamesHubCatalog.isNew(e, today)) t.copy(facts = t.facts.copy(isNew = true)) else t
         // 〔B8〕 내 판이면 상대 · 차례를 붙인다(차례를 아는 게임이 내 차례면 칸 딱지도 '내 차례').
         val rival = if (dated.facts.mine && e.group != GamesHubGroup.multi) hubLiveOpponent(store, e.id) else null
@@ -221,6 +232,7 @@ fun hubLiveOpponent(store: GamesStore, id: String): GamesLiveOpponent? {
         "tug" -> c.tug?.match?.takeIf { !it.isPractice && !it.isFinished }?.let { of(it.opponentName, it.opponentID, null, it.opponentCharacter) }
         "hill.duel" -> c.hillDuel?.match?.takeIf { !it.isFinished }?.let { of(it.opponentName, it.opponentID, it.opponentAvatarURL, it.opponentCharacter) }
         "bump_soccer" -> c.bumpSoccer?.match?.takeIf { !it.isFinished }?.let { of(it.opponentName, it.opponentID, it.opponentAvatarURL, it.opponentCharacter) }
+        "tank.duel" -> c.tankDuel?.match?.takeIf { !it.isFinished }?.let { of(it.opponentName, it.opponentID, it.opponentAvatarURL, it.opponentCharacter) }
         else -> null
     }
 }
@@ -299,6 +311,11 @@ private fun phoneHubTile(store: GamesStore, board: GamesHubBoardFacts, e: GamesH
             )
             PhoneHubTile(e, GamesDestination.BumpSoccer, facts)
         }
+        // 아잉 탱크 1:1(12-18 · 아이폰 GamesHubTiles "tank.duel") — 다른 1:1 과 같이 다른 판이 흐르면 막는다. 서버 문이 열렸을 때만 서고,
+        // 서버 스위치 `tank_duel` 이 꺼지면 위 거르개가 칸을 숨긴다(내 판이 흐르면 남긴다).
+        "tank.duel" -> store.tankDuel?.takeIf { store.tankDuelEntryVisible }?.let {
+            duel(GamesBusyGame.tankDuel, GamesDestination.TankDuel, store.tankDuelEntryBlock, store.hasLiveTankDuelMatch, it.visibleInvites.size, it.outgoing != null)
+        }
         // 아잉 탱크(12-07): 혼자 판 · 오늘 순위표 내 줄이 있으면 기록 딱지('1위 · 13번째 판 · 1:23.4' — 아이폰과 같은 칸 글).
         "tank" -> tank?.let { t ->
             PhoneHubTile(e, GamesDestination.Tank, GamesHubTileFacts(todayRank = t.todayRank(), todayScore = t.todayBest()))
@@ -332,24 +349,34 @@ fun PhoneGamesHub(
     contentBottom: Dp = 24.dp,
     bumpSoccer: GamesHubBumpSoccer? = null,
     tank: GamesHubTank? = null,
+    santa: GamesHubSanta? = null,
 ) {
     LaunchedEffect(store) { store.hubDidAppear() }
+    // 〔12-23〕 산타 상태는 앱이 앞에 올 때 이미 읽는다 — 그때 못 읽었을 때만 여기서 한 번(되풀이해 묻지 않는다).
+    LaunchedEffect(Unit) { santa?.readIfUnknown?.invoke() }
+    val fingers = remember { HubFingers() }
+    val scroll = rememberScrollState()
+    val santaRow = rememberSettledSantaRow(santa?.row?.invoke(), busy = fingers.down || scroll.isScrollInProgress)
     // 〔12-12 내림〕 내린 게임(탱크)이면 칸이 없으니 오늘 순위도 받지 않는다(셸도 재료를 주지 않지만 화면이 한 번 더 막는다).
-    LaunchedEffect(tank) { if (!GamesTakedown.hides(TankGroupBlock.key)) tank?.refresh?.invoke() }
+    LaunchedEffect(tank) { if (!GamesTakedown.hidesSolo(TankGroupBlock.key)) tank?.refresh?.invoke() }
     HubArtLoad()
     val colors = AingTheme.colors
     val tiles = phoneHubTiles(store, facts, bumpSoccer, tank, today = GamesHubCatalog.seoulDay(now().timeIntervalSince1970))
-    val toast = rememberHubToast()
-    Box(modifier.fillMaxSize().background(colors.background)) {
+    val toast = rememberHubToast(store, takesSwitchedOffNotice = true)
+    Box(modifier.fillMaxSize().background(colors.background).then(if (santa != null) Modifier.trackHubFingers(fingers) else Modifier)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val large = LocalDensity.current.fontScale >= GamesHubLayout.largeTextFontScale
             val tileWidth = GamesHubLayout.shelfTileWidth(maxWidth.value.toInt(), large).dp
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = contentBottom)) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = contentBottom)) {
                 ScreenHeader(GamesText.tabTitle) {
-                    RubyBalanceChip(store.rubyBalance, rememberRubyArt(20f), style = RubyChipStyle.Header, onClick = onOpenShop)
+                    RubyBalanceChip(store.rubyBalance, rememberRubyArt(20f), style = RubyChipStyle.Header, onClick = onOpenShop, liquid = true)
                 }
                 val live = tiles.firstOrNull { it.facts.mine && it.entry.group != GamesHubGroup.solo }
                 if (live != null) LiveBand(live, Modifier.padding(top = 2.dp)) { onOpen(live.destination) }
+                if (santa != null && santaRow != null) {
+                    // 손을 뗄 때까지 남겨 둔 카드를 눌렀어도, 그 사이 꺼졌으면 열지 않는다.
+                    GamesHubSantaCard(santaRow, Modifier.padding(top = if (live != null) GamesHubLayout.tileSpacing.dp else 2.dp)) { if (santa.row() != null) santa.open() }
+                }
                 for (group in GamesHubGroup.entries) {
                     val row = GamesHubTileState.ordered(tiles.filter { it.entry.group == group }) { it.state }
                     if (row.isEmpty()) continue
@@ -380,7 +407,7 @@ fun PhoneGamesHubGroupScreen(
     val colors = AingTheme.colors
     val today = GamesHubCatalog.seoulDay(now().timeIntervalSince1970)
     val tiles = GamesHubTileState.ordered(phoneHubTiles(store, facts, bumpSoccer, tank, today).filter { it.entry.group == group }) { it.state }
-    val toast = rememberHubToast()
+    val toast = rememberHubToast(store)
     Box(modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxSize()) {
             SubpageHeader(group.title, onBack = onBack)
@@ -685,14 +712,26 @@ class HubToastState {
 }
 
 @Composable
-private fun rememberHubToast(): HubToastState = remember { HubToastState() }
+private fun rememberHubToast(store: GamesStore, takesSwitchedOffNotice: Boolean = false): HubToastState {
+    val toast = remember { HubToastState() }
+    // 〔판 15 · 게임 끄고 켜기〕 꺼진 게임 링크를 첫 화면에 세웠으면 한 번 말한다(GamesStore.routeStep — "지금은 쉬는 중인 게임이에요").
+    // 첫 화면만 받는다 — 무리 목록이 떠 있을 때 링크가 오면 목록이 사라지며 그 한 줄을 먼저 가져가 첫 화면에 안 떴다(에뮬레이터 12-12).
+    val switchedOff = store.switchedOffNotice.takeIf { takesSwitchedOffNotice }
+    LaunchedEffect(switchedOff) {
+        if (switchedOff != null) {
+            toast.show(switchedOff)
+            store.consumeSwitchedOffNotice()
+        }
+    }
+    return toast
+}
 
-/** 막힌 칸을 눌렀을 때 2.5초 토스트(잠김 까닭 · 다른 판 두 줄). */
+/** 막힌 칸 · 쉬는 게임 링크 토스트 3초(아이폰 토스트 C21 과 같은 길이 — 모바일 디자인 12-12). */
 @Composable
 private fun HubToastHost(state: HubToastState, modifier: Modifier) {
     val text = state.text ?: return
     LaunchedEffect(state.serial) {
-        delay(2_500)
+        delay(3_000)
         state.clear()
     }
     Toast(text, modifier.padding(horizontal = GamesHubLayout.sideMargin.dp, vertical = 12.dp).testTag(PhoneGamesHubTags.TOAST))

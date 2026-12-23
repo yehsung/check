@@ -94,12 +94,15 @@ data class TugFrame(
     val hits: List<Int?>,
     val extras: List<Int>,
     val version: Int = FORMAT_VERSION,
+    /** 판 번호(세 판 두 판 — 다른 판의 방송은 받지 않는다). 없는 본문은 1. */
+    val round: Int = 1,
 ) {
     /** 송신 본문. **키 이름을 바꾸지 마라** — 받는 쪽 [decode] · 맥 `TugFrame.decode` 와 한 짝이다. */
     val payload: JsonObject
         get() = JsonObject(
             linkedMapOf(
                 "v" to JsonPrimitive(version), "u" to JsonPrimitive(sender), "s" to JsonPrimitive(seq), "n" to JsonPrimitive(hits.size),
+                "r" to JsonPrimitive(round),
                 "h" to JsonArray(hits.map { h -> h?.let { JsonPrimitive(it) } ?: JsonNull }),
                 "e" to JsonArray(extras.map { JsonPrimitive(it) }),
             ),
@@ -140,7 +143,9 @@ data class TugFrame(
                 if (extra == null || extra !in 0..TugRules.maxExtras.toLong()) return Decoded.Rejected(TugFrameRejection.outOfRange)
                 extras.add(extra.toInt())
             }
-            return Decoded.Ok(TugFrame(sender, seq.toInt(), hits, extras, version.toInt()))
+            val round = if (payload["r"] == null) 1L else integer(payload["r"])
+            if (round == null || round < 1) return Decoded.Rejected(TugFrameRejection.malformed)
+            return Decoded.Ok(TugFrame(sender, seq.toInt(), hits, extras, version.toInt(), round.toInt()))
         }
 
         /** JSON **정수**만 읽는다(불리언 · 소수 · 문자열은 null — 길건너 프레임과 같은 판정). */

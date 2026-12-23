@@ -156,6 +156,27 @@ object YutBoard {
         return YutStep(cur, if (cur in mergePoints) (came ?: -1) else -1)
     }
 
+    /** 한 결과로 **지나는 자리들**(도착 포함 · 나가면 마지막이 [out]) — 화면의 점선 길 · 칸마다 폴짝(새 디자인 #d_GyLV4nDDYMBE ④).
+     *  [destination] 과 같은 걸음이다(마지막 값이 늘 그 도착 자리). 못 움직이면 빈 줄. 아이폰 · 맥 `YutBoard.path` 와 같다. */
+    fun path(from: Int, prev: Int, t: YutThrow): List<Int> {
+        if (from == out) return emptyList()
+        if (t == YutThrow.backDo) {
+            if (!isOnBoard(from)) return emptyList()
+            return listOf(backStep(from, prev).pos)
+        }
+        val steps = ArrayList<Int>()
+        var cur = from
+        var came: Int? = null
+        for (i in 0 until t.rawValue) {
+            val next = if (i == 0) firstStep(cur) else nextStep(cur, came)
+            steps.add(next)
+            if (next == out) break
+            came = cur
+            cur = next
+        }
+        return steps
+    }
+
     /** 한 걸음씩 멈춰 가며(모든 모서리에서 꺾는) 남는 데까지 걸음 수 — 봇 평가 · 진행 표시용. 대기 12 · 남 0. */
     fun stepsToOut(pos: Int): Int = when (pos) {
         out -> 0

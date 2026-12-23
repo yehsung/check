@@ -97,9 +97,14 @@ class GamesHubArtTest {
         assertEquals("hub/chess.webp", GamesHubArtRules.objectPath("chess"))
         val keys = GamesHubArtRules.artKeys()
         assertTrue("chess" in keys && "rummy" in keys)
-        assertFalse("yut" in keys || "tug" in keys, "내린 게임 그림은 묻지 않는다: $keys")
+        // 〔12-18 다시 엶 · #d_uplcKyndgOiX〕 윷 · 줄다리기 칸 그림은 다시 묻는다.
+        assertTrue("yut" in keys && "tug" in keys, "다시 연 게임 그림을 묻지 않는다: $keys")
         // 〔12-12 새 게임 셋 내림〕 언덕(혼자 · 1:1 같은 그림) · 박치기 축구 · 탱크 그림도 묻지 않는다(GamesTakedown 한 곳).
-        for (down in listOf("hill", "bump_soccer", "tank")) assertEquals(GamesTakedown.hides(down), down !in keys, "$down 그림 받기: $keys")
+        // 〔12-18〕 그림 하나를 쓰는 칸이 모두 내렸을 때만 안 묻는다(탱크: 혼자 칸은 내림 · 1:1 칸은 스위치가 막아 칸 재료로는 남는다).
+        for (down in listOf("hill", "bump_soccer", "tank")) {
+            val allDown = GamesHubCatalog.entries.filter { it.artKey == down }.all { GamesTakedown.hidesEntry(it.blockKey, it.group == GamesHubGroup.solo) }
+            assertEquals(allDown, down !in keys, "$down 그림 받기: $keys")
+        }
         assertEquals(keys.distinct(), keys, "같은 그림을 두 번 묻지 않는다(테트리스 · 1:1 테트리스)")
     }
 

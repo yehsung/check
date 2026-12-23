@@ -114,6 +114,7 @@ fun SupabaseWorkService.messagePageEntry(
         canSend = row.canSend,
         fromDeleted = row.fromDeleted,
         peerDeleted = row.peerDeleted,
+        replyTo = row.replyTo,
     )
 }
 

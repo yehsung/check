@@ -36,7 +36,10 @@ enum class DuelRoomGame(val rawValue: String, val title: String) {
     /** 아잉 언덕 드라이브 1:1(2026-12-06 — 서버 `duel_room_open('hill_duel', …)`, 계약 §10). */
     hillDuel("hill_duel", "1:1 언덕 드라이브"),
     /** 아잉 박치기 축구 1:1(12-08 — 아이폰 `DuelRoomGame.bumpSoccer` · 서버 `duel_room_open('bump_soccer', …)`, 계약 §9). */
-    bumpSoccer("bump_soccer", "1:1 박치기 축구");
+    bumpSoccer("bump_soccer", "1:1 박치기 축구"),
+
+    /** 아잉 탱크 1:1(12-18 · #d_n2D4WxXkAbNo — 아이폰 `DuelRoomGame.tankDuel` · 서버 `duel_room_open('tank_duel', …)`). 처음 판돈은 [0] 뿐(축구와 같다). */
+    tankDuel("tank_duel", "1:1 아잉 탱크");
 
     companion object {
         fun of(raw: String?): DuelRoomGame? = entries.firstOrNull { it.rawValue == raw }
@@ -92,7 +95,7 @@ enum class DuelRoomStatus(val rawValue: String) {
     /** 〔판 10〕 정지된 계정(계약 §3-11 · SF-07). 옛 판은 unknown 으로 접었다. */
     suspended("suspended"),
     /** 〔판 14 · CONTRACT-GGL §4-2〕 내가 든 그룹이 이 게임을 막았다(방 열기 · 들어가기). 방장이 막히면 `room_gone` + reason `host_game_blocked`. */
-    gameBlocked("game_blocked"),
+    gameBlocked("game_blocked"), gameOff("game_off"),
     unknown("");
 
     companion object {
@@ -235,6 +238,8 @@ object DuelRoomText {
         DuelRoomStatus.roomGone -> "방이 닫혔어요"
         // 〔판 14〕 내가 막힘 — 이름은 부르는 쪽이 내 blocked_games 로 바꾼다(DuelRoomStore · GameBlockHook).
         DuelRoomStatus.gameBlocked -> gameBlocked
+        // 〔판 15 · 게임 끄고 켜기〕 꺼진 게임의 방 열기 · 들어가기(계약 §4).
+        DuelRoomStatus.gameOff -> com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off
         DuelRoomStatus.ownRoom -> "내가 연 방이에요"
         DuelRoomStatus.focused -> "집중 모드를 끄면 들어갈 수 있어요"
         DuelRoomStatus.updateRequired, DuelRoomStatus.unsupportedGame, DuelRoomStatus.unsupportedClient -> "앱을 업데이트하면 방을 쓸 수 있어요"

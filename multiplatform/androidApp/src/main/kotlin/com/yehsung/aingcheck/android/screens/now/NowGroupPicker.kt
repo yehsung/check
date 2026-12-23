@@ -120,6 +120,8 @@ object NowGroupTags {
     const val PERSONAL_CODE = "now-personal-code"
     /** 〔판 10〕 정지 — 개인 카드의 만들기 · 찾기 · 코드 대신 서는 한 줄. */
     const val PERSONAL_SUSPENDED = "now-personal-suspended"
+    /** 〔판 16 · 20번〕 개인 카드 맨 위 '○○ 그룹 승인 기다리는 중'. */
+    const val PERSONAL_PENDING = "now-personal-pending"
     /** 〔판 10〕 그룹 한 줄 알림(GroupsStore.notice — 나가게 됐어요 · 나왔어요 · 해산했어요) · 닫기. */
     const val NOTICE = "now-group-notice"
     const val NOTICE_DISMISS = "now-group-notice-dismiss"
@@ -350,12 +352,19 @@ internal fun NowGroupCard(
  * `groupEntriesOpen`) 세 단추 대신 '이용이 정지돼…' 한 줄(그룹 목록 화면과 같은 글).
  */
 @Composable
-internal fun NowPersonalGuideCard(nav: NowGroupNav, modifier: Modifier = Modifier, entriesOpen: Boolean = true) {
+internal fun NowPersonalGuideCard(nav: NowGroupNav, modifier: Modifier = Modifier, entriesOpen: Boolean = true, pendingJoin: String? = null) {
     val colors = AingTheme.colors
     Column(
         modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius)).padding(16.dp).testTag(NowGroupTags.PERSONAL_CARD),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // 〔판 16 · 12-18 20번 · #d_vnQh4V5j2mGO〕 가입 요청이 살아 있으면 맨 위 한 줄(누름 없음 · 새 카드 없음).
+        if (pendingJoin != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag(NowGroupTags.PERSONAL_PENDING)) {
+                AingIcon(AppIcon.HourglassEmpty, null, size = 14.dp, tint = colors.pending)
+                Text(pendingJoin, style = MaterialTheme.typography.bodySmall, color = colors.pending)
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AingIcon(sf("person.3", AppIcon.Groups), null, size = 22.dp, tint = colors.accent)
             Text(NowText.personalGuideTitle, style = MaterialTheme.typography.titleSmall, color = colors.label, modifier = Modifier.weight(1f))

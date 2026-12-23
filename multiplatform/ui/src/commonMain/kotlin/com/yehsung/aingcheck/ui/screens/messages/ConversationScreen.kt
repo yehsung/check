@@ -14,6 +14,7 @@
 // ([복사] · [모두 선택] · [번역] + [이 메시지 신고하기])가 뜬다(ChatBubbleSelection.kt). 이모티콘 말풍선 · 꺼진 조립(Windows)은 예전 길게 누르기 메뉴 그대로다.
 package com.yehsung.aingcheck.ui.screens.messages
 
+import com.yehsung.aingcheck.core.rules.text.ChatReplyText
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.semantics.onClick
@@ -51,6 +52,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -113,6 +115,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.text.AingStickerText
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdown
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.unit.sp
+import com.yehsung.aingcheck.core.rules.text.ChatUnsendText
+import com.yehsung.aingcheck.core.rules.text.ChatUnsendRules
+import com.yehsung.aingcheck.core.rules.text.ChatPressText
+import com.yehsung.aingcheck.ui.screens.session.kit.hairlineBorder
 import com.yehsung.aingcheck.core.rules.text.ChatReactionText
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPiece
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPieces
@@ -180,10 +189,14 @@ fun ConversationScreen(
     onPickPhoto: (() -> Unit)? = null,
     profile: PersonProfileDeps? = null,
     isPhone: Boolean = false,
+    /** 〔A06 둘째 판〕 말풍선 길게 누르기 덮개(폰 껍데기가 만들어 넘긴다 — 뒤로 가기 · 기기 번역 포함). null 이면 예전 길게 누르기(Windows). */
+    press: ChatPressState? = null,
 ) {
     // 〔판 14 · 대표 고칠 점 ③〕 폰 대화방은 어두운 모드에서 강조색 가족이 판 13 파랑(밝은 모드 · Windows 그대로).
     AingChatColors(enabled = isPhone) {
-        ConversationScreenContent(store, peerID, onBack, onLeave, modifier, composerState, onPickPhoto, profile, isPhone)
+        ChatPressHost(press) {
+            ConversationScreenContent(store, peerID, onBack, onLeave, modifier, composerState, onPickPhoto, profile, isPhone)
+        }
     }
 }
 
@@ -219,6 +232,8 @@ private fun ConversationScreenContent(
     var reportTarget by remember(peerID) { mutableStateOf<MessagesReportTarget?>(null) }
     var showsStickers by rememberSaveable(peerID) { mutableStateOf(false) }
     var showsProfile by remember(peerID) { mutableStateOf(false) }
+    // 〔A06〕 [지우기] 확인 창이 묻는 글 id.
+    var unsendTarget by remember(peerID) { mutableStateOf<String?>(null) }
     // 채팅 서식(판 7 — 제목·굵게·링크)은 폰 조립만 켠다(MessagesStore.chatMarkdown). 꺼져 있으면(Windows) 말풍선 · 메뉴 · TalkBack 이 예전 글자 그대로다.
     val formatting = store.chatMarkdown
 
@@ -272,6 +287,20 @@ private fun ConversationScreenContent(
         if (!isPhone) Nameplate(header, presence, statusMessage, peerFocused, onOpenProfile = openProfile)
         // 〔새 디자인 4단계 · §10 C21〕 폰은 알림 끄기 한 줄을 목록 위 토스트로(아래 Box) — Windows 는 옛 한 줄 그대로.
         if (!isPhone) store.mutes.notice?.takeIf { it.peerID == peerID }?.let { notice -> MuteNoticeLine(notice, onShown = { store.mutes.dismissNotice(notice) }) }
+        // 〔판 18 · 맑은 유리〕 폰은 입력 알약을 목록 위에 겹쳐 띄운다(대화가 밑으로 비쳐 흐른다) — 목록 아래 여백 = 알약 줄 높이. Windows 는 판 17 그대로(아래에 쌓음).
+        var composerHeight by remember { mutableStateOf(0.dp) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val composerBox: @Composable (Modifier) -> Unit = { place ->
+            Box(place.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.widthIn(max = READABLE_WIDTH)) {
+                    if (composerState != null) {
+                        MessageComposer(store, peerID, onStickerSheet = { showsStickers = true }, state = composerState, onPickPhoto = onPickPhoto, isPhone = isPhone, glass = isPhone)
+                    } else {
+                        MessageComposer(store, peerID, onStickerSheet = { showsStickers = true }, onPickPhoto = onPickPhoto, isPhone = isPhone, glass = isPhone)
+                    }
+                }
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             ConversationList(
                 items = items,
@@ -294,6 +323,11 @@ private fun ConversationScreenContent(
                 // 〔판 13 · 반응〕 폰 조립(chatReactionsGate)만 — Windows 는 꺼진 채라 칩 · [반응 달기]가 없다.
                 reactionHooks = if (store.reactions.enabled) MessagesReactionHooks(store, peerID) else null,
                 isPhone = isPhone,
+                // 〔A06〕 내 글 10분 안 [지우기] — 판정은 스토어 한 곳(문 · 내 글 · 10분 · 자리표 아님).
+                unsendHooks = MessagesUnsendHooks(store, onAsk = { unsendTarget = it.id }),
+                // 〔판 16 다음 · 답장〕 [답장] 문은 스토어 한 곳(chat_reply · 지운 글 아님). 받은 답장의 원글은 문과 상관없이 그린다.
+                replyHooks = MessagesReplyHooks(store, peerID),
+                bottomInset = if (isPhone) composerHeight else 0.dp,
             )
             // 대화방 안의 안내는 위 자리(아래는 쓰기 칸 · '새 글' 단추 자리) — 둘이 겹치면 위아래로 쌓는다.
             Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -304,16 +338,12 @@ private fun ConversationScreenContent(
                     ReactionNoticeLine(notice.text, notice.serial, onShown = { store.reactions.dismissNotice(notice) })
                 }
             }
-        }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.widthIn(max = READABLE_WIDTH)) {
-                if (composerState != null) {
-                    MessageComposer(store, peerID, onStickerSheet = { showsStickers = true }, state = composerState, onPickPhoto = onPickPhoto, isPhone = isPhone)
-                } else {
-                    MessageComposer(store, peerID, onStickerSheet = { showsStickers = true }, onPickPhoto = onPickPhoto, isPhone = isPhone)
-                }
+            if (isPhone) {
+                ChatBottomFade(composerHeight, Modifier.align(Alignment.BottomCenter))
+                composerBox(Modifier.align(Alignment.BottomCenter).onSizeChanged { composerHeight = with(density) { it.height.toDp() } })
             }
         }
+        if (!isPhone) composerBox(Modifier)
     }
 
     if (profile != null && showsProfile) {
@@ -323,6 +353,20 @@ private fun ConversationScreenContent(
             PersonProfileRequest(peerID, peerDisplayName, PersonProfileOrigin.Conversation, groupID = null, avatarURL = store.peerAvatarURL(peerID)),
             onDone = { showsProfile = false },
             onLeave = onLeave,
+        )
+    }
+    // 〔A06〕 [지우기] 확인 — 그룹장 가리기 확인과 같은 부품(빨간 [지우기] · [취소]).
+    unsendTarget?.let { messageID ->
+        com.yehsung.aingcheck.ui.screens.groups.ConfirmDialog(
+            title = ChatUnsendText.confirmTitle,
+            body = ChatUnsendText.confirmBodyDirect,
+            confirm = ChatUnsendText.action,
+            destructive = true,
+            onConfirm = {
+                unsendTarget = null
+                store.unsend(peerID, messageID)
+            },
+            onDismiss = { unsendTarget = null },
         )
     }
     if (showsBlock) {
@@ -371,7 +415,7 @@ private fun ConversationScreenContent(
     photoViewer?.let { photo -> photoHooks?.let { MessagesPhotoViewer(photo, it, onClose = { photoViewer = null }) } }
     if (showsStickers) {
         ModalPresenceMark()
-        ModalBottomSheet(onDismissRequest = { showsStickers = false }, containerColor = colors.background) {
+        ModalBottomSheet(onDismissRequest = { showsStickers = false }, containerColor = if (isPhone) com.yehsung.aingcheck.ui.components.kit.liquidSheetColor() else colors.background) {
             MessagesStickerSheet(store, peerID, onClose = { showsStickers = false })
         }
     }
@@ -698,9 +742,28 @@ private fun ConversationList(
     photoHooks: MessagesPhotoHooks? = null,
     reactionHooks: MessagesReactionHooks? = null,
     isPhone: Boolean = false,
+    unsendHooks: MessagesUnsendHooks? = null,
+    replyHooks: MessagesReplyHooks? = null,
+    /** 〔판 18 · 맑은 유리〕 목록 위에 겹친 입력 알약 높이 — 맨 아래 줄 · '새 글' 단추가 그 위에 선다(대화는 알약 밑으로 지나간다). */
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val colors = AingTheme.colors
     val listState = rememberLazyListState()
+    // 〔답장〕 원글로 올라가기 — 불러온 목록 안에서만(더 불러오지 않는다 · 계약 §2) · 올라간 줄을 약 1초 밝힌다.
+    var highlightedID by remember { mutableStateOf<String?>(null) }
+    val jumpScope = rememberCoroutineScope()
+    val jumpItems by androidx.compose.runtime.rememberUpdatedState(items)
+    val jumpTo: (com.yehsung.aingcheck.core.wire.models.ChatReplyTo) -> Unit = { reply ->
+        val index = jumpItems.asReversed().indexOfFirst { it is MessagesConversationItem.bubble && it.line.entry.id == reply.messageID }
+        if (reply.canJump && index >= 0) {
+            jumpScope.launch {
+                listState.animateScrollToItem(index)
+                highlightedID = reply.messageID
+                kotlinx.coroutines.delay((com.yehsung.aingcheck.core.rules.text.ChatReplyRules.highlightSeconds * 1000).toLong())
+                if (highlightedID == reply.messageID) highlightedID = null
+            }
+        }
+    }
     // 〔다음 판 12-05 · 대표 "위로 올려볼려하면 그때 또 과거 대화수 몇개까지만 추가로딩"〕 위 끝에 가까워지면 그 위 한 쪽을 저절로 부른다.
     //   뒤집힌 목록이라 지난 쪽은 목록 끝(화면 위)에 붙는다 — 보이는 줄의 번호 · 자리가 그대로라 읽던 자리가 튀지 않는다(예전 '붙인 뒤 제자리 맞추기'
     //   스크롤은 걷었다: 단추를 눌러 맨 위에 있던 때의 것이고, 저절로 받을 때 돌리면 오히려 자리가 뛴다).
@@ -735,7 +798,7 @@ private fun ConversationList(
 
     Box(modifier.fillMaxSize()) {
         // 〔판 13〕 키보드가 올라와 있을 때 목록을 아래로 끌거나 빈 곳을 누르면 내린다(ChatKeyboardDismiss — 그룹 대화방과 같은 손짓).
-        LazyColumn(Modifier.fillMaxSize().then(rememberChatKeyboardDismiss()), state = listState, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        LazyColumn(Modifier.fillMaxSize().then(rememberChatKeyboardDismiss()), state = listState, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp + bottomInset),
             verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.Bottom)) {
             items(items.asReversed(), key = { it.id }) { item ->
                 when (item) {
@@ -749,6 +812,10 @@ private fun ConversationList(
                         modifier = Modifier.padding(top = if (item.line.startsGroup) 7.dp else 0.dp),
                         photoHooks = photoHooks,
                         reactionHooks = reactionHooks,
+                        unsendHooks = unsendHooks,
+                        replyHooks = replyHooks,
+                        onJump = jumpTo,
+                        highlighted = highlightedID == item.line.entry.id,
                     )
                     is MessagesConversationItem.pending -> PendingBubbleRow(item.item, stickerArt, formatting)
                 }
@@ -773,7 +840,7 @@ private fun ConversationList(
             ChatNewMessagesButton(bottom.count, MessagesTags.NEW_MESSAGE_BUTTON, onTap = {
                 bottom.jumped()
                 scope.launch { listState.animateScrollToItem(0) }
-            }, Modifier.align(Alignment.BottomCenter), floating = isPhone)
+            }, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset), floating = isPhone)
         }
     }
 }
@@ -829,17 +896,91 @@ private fun BubbleRow(
     modifier: Modifier = Modifier,
     photoHooks: MessagesPhotoHooks? = null,
     reactionHooks: MessagesReactionHooks? = null,
+    unsendHooks: MessagesUnsendHooks? = null,
+    replyHooks: MessagesReplyHooks? = null,
+    onJump: (com.yehsung.aingcheck.core.wire.models.ChatReplyTo) -> Unit = {},
+    highlighted: Boolean = false,
 ) {
     val entry = line.entry
     // 〔판 13 · 반응〕 칩(받은 반응 — 꺼져도 그린다) · 달 수 있나(문 · 보낼 수 있는 사이 · 답을 기다리는 중 아님) · 고르개.
     val chips = reactionHooks?.chips(entry.id).orEmpty()
-    val canReact = reactionHooks?.canReact(entry.id) == true
-    var pickerOpen by remember(entry.id) { mutableStateOf(false) }
-    val openPicker: (() -> Unit)? = if (canReact) ({ pickerOpen = true }) else null
     // 사진 말풍선(판 9): 그림 · (있으면) 설명 글. 그림을 그릴 묶음이 없는 조립(Windows v1)은 예전처럼 글('📷 사진')로 그린다.
     val photo = entry.wire.photo?.takeIf { photoHooks != null }
     val photoCaption = if (photo != null) entry.wire.body.takeIf { com.yehsung.aingcheck.core.rules.text.MessageBody.hasVisibleContent(it) } else null
     val clipboard = LocalClipboardManager.current
+    // 〔A06 둘째 판〕 길게 누르기 덮개(폰 — LocalChatPress). 글 고르기 · 작은 메뉴 · [반응 달기] 고르개 대신 말풍선이 떠오르고 위 반응 막대 · 아래 카드.
+    //   '지운 글이에요' 자리표는 자리표 꼴로 그리고, 길게 누르면 내 쪽은 아무것도 열지 않고 받은 쪽은 반응 막대 없이 [신고]만.
+    val press = LocalChatPress.current
+    val placeholder = press != null && ChatUnsendRules.isPlaceholder(entry.wire.body, entry.wire.photo != null)
+    val canReact = reactionHooks?.canReact(entry.id) == true && !placeholder
+    val canUnsend = unsendHooks?.canUnsend(entry) == true
+    // 〔답장〕 받은 답장의 원글(지운 글 자리표엔 없다) · [답장] 문(스토어 한 곳).
+    val reply = entry.wire.replyTo?.takeIf { !placeholder }
+    val canReply = press != null && !placeholder && replyHooks?.canReply(entry) == true
+    val jump: (() -> Unit)? = reply?.let { r -> { onJump(r) } }
+    val bounds = remember(entry.id) { ChatPressBounds() }
+    val isSticker = photo == null && (StickerArt.drawable(entry.body, stickerArt) != null || StickerArt.isPendingArt(entry.body, stickerArt))
+    val openPress: (() -> Unit)? = press?.let { state ->
+        val items = buildList {
+            // 〔답장〕 메뉴 카드 맨 위 줄.
+            if (canReply && replyHooks != null) {
+                add(ChatPressItem(ChatReplyText.action, "arrowshape.turn.up.left", AppIcon.ReplyFill, ChatPressTags.REPLY) { replyHooks.start(entry) })
+            }
+            if (!placeholder && (photo == null || photoCaption != null)) {
+                add(ChatPressItem(ConversationText.copy, "doc.on.doc", AppIcon.ContentCopy, ChatPressTags.COPY) { clipboard.setText(AnnotatedString(photoCaption ?: entry.body)) })
+            }
+            if (onReport != null) {
+                add(ChatPressItem(BlockReportText.reportMessageAction, "exclamationmark.bubble", AppIcon.Feedback, ChatPressTags.REPORT, destructive = true) { onReport() })
+            }
+            if (canUnsend && unsendHooks != null) {
+                add(ChatPressItem(ChatUnsendText.action, "trash", AppIcon.Delete, ChatPressTags.DELETE, destructive = true) { unsendHooks.ask(entry) })
+            }
+        }
+        val react: ((String) -> Unit)? = if (canReact && reactionHooks != null) ({ key -> reactionHooks.react(entry.id, key) }) else null
+        if (items.isEmpty() && react == null) null else ({
+            state.open(
+                ChatPressTarget(
+                    key = entry.id,
+                    bounds = bounds.rect,
+                    isMine = entry.isMine,
+                    timeLine = unsendHooks?.timeLine(entry) ?: line.clockText,
+                    owner = entry.id,
+                    reactionMine = reactionHooks?.mineKey(entry.id),
+                    onReact = react,
+                    items = items,
+                    translateText = if (photo == null && !isSticker && !placeholder) (if (formatting) ChatMarkdown.plainPreview(entry.body) else entry.body) else null,
+                    liftShape = when {
+                        isSticker -> null
+                        placeholder -> RoundedCornerShape(UNSEND_PLACEHOLDER_RADIUS)
+                        photo != null -> RoundedCornerShape(16.dp)
+                        else -> RoundedCornerShape(BUBBLE_RADIUS)
+                    },
+                    bubble = {
+                        when {
+                            placeholder -> UnsendPlaceholderBubble()
+                            photo != null && photoHooks != null -> Column(
+                                horizontalAlignment = if (entry.isMine) Alignment.End else Alignment.Start,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (reply != null) ChatReplyMediaQuote(reply, entry.isMine, RoundedCornerShape(BUBBLE_RADIUS), null, null)
+                                MessagesPhotoBubble(photo, photoHooks, entry.id, onLongPress = null)
+                                if (photoCaption != null) BubbleContent(photoCaption, entry.isMine, stickerArt, isPending = false)
+                            }
+                            else -> BubbleContent(entry.body, entry.isMine, stickerArt, isPending = false, formatting = formatting, reply = reply)
+                        }
+                    },
+                ),
+            )
+        })
+    }
+    // 덮개가 있는 조립에서는 길게 누르기가 늘 덮개다(열 것이 없으면 아무 일 없음 — 예전 메뉴 · 글 고르기로 새지 않는다).
+    val longPress: (() -> Unit)? = if (press != null) ({ openPress?.invoke() }) else null
+    var pickerOpen by remember(entry.id) { mutableStateOf(false) }
+    val openPicker: (() -> Unit)? = when {
+        !canReact -> null
+        press != null -> openPress
+        else -> ({ pickerOpen = true })
+    }
     val uriHandler = LocalUriHandler.current
     var menu by remember { mutableStateOf(false) }
     // 링크를 여는 한 문(판 7): 여는 자리에서 isOpenable 을 다시 보고(ChatBubbleMarkdown.follow) 기본 브라우저(ACTION_VIEW)로 넘긴다. 열 앱이 없으면 조용히 접는다.
@@ -852,21 +993,25 @@ private fun BubbleRow(
         else -> AingStickerText.preview(entry.body)
     }
     val description = buildList {
-        add((if (entry.isMine) "나" else entry.peerName) + ": " + spoken)
+        add((if (entry.isMine) "나" else entry.peerName) + ": " + (reply?.let { ChatReplyText.spoken(it) + ", " } ?: "") + spoken)
         add(line.clockText)
         if (line.showsUnreadOne) add(MessagesConversationRules.unreadOneAccessibilityLabel)
     }.joinToString(", ")
     val actions = buildList {
+        if (canReply && replyHooks != null) add(CustomAccessibilityAction(ChatReplyText.action) { replyHooks.start(entry); true })
+        if (reply != null && reply.canJump) add(CustomAccessibilityAction(ChatReplyText.jumpAction) { onJump(reply); true })
         add(CustomAccessibilityAction(ConversationText.copy) { clipboard.setText(AnnotatedString(entry.body)); true })
         for (link in links) add(CustomAccessibilityAction(link.title) { open(link.address); true })
         // 〔판 13 · 반응〕 [반응 달기] — 고르개를 연다(글 도구 막대 · 길게 누르기 메뉴와 같은 고르개).
         if (openPicker != null) add(CustomAccessibilityAction(ChatReactionText.addAction) { openPicker(); true })
         if (onReport != null) add(CustomAccessibilityAction(BlockReportText.reportMessageAction) { onReport(); true })
+        if (canUnsend && unsendHooks != null) add(CustomAccessibilityAction(ChatUnsendText.action) { unsendHooks.ask(entry); true })
     }
     // 칩은 말풍선 줄(읽어 주기를 한 줄로 묶은 칸) 밖 바로 밑에 둔다 — TalkBack 이 칩마다 따로 읽고 누른다.
     Column(modifier.fillMaxWidth(), horizontalAlignment = if (entry.isMine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(2.dp)) {
     Row(
-        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description; customActions = actions; testTag = MessagesTags.bubble(entry.id) },
+        Modifier.fillMaxWidth().chatReplyHighlight(highlighted)
+            .clearAndSetSemantics { contentDescription = description; customActions = actions; testTag = MessagesTags.bubble(entry.id) },
         horizontalArrangement = if (entry.isMine) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -875,23 +1020,27 @@ private fun BubbleRow(
             BubbleMeta(line)
             Spacer(Modifier.size(6.dp, 1.dp))
         }
-        Box(Modifier.weight(1f, fill = false)) {
-            if (photo != null && photoHooks != null) {
+        Box(Modifier.weight(1f, fill = false).onGloballyPositioned { bounds.rect = it.boundsInWindow() }) {
+            if (placeholder) {
+                Box(Modifier.combinedClickable(onClick = {}, onLongClick = longPress)) { UnsendPlaceholderBubble() }
+            } else if (photo != null && photoHooks != null) {
                 Column(horizontalAlignment = if (entry.isMine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (reply != null) ChatReplyMediaQuote(reply, entry.isMine, RoundedCornerShape(BUBBLE_RADIUS), jump, longPress)
                     // 길게 누르면 [신고](받은 사진만 — 내 사진은 메뉴가 없었다 · 판 13 부터 반응을 달 수 있으면 내 사진도 고르개 메뉴).
-                    MessagesPhotoBubble(photo, photoHooks, entry.id, onLongPress = if (onReport != null || canReact) ({ menu = true }) else null)
+                    MessagesPhotoBubble(photo, photoHooks, entry.id, onLongPress = if (press != null) openPress else if (onReport != null || canReact) ({ menu = true }) else null)
                     if (photoCaption != null) BubbleContent(photoCaption, entry.isMine, stickerArt, isPending = false)
                 }
             } else if (formatting) {
                 // 서식 말풍선: 한 번 누르면 그 자리의 링크를 연다(고르는 중이 아닐 때) · 길게 누르면 글 말풍선은 고르기, 이모티콘 말풍선은 메뉴.
                 // 판정하는 자리는 BubbleContent 와 같은 StickerArt 두 함수다(그림이면 그림 메뉴, 그림을 못 읽어 글자로 접혔으면 글 말풍선 — 아이폰과 같다).
                 val sticker = StickerArt.drawable(entry.body, stickerArt) != null || StickerArt.isPendingArt(entry.body, stickerArt)
-                FormattedBubbleTouch(entry.body, onStickerMenu = if (sticker) ({ menu = true }) else null, onOpen = open) { hit ->
-                    BubbleContent(entry.body, entry.isMine, stickerArt, isPending = false, formatting = true, hit = hit, onReport = onReport, onReact = openPicker)
+                FormattedBubbleTouch(entry.body, onStickerMenu = longPress ?: if (sticker) ({ menu = true }) else null, onOpen = open) { hit ->
+                    BubbleContent(entry.body, entry.isMine, stickerArt, isPending = false, formatting = true, hit = hit, onReport = onReport, onReact = openPicker,
+                        reply = reply, onJump = jump, onLongPress = longPress)
                 }
             } else {
-                Box(Modifier.combinedClickable(onClick = {}, onLongClick = { menu = true })) {
-                    BubbleContent(entry.body, entry.isMine, stickerArt, isPending = false)
+                Box(Modifier.combinedClickable(onClick = {}, onLongClick = longPress ?: { menu = true })) {
+                    BubbleContent(entry.body, entry.isMine, stickerArt, isPending = false, reply = reply, onJump = jump, onLongPress = longPress)
                 }
             }
             // 〔판 13 · 반응〕 글 도구 막대의 [반응 달기] · TalkBack 동작이 여는 고르개(말풍선 곁 작은 창).
@@ -958,6 +1107,35 @@ class MessagesReactionHooks(private val store: MessagesStore, private val peerID
     fun canReact(messageID: String): Boolean = store.reactions.canReact(peerID, messageID, store.canReactWith(peerID))
     fun react(messageID: String, key: String) {
         store.reactions.react(peerID, messageID, key, store.canReactWith(peerID))
+    }
+}
+
+/** 〔답장〕 1:1 대화 화면이 말풍선 줄에 넘기는 [답장] 재료 — 판정은 [MessagesStore.canReply] · 띠는 [MessagesStore.startReply] 한 곳. */
+class MessagesReplyHooks(private val store: MessagesStore, private val peerID: String) {
+    fun canReply(entry: MessageEntry): Boolean = store.canReply(entry)
+    fun start(entry: MessageEntry) = store.startReply(peerID, store.quote(entry))
+}
+
+/**
+ * 〔A06〕 1:1 대화 화면이 말풍선 줄에 넘기는 [지우기] 재료. 판정은 [MessagesStore.canUnsend] 한 곳 · [ask] 는 화면의 확인 창을 연다.
+ * [timeLine] 은 덮개 카드 맨 위 '오늘 13:52'(날짜 줄과 같은 말 + 24시간 시각 · 한국 시각 — 말풍선 옆 시각과 같은 자리).
+ */
+class MessagesUnsendHooks(private val store: MessagesStore, private val onAsk: (MessageEntry) -> Unit) {
+    fun canUnsend(entry: MessageEntry): Boolean = store.canUnsend(entry)
+    fun ask(entry: MessageEntry) = onAsk(entry)
+    fun timeLine(entry: MessageEntry): String =
+        ChatPressText.timeLine(entry.createdAt, store.context.clock.now().timeIntervalSince1970, com.yehsung.aingcheck.core.stores.messages.MessagesTime.kst)
+}
+
+/** 〔A06〕 '지운 글이에요' 자리표 반경(그룹 대화방 '가린 글' 자리표와 같은 꼴 — 그림 a06-done-*). */
+internal val UNSEND_PLACEHOLDER_RADIUS = 18.dp
+
+/** 〔A06〕 '지운 글이에요' 자리표 — 바탕 없이 가는 테두리(separator) · 작은 글(label2). 내 쪽 정렬 · 시각 · 읽음 '1' 은 말풍선 줄이 그대로 둔다. */
+@Composable
+internal fun UnsendPlaceholderBubble(modifier: Modifier = Modifier) {
+    val colors = AingTheme.colors
+    Box(modifier.hairlineBorder(colors.separator, UNSEND_PLACEHOLDER_RADIUS).padding(horizontal = 13.dp, vertical = 7.dp)) {
+        Text(ChatUnsendText.placeholder, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal), color = colors.label2)
     }
 }
 
@@ -1058,12 +1236,51 @@ private fun BubbleContent(
     hit: ChatBubbleTextHit? = null,
     onReport: (() -> Unit)? = null,
     onReact: (() -> Unit)? = null,
+    reply: com.yehsung.aingcheck.core.wire.models.ChatReplyTo? = null,
+    onJump: (() -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     val drawn = StickerArt.drawable(body, stickerArt)
+    // 〔답장〕 이모티콘 그림은 말풍선이 없으니 원글 판을 그림 위 4 에 말풍선 쪽 끝으로.
+    @Composable
+    fun withMediaQuote(content: @Composable () -> Unit) {
+        if (reply == null) return content()
+        Column(horizontalAlignment = if (isMine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(ChatReplyStyle.MEDIA_GAP)) {
+            ChatReplyMediaQuote(reply, isMine, RoundedCornerShape(BUBBLE_RADIUS), onJump, onLongPress, Modifier.alpha(if (isPending) 0.6f else 1f))
+            content()
+        }
+    }
+    val selectionMenu = if (formatting) {
+        Modifier.chatBubbleSelectionMenu(
+            onReport?.let { report -> { hit?.selection?.clear(); report() } },
+            onReact = onReact?.let { react -> { hit?.selection?.clear(); react() } },
+        )
+    } else Modifier
+    @Composable
+    fun bodyText() {
+        if (formatting) {
+            ChatFormattedText(body, isMine, rememberChatBubbleStyle(), hit)
+        } else {
+            Text(
+                AingStickerText.preview(body),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal, lineBreak = BubbleLineBreak),
+                color = if (isMine) colors.onAccentFill else colors.label,
+            )
+        }
+    }
     when {
-        drawn != null -> Image(drawn.second, contentDescription = null, modifier = Modifier.size(STICKER_SIDE).alpha(if (isPending) 0.6f else 1f))
-        StickerArt.isPendingArt(body, stickerArt) -> Spacer(Modifier.size(STICKER_SIDE))
+        drawn != null -> withMediaQuote { Image(drawn.second, contentDescription = null, modifier = Modifier.size(STICKER_SIDE).alpha(if (isPending) 0.6f else 1f)) }
+        StickerArt.isPendingArt(body, stickerArt) -> withMediaQuote { Spacer(Modifier.size(STICKER_SIDE)) }
+        // 〔답장 · 안 B〕 말풍선 안 위쪽에 라벨 · 원글 한 줄 → 가는 선 → 답장 글(색 · 모서리 · 안쪽은 보통 글 말풍선 그대로).
+        reply != null -> ChatReplyBubble(
+            reply, isMine,
+            background = (if (isMine) colors.accentFill else colors.bubbleIn).copy(alpha = if (isPending) 0.6f else 1f),
+            shape = RoundedCornerShape(BUBBLE_RADIUS),
+            onJump = onJump,
+            onLongPress = onLongPress,
+            modifier = selectionMenu,
+        ) { bodyText() }
         else -> Box(
             Modifier
                 .background((if (isMine) colors.accentFill else colors.bubbleIn).copy(alpha = if (isPending) 0.6f else 1f), RoundedCornerShape(BUBBLE_RADIUS))
@@ -1110,6 +1327,17 @@ internal fun SelectableBubbleText(
     isMine: Boolean,
     hit: ChatBubbleTextHit?,
 ) {
+    // 〔A06 둘째 판〕 길게 누르기 덮개가 있는 조립(폰)은 글을 고르지 않는다 — 같은 글자 · 글꼴 · 줄바꿈의 보통 글(링크 · 멘션 누르기는 바깥 손짓 상자가 그대로 본다).
+    if (LocalChatPress.current != null) {
+        Text(
+            annotated,
+            style = style,
+            color = color,
+            onTextLayout = { hit?.layout = it },
+            modifier = Modifier.onPlaced { hit?.inner = it },
+        )
+        return
+    }
     val selection = rememberSelectionState()
     val memory = remember { ChatSelectionMemory() }
     SideEffect { hit?.selection = selection }
@@ -1145,7 +1373,7 @@ private fun PendingBubbleRow(item: MessagesPendingOutgoing, stickerArt: StickerA
     val sending = item.state == MessagesPendingOutgoing.State.sending
     // 줄 라벨은 서식 기호를 벗겨 읽는다(판 7 · 위 말풍선 줄 라벨과 같은 함수 — 꺼져 있으면 예전 글자).
     val spoken = if (formatting) ChatMarkdown.plainPreview(item.body) else AingStickerText.preview(item.body)
-    val label = "나: $spoken, " + if (sending) ConversationText.sending else ConversationText.sent
+    val label = "나: " + (item.replyTo?.let { ChatReplyText.spoken(it) + ", " } ?: "") + "$spoken, " + if (sending) ConversationText.sending else ConversationText.sent
     Row(
         Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = label; testTag = MessagesTags.pending(item.id) },
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
@@ -1156,10 +1384,10 @@ private fun PendingBubbleRow(item: MessagesPendingOutgoing, stickerArt: StickerA
         Box(Modifier.weight(1f, fill = false)) {
             if (formatting) {
                 FormattedBubbleTouch(item.body, onStickerMenu = null, onOpen = null) { hit ->
-                    BubbleContent(item.body, isMine = true, stickerArt = stickerArt, isPending = true, formatting = true, hit = hit)
+                    BubbleContent(item.body, isMine = true, stickerArt = stickerArt, isPending = true, formatting = true, hit = hit, reply = item.replyTo)
                 }
             } else {
-                BubbleContent(item.body, isMine = true, stickerArt = stickerArt, isPending = true)
+                BubbleContent(item.body, isMine = true, stickerArt = stickerArt, isPending = true, reply = item.replyTo)
             }
         }
     }

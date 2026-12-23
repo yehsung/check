@@ -12,6 +12,13 @@
 // 출처는 MessagesStore.focusedPeerIDs · myFocusMode 하나다. 게이트가 꺼진 조립(Windows 플라이아웃)은 둘 다 비어 판 7 전 그림 그대로다.
 package com.yehsung.aingcheck.ui.screens.messages
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import com.yehsung.aingcheck.ui.components.kit.liquidGlass
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -88,7 +95,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonKind
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonSize
-import com.yehsung.aingcheck.ui.components.kit.CountBadge as KitCountBadge
 import com.yehsung.aingcheck.ui.components.kit.GlassIconButton
 import com.yehsung.aingcheck.ui.components.kit.ScreenHeader
 import com.yehsung.aingcheck.ui.components.kit.SectionHeader as KitSectionHeader
@@ -108,6 +114,8 @@ object MessagesListText {
     const val nobodyWorking = "지금 근무 중인 사람이 없어요"
     /** 안 읽은 대화(메시지 · 찌르기)를 한 번에 읽음으로(판 8 — 폰 1.0.18 · 맥 0.3.81 과 같은 글자). */
     const val markAllRead = "모두 읽음"
+    /** 〔판 18 · 맑은 유리 4번〕 머리 알약 ⋯ 단추 이름(아이폰 '더 보기'). */
+    const val more = "더 보기"
     const val historyFailedNotice = "새 메시지를 불러오지 못했어요. 당겨서 다시 시도해 주세요"
     const val loadFailedTitle = "메시지를 불러오지 못했어요"
     const val emptyTitle = "아직 주고받은 메시지가 없어요"
@@ -168,11 +176,13 @@ fun MessagesListScreen(
             item("title") {
                 val subtitle = MessagesListRules.subtitle(store.badgeCount + roomsUnread.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
                 val megaphoneOff = rememberMegaphoneEntryBlock(store)
-                if (isPhone) PhoneListHeader(subtitle, onMegaphone, onNewConversation, megaphoneOff)
+                // 〔판 18 · 맑은 유리 4번〕 폰 머리 = 유리 알약 하나(확성기 · 새 대화 · ⋯ 안 '모두 읽음') · '안 읽은 메시지 N' 줄과 [모두 읽음] 줄은 뺐다.
+                if (isPhone) PhoneListHeader(onMegaphone, onNewConversation, megaphoneOff,
+                    hasUnread = store.sortUnreadPeerIDs.isNotEmpty() || roomsUnread > 0, onMarkAllRead = markAll)
                 else ListTitleBar(subtitle = subtitle, onMegaphone = onMegaphone, onNewConversation = onNewConversation, megaphoneOff = megaphoneOff)
             }
             // 〔다음 판〕 대화방 묶음이 서면 [모두 읽음]은 묶음 위 — 1:1 과 대화방을 함께 읽음으로(아이폰 1.0.20 B안 ④ · 명세 11-1).
-            if (groupSectionShows && (store.sortUnreadPeerIDs.isNotEmpty() || roomsUnread > 0)) {
+            if (!isPhone && groupSectionShows && (store.sortUnreadPeerIDs.isNotEmpty() || roomsUnread > 0)) {
                 item("mark-all-read-top") { MarkAllReadRow(markAll) }
             }
             topSection?.let { section -> item("team-chat") { section() } } // 〔WP-12〕 그룹 대화방 절(B안 — 메시지 탭 맨 위)
@@ -223,7 +233,7 @@ fun MessagesListScreen(
             } else {
                 // 판 8 [모두 읽음](폰 1.0.18 · 맥 0.3.81 — 대표 결정 11-10) — 안 읽은 대화(메시지 ∪ 찌르기)가 있을 때만. 목록 머리 오른쪽 작은 단추.
                 // 〔다음 판〕 대화방 묶음이 서면 위(묶음 위)로 올라갔다 — 여기엔 두지 않는다.
-                if (!groupSectionShows && store.sortUnreadPeerIDs.isNotEmpty()) {
+                if (!isPhone && !groupSectionShows && store.sortUnreadPeerIDs.isNotEmpty()) {
                     item("mark-all-read") { MarkAllReadRow(markAll) }
                 }
                 itemsIndexed(rows, key = { _, row -> "row-${row.id}" }) { index, row ->
@@ -300,31 +310,49 @@ private fun ListTitleBar(subtitle: String?, onMegaphone: () -> Unit, onNewConver
 }
 
 /**
- * 〔새 디자인 3단계 · C11 — 아이폰 MessagesListHeader〕 탭 머리 '메시지' type32 + 오른쪽 유리 원 둘(확성기 · 새 대화 — C05 44 · 사이 12) ·
- * 그 아래 '안 읽은 메시지 N' 한 줄(type13 label2 · 글 시작 20). [megaphoneOff] 면 📢 기호만 흐리게(누르면 시트가 까닭을 말한다).
+ * 〔새 디자인 3단계 · C11 — 아이폰 MessagesListHeader〕 탭 머리 '메시지' type32 + 오른쪽 단추.
+ * 〔판 18 · 'A 맑은 유리' 4번 #d_RpQeZ6JCynLY〕 오른쪽 원 둘 → 유리 캡슐 하나: [확성기 | 새 대화 | ⋯] 각 44×44 · 기호 19 · 캡슐 안 좌우 4 · 기호색 label.
+ * ⋯ 메뉴 항목 하나 '모두 읽음'(1:1 + 그룹 대화방 둘 다) — 안 읽은 게 없으면 꺼짐(흐리게 남김 · 모바일 디자인 덧붙임 12-20).
+ * 머리 아래 '안 읽은 메시지 N' 줄과 [모두 읽음] 칩 줄(두 자리)은 없다 — 머리 아래 10 띄우고 첫 카드. [megaphoneOff] 면 📢 기호만 흐리게(누르면 시트가 까닭을 말한다).
  */
 @Composable
-private fun PhoneListHeader(subtitle: String?, onMegaphone: () -> Unit, onNewConversation: () -> Unit, megaphoneOff: String?) {
+private fun PhoneListHeader(onMegaphone: () -> Unit, onNewConversation: () -> Unit, megaphoneOff: String?, hasUnread: Boolean, onMarkAllRead: () -> Unit) {
     val colors = AingTheme.colors
-    Column(Modifier.fillMaxWidth()) {
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         ScreenHeader(MessagesListText.title) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassIconButton(
-                    sf("megaphone", AppIcon.Campaign), megaphoneOff?.let { "${MessagesListText.megaphone}, $it" } ?: MessagesListText.megaphone, onMegaphone,
-                    Modifier.testTag(MessagesTags.MEGAPHONE_BUTTON), dimmed = megaphoneOff != null,
+            Row(Modifier.liquidGlass(CircleShape).padding(horizontal = 4.dp).testTag(MessagesTags.HEADER_PILL), verticalAlignment = Alignment.CenterVertically) {
+                HeaderPillSlot(
+                    sf("megaphone", AppIcon.Campaign), megaphoneOff?.let { "${MessagesListText.megaphone}, $it" } ?: MessagesListText.megaphone,
+                    MessagesTags.MEGAPHONE_BUTTON, onMegaphone, dimmed = megaphoneOff != null,
                 )
-                GlassIconButton(
-                    sf("square.and.pencil", AppIcon.EditSquare), MessagesListText.newConversation, onNewConversation,
-                    Modifier.testTag(MessagesTags.NEW_CONVERSATION_BUTTON),
-                )
+                HeaderPillSlot(sf("square.and.pencil", AppIcon.EditSquare), MessagesListText.newConversation, MessagesTags.NEW_CONVERSATION_BUTTON, onNewConversation)
+                Box {
+                    HeaderPillSlot(sf("ellipsis", AppIcon.MoreHoriz), MessagesListText.more, MessagesTags.HEADER_MORE, { menu = true })
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(MessagesListText.markAllRead) },
+                            leadingIcon = { AingIcon(sf("checkmark.circle", AppIcon.CheckCircleFill), null, size = 20.dp, tint = if (hasUnread) colors.label else colors.label3) },
+                            onClick = { menu = false; onMarkAllRead() },
+                            enabled = hasUnread,
+                            modifier = Modifier.testTag(MessagesTags.MARK_ALL_READ),
+                        )
+                    }
+                }
             }
         }
-        if (subtitle != null) {
-            Text(
-                subtitle, style = AingType.type13.copy(fontFeatureSettings = "tnum"), color = colors.label2,
-                modifier = Modifier.padding(start = AingDimens.titleMargin, end = AingDimens.titleMargin, bottom = 4.dp).testTag(MessagesTags.LIST_SUBTITLE),
-            )
-        }
+    }
+}
+
+/** 〔판 18 · 맑은 유리〕 머리 알약 안 한 칸(44×44 · 기호 19 label · 바탕 없음 — 알약이 바탕). */
+@Composable
+private fun HeaderPillSlot(icon: AppIcon, label: String, tag: String, onClick: () -> Unit, dimmed: Boolean = false) {
+    val colors = AingTheme.colors
+    Box(
+        Modifier.size(AingDimens.minimumTarget).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }.testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        AingIcon(icon, contentDescription = null, size = 19.dp, tint = if (dimmed) colors.label3 else colors.label)
     }
 }
 
@@ -358,16 +386,16 @@ private fun ThreadRowCard(row: MessagesThreadItem, presence: MessagesPeerPresenc
     Column(Modifier.padding(horizontal = AingDimens.sideMargin).background(colors.surface, shape)) {
         MessagesThreadRow(row, presence, isFocused, onClick, isPhone)
         if (index < count - 1) {
-            val avatar = if (isPhone) PHONE_THREAD_AVATAR else THREAD_AVATAR
-            HorizontalDivider(Modifier.padding(start = AingDimens.cardPadding + avatar + 12.dp), thickness = AingDimens.hairline, color = colors.separator)
+            val start = if (isPhone) MessagesRowLayout.dividerStart else AingDimens.cardPadding + THREAD_AVATAR + 12.dp
+            HorizontalDivider(Modifier.padding(start = start), thickness = AingDimens.hairline, color = colors.separator)
         }
     }
 }
 
 private val THREAD_AVATAR = 48.dp
-/** 〔새 디자인 3단계 · C09〕 폰 줄 얼굴 40 · 위아래 8(줄 56) — 그룹 대화방 줄(표지 44 · 위아래 6)과 한 높이. */
-private val PHONE_THREAD_AVATAR = 40.dp
-private val PHONE_THREAD_VERTICAL = 8.dp
+/** 〔판 15 · #d_O5VZQj1ukw0m〕 폰 줄 얼굴 52 · 위아래 12(줄 76) — 그룹 대화방 줄(표지 52)과 한 높이. 값은 [MessagesRowLayout]. */
+private val PHONE_THREAD_AVATAR = MessagesRowLayout.face
+private val PHONE_THREAD_VERTICAL = MessagesRowLayout.vertical
 
 /**
  * 목록 한 줄(시안 B `.b-thread-row`). 값은 전부 MessagesThreadItem 이 미리 정한다 — 이 뷰는 조건을 세지 않는다.
@@ -446,13 +474,13 @@ fun MessagesThreadRow(row: MessagesThreadItem, presence: MessagesPeerPresence?, 
 }
 
 /**
- * 〔새 디자인 3단계 · C09 — 아이폰 MessagesThreadRow 299fbb45〕 폰 줄(두 줄 56 — 그룹 대화방 줄과 한 꼴): 얼굴 40 · 이름 type16 500(안 읽음 600) ·
- * 시각 type12 label3Text(안 읽음 accent) · 미리보기 type15 label2 한 줄(큰 글자 두 줄) · 숫자 배지 C07. 값은 줄 값 그대로(조건을 세지 않는다).
+ * 〔판 15 · 대표 결재 #d_O5VZQj1ukw0m — 아이폰 1.0.26 MessagesThreadRow〕 폰 줄(76): 얼굴 52 · 이름 17/600 늘(옆엔 집중 칩 · 읽기 전용 칩만 —
+ * 지역 칩은 목록에서 뺀다, TalkBack 말은 그대로) · 마지막 대화 15/400 label3Text(안 읽은 줄만 label2) 한 줄(큰 글자 두 줄) ·
+ * 오른쪽 칸 시각 13/400 label3Text 위 · 배지 20 아래. 값은 줄 값 그대로(조건을 세지 않는다).
  */
 @Composable
 private fun PhoneThreadRow(row: MessagesThreadItem, presence: MessagesPeerPresence?, isFocused: Boolean, description: String, onClick: () -> Unit) {
     val colors = AingTheme.colors
-    val previewLines = if (LocalDensity.current.fontScale >= PHONE_PREVIEW_TWO_LINES_SCALE) 2 else 1
     Row(
         Modifier
             .fillMaxWidth()
@@ -463,44 +491,28 @@ private fun PhoneThreadRow(row: MessagesThreadItem, presence: MessagesPeerPresen
                 onClick { onClick(); true }
                 testTag = MessagesTags.threadRow(row.peerUserID)
             }
-            .padding(horizontal = AingDimens.cardPadding, vertical = PHONE_THREAD_VERTICAL),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = AingDimens.cardPadding, vertical = PHONE_THREAD_VERTICAL)
+            .heightIn(min = PHONE_THREAD_AVATAR),
+        horizontalArrangement = Arrangement.spacedBy(MessagesRowLayout.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (row.isPeerDeleted) DeletedPersonAvatar(PHONE_THREAD_AVATAR)
         else PersonAvatar(row.peerName, row.peerUserID, row.peerAvatarURL, PHONE_THREAD_AVATAR, status = presence?.status)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val nameStyle = if (row.isUnread) AingType.type16Strong else AingType.type16
-                if (row.isReadOnly) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PersonName(row.peerName, presence?.center, Modifier.weight(1f, fill = false), style = nameStyle, focusChip = personFocusChip(isFocused))
-                        ReadOnlyChip()
-                    }
-                } else {
-                    PersonName(row.peerName, presence?.center, Modifier.weight(1f), style = nameStyle, focusChip = personFocusChip(isFocused))
-                }
-                Text(
-                    row.timeText,
-                    style = (if (row.isUnread) AingType.type12 else AingType.type12Regular).copy(fontFeatureSettings = "tnum"),
-                    color = if (row.isUnread) colors.accent else colors.label3Text,
-                    maxLines = 1,
-                )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MessagesRowLayout.lineGap)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PersonName(row.peerName, null, Modifier.weight(1f, fill = false), style = messagesNameStyle, focusChip = personFocusChip(isFocused))
+                if (row.isReadOnly) ReadOnlyChip()
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    (if (row.previewNeedsMinePrefix) "나: " else "") + row.previewText,
-                    style = AingType.type15, color = colors.label2, maxLines = previewLines, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                row.countBadge?.let { KitCountBadge(it) }
-            }
+            Text(
+                (if (row.previewNeedsMinePrefix) "나: " else "") + row.previewText,
+                style = messagesPreviewStyle, color = if (row.isUnread) colors.label2 else colors.label3Text,
+                maxLines = messagesPreviewLines(), overflow = TextOverflow.Ellipsis,
+            )
         }
+        MessagesRowMeta(row.timeText, badge = row.countBadge?.let { text -> { MessagesRowBadge(text) } })
     }
 }
 
-/** 이 글자 배율부터 폰 줄 미리보기를 두 줄로(아이폰 AX 크기 — 한 줄이면 몇 글자 뒤 말줄임이 된다). */
-private const val PHONE_PREVIEW_TWO_LINES_SCALE = 1.3f
 
 /** 안 읽은 개수 배지(파랑 채움 캡슐 · 흰 13 · 최소 22). 시스템 빨강 배지는 탭 막대만 쓴다. */
 @Composable

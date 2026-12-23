@@ -178,6 +178,20 @@ data class ServerGateState(
         return ServerMode.isGroup(ServerMode.resolve(boot.mode)) && boot.features?.chatReactions == true
     }
 
+    /** 〔판 16 다음 · A06〕 내 글 [지우기] 문(같은 규칙 — `features.chat_unsend`). 꺼져 있어도 이미 지운 글은 자리표로 그린다(본문 판정). */
+    val chatUnsendOn: Boolean get() {
+        val boot = freshBootstrap ?: return false
+        if (accountID == null) return false
+        return ServerMode.isGroup(ServerMode.resolve(boot.mode)) && boot.features?.chatUnsend == true
+    }
+
+    /** 〔판 16 다음 · 답장〕 [답장] 메뉴 · 입력칸 띠 문(같은 규칙 — `features.chat_reply`). 꺼져 있어도 받은 답장(`reply_to`)은 그린다. */
+    val chatReplyOn: Boolean get() {
+        val boot = freshBootstrap ?: return false
+        if (accountID == null) return false
+        return ServerMode.isGroup(ServerMode.resolve(boot.mode)) && boot.features?.chatReply == true
+    }
+
     /** 〔판 13 · A46〕 그룹장 · 부그룹장 [가리기] 메뉴 문(같은 규칙 — `features.team_chat_hide`). */
     val teamChatHideOn: Boolean get() {
         val boot = freshBootstrap ?: return false

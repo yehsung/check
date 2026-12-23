@@ -10,6 +10,8 @@
 // INV-MessagesComposerView-db024955 이식: 줄바꿈은 키보드의 return(엔터)이다 — 키보드 동작에 보내기를 걸지 않는다(onKeyboardAction 없음). 보내기는 단추 하나.
 package com.yehsung.aingcheck.ui.screens.messages
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.focusRequester
 import com.yehsung.aingcheck.core.stores.messages.canSendPhoto
 import com.yehsung.aingcheck.core.stores.messages.showsPhotoButton
 import androidx.compose.foundation.Image
@@ -43,6 +45,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.text.AingSticker
 import com.yehsung.aingcheck.core.rules.text.AingStickerText
@@ -59,6 +63,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.hairlineBorder
 import com.yehsung.aingcheck.ui.screens.session.kit.isComposing
 import com.yehsung.aingcheck.ui.screens.session.kit.rememberStickerArt
 import com.yehsung.aingcheck.ui.screens.session.kit.sf
+import com.yehsung.aingcheck.ui.components.kit.liquidGlass
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 
@@ -80,6 +85,12 @@ fun MessageComposer(
      * 거짓이면 옛 그림 그대로(Windows). 보내기 · 되돌리기 · 글자 수 판정은 같다.
      */
     isPhone: Boolean = false,
+    /**
+     * 〔판 18 · 'A 맑은 유리' #d_RpQeZ6JCynLY〕 떠 있는 유리 입력 줄(아이폰 MessagesComposerView 1번): 바닥 바탕 띠 없음 — 대화가 밑으로 비쳐 흐른다(부르는 쪽이
+     * 목록 위에 겹쳐 놓고 목록 아래 여백을 이 줄 높이만큼 준다). 한 알약(모서리 26 · 안쪽 좌우 4 · 위아래 2) 안에 [사진(+) | 입력칸 | 아잉이 | 보내기].
+     * 입력칸 자체의 바탕 · 테는 없다(알약이 곧 입력칸) · 넘치면 알약 테가 danger · 답장 띠는 알약 **안** 위쪽. 거짓이면 판 17 그림 그대로.
+     */
+    glass: Boolean = false,
 ) {
     val colors = AingTheme.colors
     // 칸 ↔ 스토어 초안(상대별 · 대화를 나갔다 와도 남는다). 조합 중에는 바깥 값으로 덮지 않는다(FieldStoreSync).
@@ -100,6 +111,16 @@ fun MessageComposer(
         sendBlocked = block != null)
     val looksEnabled = ComposerInputRules.sendLooksEnabled(store.isSending, sendEnabled)
     val metrics = MessagesComposerRules.sendButtonMetrics(MessagesComposerRules.minimumTouchTarget)
+    // 〔판 16 다음 · 답장〕 띠(문이 열렸을 때만) — [답장]을 누르면 입력칸에 커서를 두고 키보드를 올린다.
+    val reply = store.replyDraft(peerID)
+    val fieldFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    androidx.compose.runtime.LaunchedEffect(reply?.messageID) {
+        if (reply != null && block == null) {
+            runCatching { fieldFocus.requestFocus() }
+            keyboard?.show()
+        }
+    }
 
     fun send() {
         val current = state.text.toString()
@@ -118,15 +139,54 @@ fun MessageComposer(
         }
     }
 
+    // 입력칸 · 보내기 — 판 17 줄과 유리 알약이 같은 것을 쓴다(동작 · 표식 · 판정 하나).
+    // [outer] = 줄 안 자리(weight) · [start] = 글 시작 안쪽. 높이 44 는 안쪽 여백을 품는다(판 17 과 같은 차례 — heightIn 다음 padding).
+    val field: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { outer, start ->
+        AingTextInput(
+            state = state,
+            placeholder = MessagesComposerRules.placeholder,
+            modifier = outer.heightIn(min = 44.dp).padding(start = start, top = 11.dp, bottom = 11.dp, end = 4.dp).focusRequester(fieldFocus),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 5),
+            // 〔판 10 · WP-11〕 읽기만 · 정지면 입력칸을 끈다(초안은 그대로 남는다).
+            enabled = block == null,
+            tag = MessagesTags.COMPOSER_FIELD,
+        )
+    }
+    val sendButton: @Composable () -> Unit = {
+        Box(
+            Modifier
+                .size(metrics.diameter.dp)
+                .clickable(enabled = sendEnabled, role = Role.Button, onClick = ::send)
+                .semantics { contentDescription = if (store.isSending) "보내는 중" else "보내기" }
+                .testTag(MessagesTags.SEND),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(metrics.visibleDiameter.dp).background(if (looksEnabled) colors.accentFill else colors.fill, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (store.isSending) {
+                    CircularProgressIndicator(Modifier.size(14.dp), color = colors.onAccentFill, strokeWidth = 2.dp)
+                } else {
+                    AingIcon(sf("arrow.up", AppIcon.ArrowUpward), null, size = metrics.visibleGlyphSize.dp,
+                        tint = if (looksEnabled) colors.onAccentFill else colors.label3)
+                }
+            }
+        }
+    }
+
     Column(
         modifier
             .fillMaxWidth()
-            .background(colors.background)
+            .then(if (glass) Modifier else Modifier.background(colors.background))
             .padding(horizontal = AingDimens.sideMargin)
             .padding(top = 6.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // 〔답장〕 띠는 입력칸 바로 위 · 안내 줄보다 위(그림 reply-strip-*).
+        if (reply != null && !glass) ChatReplyStrip(reply, onCancel = { store.cancelReply(peerID) })
         // 입력칸 위 한 줄(판 7 · iOS 1.0.17): 집중 사유가 **먼저이고 늘 뜬다**(누르기 전에 [보내기]가 흐린 까닭을 말한다) — 없으면 지난 전송 결과.
         // 한 줄만 그린다(MessagesComposerRules.noticeLine) — 두 줄이면 입력줄이 자라 마지막 말풍선을 덮는다.
         // 〔판 10 · WP-17〕 막는 것이 내 집중이고 이 폰에서 끌 수 있으면 그 자리에 '집중을 끄면 보낼 수 있어요 [끄기]'(스토어 판정 하나 — 막힘 사유가 먼저).
@@ -146,6 +206,25 @@ fun MessageComposer(
                     .semantics { contentDescription = counter.replace("/", "자 중 ") + "자" },
             )
         }
+        if (glass) {
+            val showsPhoto = onPickPhoto != null && store.showsPhotoButton(peerID)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(RoundedCornerShape(GLASS_PILL_RADIUS), edge = if (overflowing) colors.danger else null, dense = true)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .testTag(MessagesTags.COMPOSER_PILL),
+            ) {
+                if (reply != null) ChatReplyStrip(reply, onCancel = { store.cancelReply(peerID) }, Modifier.padding(start = 8.dp, top = 6.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    if (showsPhoto && onPickPhoto != null) PhotoButton(store, peerID, onPickPhoto, isPhone = true, glass = true)
+                    field(Modifier.weight(1f), if (showsPhoto) 0.dp else 14.dp)
+                    StickerButton(onStickerSheet, enabled = block == null)
+                    sendButton()
+                }
+            }
+            return@Column
+        }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // 〔판 14 출시 전 R06 · SCREENS §3 C22 '앞 부속 둘(사진 · 아잉이)'〕 폰은 [사진] 다음 [아잉이](아이폰과 같은 차례). Windows 는 옛 차례 그대로.
             if (!isPhone) StickerButton(onStickerSheet, enabled = block == null)
@@ -164,40 +243,29 @@ fun MessageComposer(
                     ),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                AingTextInput(
-                    state = state,
-                    placeholder = MessagesComposerRules.placeholder,
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp).padding(start = 16.dp, top = 11.dp, bottom = 11.dp, end = 4.dp),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 5),
-                    // 〔판 10 · WP-11〕 읽기만 · 정지면 입력칸을 끈다(초안은 그대로 남는다).
-                    enabled = block == null,
-                    tag = MessagesTags.COMPOSER_FIELD,
-                )
-                Box(
-                    Modifier
-                        .size(metrics.diameter.dp)
-                        .clickable(enabled = sendEnabled, role = Role.Button, onClick = ::send)
-                        .semantics { contentDescription = if (store.isSending) "보내는 중" else "보내기" }
-                        .testTag(MessagesTags.SEND),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier.size(metrics.visibleDiameter.dp).background(if (looksEnabled) colors.accentFill else colors.fill, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (store.isSending) {
-                            CircularProgressIndicator(Modifier.size(14.dp), color = colors.onAccentFill, strokeWidth = 2.dp)
-                        } else {
-                            AingIcon(sf("arrow.up", AppIcon.ArrowUpward), null, size = metrics.visibleGlyphSize.dp,
-                                tint = if (looksEnabled) colors.onAccentFill else colors.label3)
-                        }
-                    }
-                }
+                field(Modifier.weight(1f), 16.dp)
+                sendButton()
             }
         }
     }
 }
+
+/** 〔판 18 · 맑은 유리〕 입력 알약 모서리(아이폰 RoundedRectangle(cornerRadius: 26)). */
+internal val GLASS_PILL_RADIUS = 26.dp
+
+/**
+ * 〔12-23 대표 "+버튼이랑 메세지 입력 시작 부분이랑 간격이 너무 넓잖아"〕 유리 알약 안 '+' 자리(1:1 · 그룹 한 벌).
+ * 보이는 '+' 획 끝에서 글까지 14(아이폰과 같은 값 · 전에는 18.5). '+' 그림은 그 자리 그대로 두고 글만 당긴다.
+ * 누르는 자리는 알약 왼쪽 끝부터 글 바로 앞까지 45.5 × 44(전에는 44) — 글칸과 겹치지 않아 첫 글자를 누르면 글칸이 받는다.
+ */
+internal fun Modifier.glassPlusSlot(): Modifier = this
+    .layout { measurable, _ ->
+        val p = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(45.5.dp.roundToPx(), 44.dp.roundToPx()))
+        layout(41.5.dp.roundToPx(), p.height) { p.place(-4.dp.roundToPx(), 0) }
+    }
+
+/** '+' 그림 가운데는 전과 같은 자리(알약 왼쪽 끝에서 26). */
+internal val GLASS_PLUS_ICON_SHIFT = 3.dp
 
 /** 스토어 초안이 한 박자 늦을 때(방금 친 글) 단추가 꺼져 보이지 않게 — 입력칸 글로도 판정한다(같은 MessageBody 판정). */
 private fun isSendableField(text: String): Boolean =
@@ -236,23 +304,25 @@ internal fun StickerButton(onClick: () -> Unit, enabled: Boolean = true, tag: St
 
 /** 입력칸 왼쪽 바깥의 사진 단추(판 9). 고르면 줄인 뒤 미리 보기 시트가 뜬다(대화 화면이 그린다). 줄이는 중이면 도는 표시. */
 @Composable
-private fun PhotoButton(store: MessagesStore, peerID: String, onPick: () -> Unit, isPhone: Boolean = false) {
+private fun PhotoButton(store: MessagesStore, peerID: String, onPick: () -> Unit, isPhone: Boolean = false, glass: Boolean = false) {
     val colors = AingTheme.colors
     val metrics = MessagesComposerRules.sendButtonMetrics(MessagesComposerRules.minimumTouchTarget)
     val enabled = store.canSendPhoto(peerID)
     Box(
         Modifier
-            .size(metrics.diameter.dp)
+            .then(if (glass) Modifier.glassPlusSlot() else Modifier.size(metrics.diameter.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onPick)
             .semantics { contentDescription = com.yehsung.aingcheck.core.wire.messages.MessagePhotoText.buttonLabel }
             .testTag(MessagesTags.PHOTO_BUTTON),
         contentAlignment = Alignment.Center,
     ) {
         if (store.photoPreparing) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.offset(x = if (glass) GLASS_PLUS_ICON_SHIFT else 0.dp).size(16.dp), strokeWidth = 2.dp)
         } else {
             // 〔새 디자인 3단계 · C22〕 폰 = 앞 부속 기호 22 label2 한 색(꺼지면 label3). Windows 는 옛 강조색 기호.
-            if (isPhone) AingIcon(sf("photo", AppIcon.Image), null, size = 22.dp, tint = if (enabled) colors.label2 else colors.label3)
+            // 〔판 18 · 맑은 유리〕 알약 안에서는 '+' 20(아이폰 plus 20 medium) · 이름 '사진'은 그대로.
+            if (glass) AingIcon(sf("plus", AppIcon.Add), null, Modifier.offset(x = GLASS_PLUS_ICON_SHIFT), size = 22.dp, tint = if (enabled) colors.label else colors.label3)
+            else if (isPhone) AingIcon(sf("photo", AppIcon.Image), null, size = 22.dp, tint = if (enabled) colors.label2 else colors.label3)
             else AingIcon(sf("photo", AppIcon.Image), null, size = (metrics.visibleDiameter * 0.62).dp, tint = if (enabled) colors.accent else colors.label3)
         }
     }

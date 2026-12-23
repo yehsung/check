@@ -13,6 +13,7 @@ import com.yehsung.aingcheck.core.stores.crossy.noteOwnsMatch
 import com.yehsung.aingcheck.core.stores.gomoku.GomokuStore
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore
 import com.yehsung.aingcheck.core.stores.reversi.ReversiStore
+import com.yehsung.aingcheck.core.stores.tankduel.TankDuelStore
 import com.yehsung.aingcheck.core.stores.tetris.TetrisDuelStore
 import com.yehsung.aingcheck.core.stores.tetris.noteOwnsMatch
 
@@ -39,6 +40,12 @@ suspend fun AlkkagiOnlineStore.adoptRoomMatch(matchID: String) = refreshLobby()
 suspend fun HillDuelStore.adoptRoomMatch(matchID: String) = refreshState(matchID.lowercase())
 /** 방에서 선 박치기 축구 판(아이폰 `BumpSoccerDuelStore.adoptRoomMatch`) — 판을 읽고(진행 중 판으로 처음 넘어가면 코어 `onMatchStarted` 가 화면을 연다) 로비를 가볍게 다시 읽는다. */
 suspend fun BumpSoccerDuelStore.adoptRoomMatch(matchID: String) {
+    refreshState(matchID.lowercase())
+    loadLobby(users = false)
+}
+
+/** 방에서 선 탱크 1:1 판(12-18 — 아이폰 `TankDuelStore.adoptRoomMatch`) — 축구와 같은 길(판을 읽고 로비를 가볍게 다시 읽는다). */
+suspend fun TankDuelStore.adoptRoomMatch(matchID: String) {
     refreshState(matchID.lowercase())
     loadLobby(users = false)
 }

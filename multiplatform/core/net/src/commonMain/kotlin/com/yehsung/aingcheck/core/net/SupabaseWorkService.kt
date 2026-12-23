@@ -107,6 +107,10 @@ class SupabaseWorkService(
         const val achievementCharacterClaimPath = "/rest/v1/rpc/achievement_character_claim"
         /** 기간 이벤트 미션 받기(맥 0.4.0 순록 아잉이 · 안드로이드 판 13). */
         const val eventMissionClaimPath = "/rest/v1/rpc/event_mission_claim"
+        /** 산타 보스전(12-21 · 번호 15 — rules `SantaBossEvent`). 셋 다 authenticated · p_key · p_protocol(잡기는 + p_token · p_stats). */
+        const val santaBossStatePath = "/rest/v1/rpc/event_boss_state"
+        const val santaBossStartPath = "/rest/v1/rpc/event_boss_start"
+        const val santaBossClearPath = "/rest/v1/rpc/event_boss_clear"
         /** 오목알 스킨(맥 0.3.81 · 판 8) — 상점 상태 · 사기 · 끼기. */
         const val omokSkinsStatePath = "/rest/v1/rpc/omok_skins_state"
         const val buyOmokSkinPath = "/rest/v1/rpc/buy_omok_skin"

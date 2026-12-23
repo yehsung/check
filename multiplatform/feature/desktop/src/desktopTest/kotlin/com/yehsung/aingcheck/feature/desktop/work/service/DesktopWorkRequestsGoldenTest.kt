@@ -119,7 +119,8 @@ class DesktopWorkRequestsGoldenTest {
         val got = GoldenCanonical.text(JsonArray(GoldenRecorder.masked(recorded.requests)))
         if (want != got) out += "요청이 다르다\n  Swift : $want\n  Kotlin: $got"
         val wantResult = GoldenCanonical.text(c["result"]!!)
-        val gotResult = GoldenCanonical.text(recorded.result)
+        // 〔판 16 다음 · B47〕 근무 줄 `autoClosedReason` 은 안드로이드가 먼저 읽는다 — 값이 비었을 때만 걷는다(Swift 골든에 칸이 생기면 걷기를 뺀다 · GoldenAndroidAhead).
+        val gotResult = GoldenCanonical.text(com.yehsung.aingcheck.testkit.dump.GoldenAndroidAhead.strip(recorded.result))
         if (wantResult != gotResult) out += "결과가 다르다\n  Swift : $wantResult\n  Kotlin: $gotResult"
         return out
     }

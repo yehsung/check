@@ -938,7 +938,7 @@ class CrossyDuelStore(
                             if (state != null) applyState(state, receivedAt) else refreshMatch(id)
                             if (match?.id != id && !isWindowVisible) presentWindow?.invoke()
                         }
-                        CrossyDuelRPCStatus.notFound, CrossyDuelRPCStatus.notPending, CrossyDuelRPCStatus.expired, CrossyDuelRPCStatus.invalid -> {
+                        CrossyDuelRPCStatus.notFound, CrossyDuelRPCStatus.notPending, CrossyDuelRPCStatus.expired, CrossyDuelRPCStatus.invalid, CrossyDuelRPCStatus.gameOff -> {
                             incoming = incoming.filter { it.id != id }
                             scheduleInviteExpiry()
                         }

@@ -21,12 +21,12 @@ import Foundation
 
 /// 한 자리 한 걸음 입력(두 갈래).
 package struct LockstepTickInput: Equatable, Hashable, Sendable {
-    /// 갈래 0(누르고 있기) 값 0…3.
-    package var held: UInt8
+    /// 갈래 0(누르고 있기) 값 — 장 v1 0…3 · 장 v2 0…8191(탱크: 이동 4비트 + 겨눔 9비트).
+    package var held: UInt16
     /// 갈래 1(새 누름) 값 0…3.
-    package var edge: UInt8
+    package var edge: UInt16
 
-    package init(held: UInt8 = 0, edge: UInt8 = 0) {
+    package init(held: UInt16 = 0, edge: UInt16 = 0) {
         self.held = held
         self.edge = edge
     }
@@ -117,7 +117,13 @@ package struct LockstepConfig: Equatable, Sendable {
     package var smoothFastUntilPoints: Double = 1
     /// 받아 두는 상대 입력의 앞 한도(지금 걸음 + 이만큼). 넘는 것은 무시한다(다시 온다).
     package var remoteHorizonTicks: Int64 = 1_024
+    /// 입력 장 판(`v`). 1 = 축구(갈래 0 값 0…3), 2 = 탱크(갈래 0 값 0…8191). 다른 판 장은 받지 않는다.
+    package var wireVersion: Int64 = LockstepWireFrame.version
     package var faults: LockstepFaults = .none
+
+    /// 갈래 0 · 1 값 상한(장 판에 따라).
+    package var heldMax: UInt16 { LockstepWire.heldMax(version: wireVersion) }
+    package var edgeMax: UInt16 { LockstepWire.maxValue }
 
     package init(inputDelay: Int64, edgeDelay: Int64, rollbackMax: Int64, sendHz: Int64) {
         precondition(inputDelay >= 1 && edgeDelay >= inputDelay && rollbackMax >= 1 && sendHz >= 1, "되감기 값이 범위 밖")
@@ -148,22 +154,41 @@ package struct LockstepConfig: Equatable, Sendable {
 /// 준비 때 잰 왕복으로 D · De 고르기(NET §2.4 — 모의 RA: 노림 깊이 12). 서버가 두 준비 보고 중 큰 왕복으로 같은 식을 쓴다.
 ///   need = ⌈(rttP90/2 + 500/sendHz) / (1000/tickHz)⌉ = ⌈(rttP90·sendHz + 1000)·tickHz / (2000·sendHz)⌉  (정수 — 실수 없음)
 ///   D = clamp(need − 12, 4, 10) · De = D + 4
+/// 왕복 → 입력 지연 D · De 를 고르는 값(게임마다). 축구 120Hz = D 4…10 · De D+4 · 깊이 12, 탱크 60Hz = D 2…5 · De D+2 · 깊이 6.
+package struct LockstepDelayPolicy: Equatable, Sendable {
+    package let minInputDelay: Int64
+    package let maxInputDelay: Int64
+    package let edgeExtra: Int64
+    package let targetDepth: Int64
+
+    package init(minInputDelay: Int64, maxInputDelay: Int64, edgeExtra: Int64, targetDepth: Int64) {
+        self.minInputDelay = minInputDelay
+        self.maxInputDelay = maxInputDelay
+        self.edgeExtra = edgeExtra
+        self.targetDepth = targetDepth
+    }
+
+    package static let soccer = LockstepDelayPolicy(minInputDelay: 4, maxInputDelay: 10, edgeExtra: 4, targetDepth: 12)
+    package static let tank = LockstepDelayPolicy(minInputDelay: 2, maxInputDelay: 5, edgeExtra: 2, targetDepth: 6)
+}
+
 package enum LockstepDelays {
-    package static let minInputDelay: Int64 = 4
-    package static let maxInputDelay: Int64 = 10
-    package static let edgeExtra: Int64 = 4
-    package static let targetDepth: Int64 = 12
+    package static let minInputDelay: Int64 = LockstepDelayPolicy.soccer.minInputDelay
+    package static let maxInputDelay: Int64 = LockstepDelayPolicy.soccer.maxInputDelay
+    package static let edgeExtra: Int64 = LockstepDelayPolicy.soccer.edgeExtra
+    package static let targetDepth: Int64 = LockstepDelayPolicy.soccer.targetDepth
     /// 이 왕복(ms, p90) 넘으면 느린 연결 경고(둘 다 [계속]이어야 시작).
     package static let slowLinkRTTMs: Int64 = 300
 
-    package static func choose(rttP90Ms: Int64, sendHz: Int64 = 30, tickHz: Int64 = 120) -> (input: Int64, edge: Int64) {
+    package static func choose(rttP90Ms: Int64, sendHz: Int64 = 30, tickHz: Int64 = 120,
+                               policy: LockstepDelayPolicy = .soccer) -> (input: Int64, edge: Int64) {
         // 왕복은 0…60초로 자른다(D 는 400ms 넘으면 이미 상한 10 — 큰 값의 곱셈이 넘쳐 앱이 죽지 않게).
         let rtt = min(max(0, rttP90Ms), 60_000)
         let num = (rtt * sendHz + 1_000) * tickHz
         let den = 2_000 * sendHz
         let need = (num + den - 1) / den
-        let d = min(max(need - targetDepth, minInputDelay), maxInputDelay)
-        return (d, d + edgeExtra)
+        let d = min(max(need - policy.targetDepth, policy.minInputDelay), policy.maxInputDelay)
+        return (d, d + policy.edgeExtra)
     }
 
     /// 핑 왕복 표본 → p90(모의 netsim 식: 오름차순 `samples[int(0.9·n) − 1]`, 한 개면 그것). 표본이 없으면 nil.
@@ -298,7 +323,7 @@ package struct LockstepStats: Equatable, Sendable {
 package struct LockstepLocalStream: Equatable, Sendable {
     package let delay: Int64
     /// 칸 = 걸음(0 칸은 안 씀).
-    package private(set) var values: [UInt8]
+    package private(set) var values: [UInt16]
     /// 마지막으로 정한 걸음.
     package private(set) var hi: Int64
     /// 상대가 받았다고 한 이어진 끝.
@@ -310,13 +335,13 @@ package struct LockstepLocalStream: Equatable, Sendable {
         hi = delay
     }
 
-    mutating func append(_ tick: Int64, _ v: UInt8) {
+    mutating func append(_ tick: Int64, _ v: UInt16) {
         precondition(tick == hi + 1, "내 입력은 걸음 순서대로만 정한다")
         values.append(v)
         hi = tick
     }
 
-    package func value(_ tick: Int64) -> UInt8 { tick >= 1 && tick <= hi ? values[Int(tick)] : 0 }
+    package func value(_ tick: Int64) -> UInt16 { tick >= 1 && tick <= hi ? values[Int(tick)] : 0 }
 }
 
 /// 상대 입력 한 갈래.
@@ -324,8 +349,8 @@ package struct LockstepRemoteStream: Equatable, Sendable {
     package let delay: Int64
     /// true = 누르고 있기(예측 '마지막 값'), false = 새 누름(예측 0).
     package let holdsLast: Bool
-    /// −1 = 아직 모름.
-    private var values: [Int8]
+    /// −1 = 아직 모름(값은 0…8191 — Int16 안).
+    private var values: [Int16]
     /// 1 부터 빈틈없이 아는 끝.
     package private(set) var contig: Int64
     /// 아는 가장 큰 걸음.
@@ -339,33 +364,33 @@ package struct LockstepRemoteStream: Equatable, Sendable {
         maxKnown = delay
     }
 
-    package func known(_ t: Int64) -> UInt8? {
+    package func known(_ t: Int64) -> UInt16? {
         guard t >= 1 && t < Int64(values.count) else { return nil }
         let v = values[Int(t)]
-        return v < 0 ? nil : UInt8(v)
+        return v < 0 ? nil : UInt16(v)
     }
 
     /// 예측: 누르고 있기는 k 앞에서 아는 가장 늦은 값, 새 누름은 0(모의 `Stream.predict`).
-    package func predict(_ k: Int64) -> UInt8 {
+    package func predict(_ k: Int64) -> UInt16 {
         guard holdsLast else { return 0 }
         var t = min(maxKnown, k - 1)
         while t > 0 && values[Int(t)] < 0 { t -= 1 }
-        return t > 0 ? UInt8(values[Int(t)]) : 0
+        return t > 0 ? UInt16(values[Int(t)]) : 0
     }
 
-    package func value(_ k: Int64) -> UInt8 { known(k) ?? predict(k) }
+    package func value(_ k: Int64) -> UInt16 { known(k) ?? predict(k) }
 
     /// 들고 있는 칸 수(메모리 시험용).
     package var slotCount: Int { values.count }
 
     /// 처음 아는 값이면 적고 true.
-    mutating func store(_ t: Int64, _ v: UInt8) -> Bool {
+    mutating func store(_ t: Int64, _ v: UInt16) -> Bool {
         guard t >= 1 else { return false }
         if t >= Int64(values.count) {
             values += Array(repeating: -1, count: Int(t) - values.count + 1)
         }
         guard values[Int(t)] < 0 else { return false }
-        values[Int(t)] = Int8(v)
+        values[Int(t)] = Int16(min(v, LockstepWire.wideHeldMax))
         if t > maxKnown { maxKnown = t }
         while contig + 1 < Int64(values.count) && values[Int(contig + 1)] >= 0 { contig += 1 }
         return true
@@ -398,8 +423,8 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
     private var ringEvents: [Engine.Events]
     private var ringTick: [Int64]
     /// 걸음 k 를 계산할 때 쓴 상대 입력(갈래 0 · 1).
-    private var usedHeld: [UInt8] = [0]
-    private var usedEdge: [UInt8] = [0]
+    private var usedHeld: [UInt16] = [0]
+    private var usedEdge: [UInt16] = [0]
     private var rollbackFrom: Int64?
 
     // 시간 맞추기
@@ -498,8 +523,8 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
     }
 
     /// 다가오는 새 누름(준비 동작 그림): 내 것은 정해 둔 미래 걸음, 상대 것은 받아 둔 미래 걸음. (걸음, 값) 오름차순.
-    package func upcomingEdges(seat: Int) -> [(tick: Int64, value: UInt8)] {
-        var out: [(Int64, UInt8)] = []
+    package func upcomingEdges(seat: Int) -> [(tick: Int64, value: UInt16)] {
+        var out: [(Int64, UInt16)] = []
         if seat == side {
             guard localEdge.hi > tick else { return [] }
             for t in (tick + 1)...localEdge.hi where localEdge.value(t) != 0 { out.append((t, localEdge.value(t))) }
@@ -615,6 +640,10 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
             stats.foreignFrames += 1
             return
         }
+        guard f.wireVersion == config.wireVersion else {   // 다른 게임 · 다른 판 장(토픽이 갈라 두지만 한 번 더)
+            stats.foreignFrames += 1
+            return
+        }
         stats.framesReceived += 1
         if f.seq > lastPeerSeq {
             foldPeerQuiet(until: now)   // 지금까지의 상대 침묵을 접고 여기서 다시 잰다
@@ -650,7 +679,7 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
     private mutating func apply(_ run: LockstepWireRun, stream: Int) {
         for (j, raw) in run.values.enumerated() {
             let t = run.start + Int64(j)
-            let v = min(raw, LockstepWire.maxValue)
+            let v = min(raw, stream == 0 ? config.heldMax : config.edgeMax)
             let isKnown = stream == 0 ? remoteHeld.known(t) != nil : remoteEdge.known(t) != nil
             if t < 1 || isKnown { continue }
             if t > tick + config.remoteHorizonTicks {
@@ -837,8 +866,8 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
                 break
             }
             let inp = local(k, engine)
-            localHeld.append(k + config.inputDelay, min(inp.held, LockstepWire.maxValue))
-            localEdge.append(k + config.edgeDelay, min(inp.edge, LockstepWire.maxValue))
+            localHeld.append(k + config.inputDelay, min(inp.held, config.heldMax))
+            localEdge.append(k + config.edgeDelay, min(inp.edge, config.edgeMax))
             out.predicted.formUnion(stepTick(k))
             tick = k
             out.advanced += 1
@@ -917,7 +946,7 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
             hi = start + Int64(config.maxValuesPerRun) - 1   // 오래된 것부터
             overflow = true
         }
-        let values: [UInt8] = start <= hi ? (start...hi).map { s.value($0) } : []
+        let values: [UInt16] = start <= hi ? (start...hi).map { s.value($0) } : []
         return (LockstepWireRun(start: start, values: values), overflow)
     }
 
@@ -943,6 +972,6 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
         stats.framesSent += 1
         return LockstepWireFrame(side: Int64(side), seq: seq, cur: tick, lead10: lead10, echo: lastPeerSeq,
                                  holdMs: lastPeerSeq >= 0 ? hold : 0, acks: [remoteHeld.contig, remoteEdge.contig],
-                                 held: held, edge: edge, checkpoint: cp)
+                                 held: held, edge: edge, checkpoint: cp, wireVersion: config.wireVersion)
     }
 }

@@ -15,6 +15,12 @@ interface GameBlockHook {
 
     /** 서버가 `game_blocked` 로 거절했다 → 그룹 목록(`team_mine`)을 곧바로 다시 읽는다(그사이 그룹장이 막았으면 그룹 이름을 알게 된다). */
     fun serverRefused()
+
+    /**
+     * 〔판 15 · 게임 끄고 켜기〕 서버가 `game_off` 로 거절했다(안내 한 줄이 [com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off]) →
+     * 스위치를 곧바로 다시 읽는다(조립이 [GameSwitchStore.refresh] force 를 꽂는다 — 받으면 그 게임 칸이 숨는다). 기본은 아무것도 안 함(시험 · Windows).
+     */
+    fun switchedOff() {}
 }
 
 /**
@@ -22,6 +28,10 @@ interface GameBlockHook {
  * 그 밖의 글은 그대로. 이름을 모르면(그 키를 막은 내 그룹이 없음 · 둘 이상) 이름 없는 한 줄이 남는다.
  */
 fun GameBlockHook?.resolveNotice(key: String, text: String?): String? {
+    if (text == com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off) {
+        this?.switchedOff()
+        return text
+    }
     if (text != GameBlockText.blockedFallback) return text
     val hook = this ?: return text
     hook.serverRefused()

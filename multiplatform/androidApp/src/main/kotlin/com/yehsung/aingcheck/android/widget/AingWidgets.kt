@@ -10,6 +10,7 @@ package com.yehsung.aingcheck.android.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +49,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.layout.wrapContentHeight
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
@@ -118,6 +120,9 @@ object AingWidgetSizes {
 class WorkingNowWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(AingWidgetSizes.small, AingWidgetSizes.medium))
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        // 〔판 16 · 12-18 5번〕 다음에 다시 그릴 때를 건다(명단이 낡는 때 · 경과 시각).
+        val now = AingWidgetRuntime.nowMillis()
+        AingWidgetRefreshAlarm.schedule(context, AingWidgetKind.WorkingNow, AingWidgetRuntime.faces.nextRefreshMillis(AingWidgetKind.WorkingNow, now))
         provideContent { WidgetContainer { WorkingNowContent(AingWidgetRuntime.faces.workingNow(AingWidgetRuntime.nowMillis())) } }
     }
 }
@@ -125,6 +130,9 @@ class WorkingNowWidget : GlanceAppWidget() {
 class MyTodayWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Single
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        // 〔판 16 · 12-18 5번〕 다음에 다시 그릴 때를 건다(근무가 끝났을 수 있는 때 · 자정 · 이번 주 줄).
+        val now = AingWidgetRuntime.nowMillis()
+        AingWidgetRefreshAlarm.schedule(context, AingWidgetKind.MyToday, AingWidgetRuntime.faces.nextRefreshMillis(AingWidgetKind.MyToday, now))
         provideContent { WidgetContainer { MyTodayContent(AingWidgetRuntime.faces.myToday(AingWidgetRuntime.nowMillis())) } }
     }
 }
@@ -252,6 +260,12 @@ private fun SignedOutContent(hint: String?) {
 private fun WorkingNowContent(face: WorkingNowFace) {
     when (face) {
         is WorkingNowFace.SignedOut -> SignedOutContent(face.hint)
+        is WorkingNowFace.Message -> Column(GlanceModifier.fillMaxSize()) {
+            Head(AingWidgetText.workingTitle, false)
+            Spacer(GlanceModifier.defaultWeight())
+            Text(face.text, style = style(14, FontWeight.Bold), maxLines = 2)
+            Spacer(GlanceModifier.defaultWeight())
+        }
         is WorkingNowFace.People -> if (AingWidgetSizes.isSmall(LocalSize.current)) WorkingSmall(face) else WorkingMedium(face)
     }
 }
@@ -346,12 +360,23 @@ private fun MyTodayContent(face: MyTodayFace) {
             Text(face.text, style = style(14, FontWeight.Bold), maxLines = 3)
         }
         is MyTodayFace.Me -> Column(GlanceModifier.fillMaxSize()) {
-            Column {
-                Text(face.stateTitle, style = style(13, FontWeight.Bold, WidgetInk.tone(face.tone)), maxLines = 1)
-                Text(face.stateSubtitle, style = style(11, color = WidgetInk.secondary), maxLines = 1)
+            if (face.isExpired) {
+                // 〔판 16 · 12-18 5번〕 근무가 끝났을 수 있는 때를 지났다 — 상태 두 줄 대신 한 마디(아래 값은 멈춘 채로 · 아이폰과 같은 자리).
+                Text(AingWidgetText.reopenToRefresh, style = style(12, FontWeight.Medium, WidgetInk.secondary), maxLines = 2)
+            } else {
+                Column {
+                    Text(face.stateTitle, style = style(13, FontWeight.Bold, WidgetInk.tone(face.tone)), maxLines = 1)
+                    Text(face.stateSubtitle, style = style(11, color = WidgetInk.secondary), maxLines = 1)
+                }
             }
             Spacer(GlanceModifier.height(12.dp))
-            Text(face.todayText, style = style(if (face.timerStartEpochMillis != null) 28 else 24, FontWeight.Bold), maxLines = 1)
+            val start = face.timerStartEpochMillis
+            if (start != null) {
+                // 〔판 16 · 5번〕 세는 중이면 위젯이 스스로 흐르는 시계(앱이 닫혀 있어도) — 멈춤 때에 다시 그려 멈춘 값으로 바뀐다.
+                TodayTimer(start)
+            } else {
+                Text(face.todayText, style = style(24, FontWeight.Bold), maxLines = 1)
+            }
             Spacer(GlanceModifier.defaultWeight())
             if (!face.hasGoal) {
                 // 〔판 10 · WP-15〕 group 개인(목표 없음 — PR-04): 이번 주 시간만. % · 막대를 그리지 않는다(지어낸 목표 고리 없음).
@@ -371,6 +396,29 @@ private fun MyTodayContent(face: MyTodayFace) {
             }
         }
     }
+}
+
+/**
+ * 〔판 16 · 12-18 5번〕 스스로 흐르는 큰 시계(Chronometer — Glance 에 없는 칸이라 RemoteViews 로 넣는다). 시작점은 렌더 순간 기준
+ * '오늘 누적이 시작된 시각'이라 시계가 오늘 누적을 센다(아이폰 Text(timerInterval:) 과 같은 값 · 한 시간 안쪽은 "10:00"). 색은 낮·밤 짝.
+ */
+@Composable
+private fun TodayTimer(startEpochMillis: Long) {
+    val context = LocalContext.current
+    val views = android.widget.RemoteViews(context.packageName, R.layout.aing_widget_today_timer).apply {
+        val elapsed = (AingWidgetRuntime.nowMillis() - startEpochMillis).coerceAtLeast(0)
+        setChronometer(R.id.aing_widget_today_timer, android.os.SystemClock.elapsedRealtime() - elapsed, null, true)
+        val day = AingColors.Light.label.toArgb()
+        val night = AingColors.Dark.label.toArgb()
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            setColorInt(R.id.aing_widget_today_timer, "setTextColor", day, night)
+        } else {
+            val isNight = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            setTextColor(R.id.aing_widget_today_timer, if (isNight) night else day)
+        }
+    }
+    androidx.glance.appwidget.AndroidRemoteViews(views, GlanceModifier.wrapContentHeight())
 }
 
 // ---------------------------------------------------------------- 오늘 할 일

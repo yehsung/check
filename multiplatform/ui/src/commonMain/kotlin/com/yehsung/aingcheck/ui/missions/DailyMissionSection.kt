@@ -22,7 +22,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.yehsung.aingcheck.core.rules.achievements.AchievementStatus
 import com.yehsung.aingcheck.core.stores.me.MeDailyMissionRowContent
+import com.yehsung.aingcheck.core.stores.me.MissionDestinations
 import com.yehsung.aingcheck.core.stores.me.MeDailyMissionSection
 import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.MeText
@@ -89,6 +91,10 @@ fun MeDailyMissionsSection(store: MeStore, reduceMotion: Boolean = false, frozen
                     reduceMotion = reduceMotion,
                     frozenBurstProgress = frozenBurstProgress,
                     hidesEmptyCaption = links.rummyPlayable || links.reversiPlayable || links.crossyDuelPlayable || links.alkkagiPlayable || links.mahjongPlayable || links.tugPlayable || links.yutPlayable,
+                    onOpen = missionOpenAction(
+                        if (mission.row.state == AchievementStatus.RowState.inProgress) { isOpen -> MissionDestinations.daily(mission.game, isOpen) } else null,
+                        store,
+                    ),
                 )
             }
         }

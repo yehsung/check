@@ -4,6 +4,12 @@
 // 〔판 10 · WP-12〕 그룹 대화방 스토어(앱에 하나). 세대 가드는 확성기 스토어(MegaphoneStore)와 같은 꼴 — 세션 세대 + 이 스토어의 reset 세대 + 방 순번.
 package com.yehsung.aingcheck.core.stores.teamchat
 
+import com.yehsung.aingcheck.core.rules.text.ChatReplyText
+import com.yehsung.aingcheck.core.rules.text.ChatReplyRules
+import com.yehsung.aingcheck.core.wire.models.ChatReplyTo
+import com.yehsung.aingcheck.core.net.unsendGroupChat
+import com.yehsung.aingcheck.core.rules.text.ChatUnsendRules
+import com.yehsung.aingcheck.core.rules.text.ChatUnsendText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -147,6 +153,10 @@ class TeamChatStore(
     var unreadItems: Map<String, GroupChatUnreadItem> by mutableStateOf(emptyMap())
         private set
 
+    /** 〔판 16 · 12-18 4번〕 방별 안 읽은 수를 서버에서 마지막으로 받은 시각(안드로이드 알림 지우기의 기준). */
+    var unreadFetchedAt: com.yehsung.aingcheck.core.wire.SwiftDate? by mutableStateOf(null)
+        private set
+
     /** 열린 방(null = 방 화면 없음). */
     var openTeamID: String? by mutableStateOf(null)
         private set
@@ -196,6 +206,10 @@ class TeamChatStore(
         private set
 
     var drafts: Map<String, String> by mutableStateOf(emptyMap())
+        private set
+
+    /** 〔판 16 다음 · 답장〕 방마다 입력칸 위 띠의 원글(기기가 쥔 요약). ok 로 보내면 · ✕ · 답할 수 없는 원글이면 걷힌다. */
+    var replyDrafts: Map<String, ChatReplyTo> by mutableStateOf(emptyMap())
         private set
 
     /** 〔판 13 · 멘션〕 방마다 고른 사람(초안과 함께 남는다 — 보낸 글이 칸에서 비워질 때 함께 비운다). */
@@ -260,6 +274,12 @@ class TeamChatStore(
 
     /** 〔판 13 · A46〕 이번 로그인에 가리기 문이 닫혔다(함수 없음 404 · `not_enabled`). */
     var hideDoorClosed: Boolean by mutableStateOf(false)
+        private set
+
+    /** 〔판 16 다음 · A06〕 [지우기] 답을 기다리는 글 · 서버가 함수를 모르거나 `not_enabled` 라 이번 세션에 닫은 문. */
+    var unsendingIDs: Set<Long> by mutableStateOf(emptySet())
+        private set
+    var unsendDoorClosed: Boolean by mutableStateOf(false)
         private set
 
     /** 〔판 13 · 반응〕 누른 사람 시트(null = 닫힘). */
@@ -476,6 +496,7 @@ class TeamChatStore(
                             serverUnavailable = false
                             unreadItems = (response.items ?: emptyList()).associateBy { it.teamId }
                             unreadBase = base
+                            unreadFetchedAt = context.clock.now()
                         }
                         else -> Unit
                     }
@@ -534,6 +555,14 @@ class TeamChatStore(
      * 〔검토〕 나오면서 안 읽은 수를 한 번 다시 묻는다 — 방에서 읽은 뒤(mark_read)에도 그 사이 다시 읽은 `team_mine.chat_unread`(읽기 전 값)가
      * 더 새 값으로 남아, 지금 탭 카드 · 그룹 화면에서 연 방을 닫고 나오면 메시지 탭 배지가 다음 목록 열기까지 옛 수에 머물렀다.
      */
+    /** 〔판 16 · 12-18 10번 · #d_6wWXsjnVTrpA〕 처음 불러오기 실패 뒤 [다시 시도] — 같은 방의 최근 한 쪽을 다시 받는다(1:1 대화의 단추와 같은 일). */
+    fun retryRoom() {
+        val teamID = openTeamID ?: return
+        if (roomLoaded) return
+        loadFailed = false
+        loadLatest(teamID)
+    }
+
     fun close(teamID: String) {
         if (openTeamID != teamID) return
         roomToken += 1
@@ -1096,6 +1125,56 @@ class TeamChatStore(
         }
     }
 
+    // ---------------------------------------------------------------- 〔판 16 다음 · A06〕 내 글 10분 안 지우기
+
+    /** [지우기] 문 — 방 문 · 서버 `chat_unsend` · 이번 세션에 닫히지 않음. 정지 중이어도 자기 글은 지울 수 있다(계약 §2). */
+    val unsendOn: Boolean get() = gateOpen && context.serverGate.state.chatUnsendOn && !unsendDoorClosed
+
+    /** [지우기]를 세울까 — 내 글 · 안 가린 글 · 아직 안 지운 글 · 보낸 지 10분 안(시계 — 경계는 서버) · 답을 기다리는 중 아님. */
+    fun canUnsend(teamID: String, row: TeamChatRowModel): Boolean {
+        if (!unsendOn || openTeamID != teamID || !row.isMine || row.isHidden || row.messageID in unsendingIDs) return false
+        if (ChatUnsendRules.isPlaceholder(row.body, row.photo != null)) return false
+        val sent = row.sentAt ?: return false
+        return ChatUnsendRules.isWithinWindow((sent * 1000).toLong(), (context.clock.now().timeIntervalSince1970 * 1000).toLong())
+    }
+
+    /** 확인 창의 [지우기]. ok → 그 자리를 곧바로 '지운 글이에요'로(사진 · 멘션 · 반응도 비움) · too_late 한 줄 · 없는 글이면 그 글을 다시 받는다. */
+    fun unsend(teamID: String, messageID: Long): Job? {
+        if (!unsendOn || openTeamID != teamID || messageID in unsendingIDs) return null
+        if (messages.none { it.messageId == messageID }) return null
+        unsendingIDs = unsendingIDs + messageID
+        val generation = context.generation
+        val reset = resetGeneration
+        val token = roomToken
+        val service = context.service
+        return scope.launch {
+            val response = try {
+                context.withSessionRetry { s -> service.unsendGroupChat(s.accessToken, teamID, messageID) }
+            } catch (e: Throwable) {
+                if (!isCurrent(generation, reset)) return@launch
+                unsendingIDs = unsendingIDs - messageID
+                if (AuthErrorRules.classify(e) != AuthErrorDisposition.cancelled && token == roomToken) setNotice(ChatUnsendText.failed, error = true)
+                return@launch
+            }
+            if (!isCurrent(generation, reset)) return@launch
+            unsendingIDs = unsendingIDs - messageID
+            if (token != roomToken) return@launch
+            when (ChatUnsendRules.outcome(response?.status, serverMissing = response == null)) {
+                ChatUnsendRules.Outcome.replaced -> {
+                    val body = response?.body?.takeIf { it.isNotEmpty() } ?: ChatUnsendText.placeholder
+                    messages = messages.map {
+                        if (it.messageId == messageID) it.copy(body = body, photo = null, mentions = emptyList(), mentionsMe = false, reactions = emptyList()) else it
+                    }
+                    reactionOverlay = reactionOverlay - messageID
+                }
+                ChatUnsendRules.Outcome.tooLate -> setNotice(ChatUnsendText.tooLate, error = true)
+                ChatUnsendRules.Outcome.reload -> refetchMessage(teamID, messageID)
+                ChatUnsendRules.Outcome.closeDoor -> unsendDoorClosed = true
+                ChatUnsendRules.Outcome.failed -> setNotice(ChatUnsendText.failed, error = true)
+            }
+        }
+    }
+
     /** 다시 보이게 한 글 하나를 다시 받는다 — 돌려주면 바꾸고, 돌려주지 않으면 그대로(실패도 그대로). 함수가 없으면 첫 쪽 다시 읽기. */
     private suspend fun refetchMessage(teamID: String, messageID: Long) {
         if (itemsUnavailable) {
@@ -1142,8 +1221,56 @@ class TeamChatStore(
         return true
     }
 
+    // ---------------------------------------------------------------- 〔판 16 다음 · 답장 · 계약 reply-1218/CONTRACT-reply-server.md〕
+
+    /** [답장] 메뉴 · 띠 문 — 그룹 모드 ∧ `features.chat_reply`. 꺼져 있어도 받은 답장(`reply_to`)은 그린다. */
+    val replyOn: Boolean get() = gateOpen && context.serverGate.state.chatReplyOn
+
+    fun replyDraft(teamID: String): ChatReplyTo? = replyDrafts[teamID]?.takeIf { replyOn }
+
+    /** [답장]을 눌렀다 — 그 방의 띠를 이 원글로(다른 글에 또 누르면 바뀐다). */
+    fun startReply(teamID: String, quote: ChatReplyTo) {
+        if (!replyOn || teamID.isEmpty()) return
+        replyDrafts = replyDrafts + (teamID to quote)
+    }
+
+    /** 이 줄에 [답장]을 세우나 — 문 · 서버에 닿은 글 · 지운 글 자리표 · 가린 글이 아니다. */
+    fun canReply(row: TeamChatRowModel): Boolean =
+        ChatReplyRules.canReply(replyOn, delivered = true, isPlaceholder = ChatUnsendRules.isPlaceholder(row.body, row.photo != null), isHidden = row.isHidden)
+
+    /** 띠에 세울 원글 요약(그룹 원글 id 는 숫자 글자). */
+    fun quote(row: TeamChatRowModel): ChatReplyTo = ChatReplyRules.quote(
+        messageID = row.messageID.toString(),
+        userID = row.sender?.userId,
+        name = if (row.isDeletedSender) null else row.senderName,
+        mine = row.isMine,
+        body = row.body.orEmpty(),
+        hasPhoto = row.photo != null,
+    )
+
+    /** 띠 ✕ — 띠만 내린다(쓰던 글은 그대로). */
+    fun cancelReply(teamID: String) {
+        if (teamID in replyDrafts) replyDrafts = replyDrafts - teamID
+    }
+
+    /**
+     * 보낸 답의 답장 갈래: ok 면 띠를 내리고(그 사이 다른 글로 바꿨으면 그대로) true · `reply_unavailable` 이면 띠를 내리고 한 줄을 세운 뒤 false
+     * (글은 안 들어갔다 — 쓴 글은 칸에 그대로 · 다시 보내면 보통 글) · 그 밖은 띠를 둔다.
+     */
+    private fun settleReply(teamID: String, reply: ChatReplyTo?, status: String?): Boolean {
+        if (reply == null) return false
+        if (ChatReplyRules.isUnavailable(status)) {
+            if (replyDrafts[teamID] == reply) cancelReply(teamID)
+            setNotice(ChatReplyText.unavailable, error = true)
+            return true
+        }
+        if (RPCStatus.isOK(status) && replyDrafts[teamID] == reply) cancelReply(teamID)
+        return false
+    }
+
     /** 글 · 이모티콘의 공통 몸통 — 같은 방 · 같은 본문이면 쥔 id 를 다시 쓴다 · ok 뒤 [onOK](글만 초안을 비운다) · 실패는 [sendDidFail]. */
     private fun launchSend(teamID: String, value: String, mentions: List<String> = emptyList(), onOK: () -> Unit) {
+        val reply = replyDraft(teamID)
         val id = pendingSend?.takeIf { it.teamID == teamID && it.body == value }?.clientMessageID ?: makeClientID()
         pendingSend = TeamChatPendingSend(teamID, value, id)
         isSending = true
@@ -1153,9 +1280,15 @@ class TeamChatStore(
         val service = context.service
         scope.launch {
             try {
-                val response = context.withSessionRetry { s -> service.sendGroupChat(s.accessToken, teamID, value, id, mentions) }
+                val response = context.withSessionRetry { s ->
+                    service.sendGroupChat(s.accessToken, teamID, value, id, mentions, reply?.messageID?.toLongOrNull())
+                }
                 if (!isCurrent(generation, reset)) return@launch
                 isSending = false
+                if (settleReply(teamID, reply, response?.status)) {
+                    pendingSend = null
+                    return@launch
+                }
                 settleSend(teamID, response, photo = false)
                 if (response != null && RPCStatus.isOK(response.status)) onOK()
             } catch (e: Throwable) {
@@ -1242,6 +1375,7 @@ class TeamChatStore(
         val draft = photoDraft(teamID) ?: return false
         val owner = me ?: return false
         if (!sendOpen || isSending || openTeamID != teamID) return false
+        val reply = replyDraft(teamID)
         isSending = true
         setNotice(null)
         val generation = context.generation
@@ -1267,10 +1401,13 @@ class TeamChatStore(
                 val response = context.withSessionRetry { s ->
                     service.sendGroupChatPhoto(
                         s.accessToken, teamID, path, draft.encoded.pixelWidth.toLong(), draft.encoded.pixelHeight.toLong(), null, draft.id,
+                        reply?.messageID?.toLongOrNull(),
                     )
                 }
                 if (!isCurrent(generation, reset)) return@launch
                 isSending = false
+                // 〔답장〕 원글에 답할 수 없으면 사진은 안 들어갔다 — 띠만 내리고 고른 사진은 그대로(같은 이름으로 다시 올리지 않아도 된다).
+                if (settleReply(teamID, reply, response?.status)) return@launch
                 if (response != null && RPCStatus.isOK(response.status)) {
                     // 내 사진은 받지 않는다 — 올린 바이트를 그 자리에 둔다.
                     putPhoto(path, draft.encoded.jpeg)
@@ -1497,6 +1634,7 @@ class TeamChatStore(
     /** 로그아웃 · 계정 전환 — 계정에 묶인 값을 모두 비우고, 나가 있던 응답은 세대로 버린다. */
     fun reset() {
         resetGeneration += 1
+        replyDrafts = emptyMap()
         roomToken += 1
         pageEpoch += 1
         stateOwner = null
@@ -1547,6 +1685,8 @@ class TeamChatStore(
         reactionsDoorClosed = false
         hidingIDs = emptySet()
         hideDoorClosed = false
+        unsendingIDs = emptySet()
+        unsendDoorClosed = false
         reactionPeopleJob?.cancel()
         reactionPeopleJob = null
         reactionPeople = null

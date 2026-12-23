@@ -35,6 +35,7 @@ import com.yehsung.aingcheck.core.net.hillDuelResign
 import com.yehsung.aingcheck.core.net.hillDuelRespond
 import com.yehsung.aingcheck.core.net.hillDuelState
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillCourse
 import com.yehsung.aingcheck.core.stores.games.DuelGroupState
 import com.yehsung.aingcheck.core.stores.games.DuelStakes
 import com.yehsung.aingcheck.core.stores.gomoku.GomokuStoreHost
@@ -178,6 +179,8 @@ class HillDuelStore(
 
     /** 〔판 14 · GGL v2〕 수락하다 서버가 `game_blocked`(같은 그룹 사람끼리)로 거절한 받은 신청(소문자 id) — 그 카드는 까닭 + [거절]만 그린다. */
     var acceptRefusedIDs: Set<String> by mutableStateOf(emptySet())
+    /** 〔판 15 · 게임 스위치〕 수락했다가 서버가 `game_off`(쉬는 중인 게임)로 거절한 신청 — 카드를 감춘다(같은 거절 되풀이 방지). 로그아웃 때 비운다. */
+    var switchedOffInviteIDs: Set<String> by mutableStateOf(emptySet())
         private set
     var isWorking: Boolean by mutableStateOf(false)
         internal set
@@ -225,6 +228,12 @@ class HillDuelStore(
     var outgoingPollSeconds: Double = 3.0
     var pollStepSeconds: Double = 1.0
     var loopStepSeconds: Double = 0.02
+
+    /**
+     * 판을 세울 코스. 앱은 늘 [HillCourse.current](12-18 묘기 코스). 와이어 · 서버 왕복 시험만 고전 코스로 돌린다
+     * (가속만 밟는 대본이 1,000 m 를 가는 판 — 묘기 코스는 `HillStuntGoldenTest` 가 잰다). 맥 · 아이폰 `HillDuelStore.course` 와 같다.
+     */
+    var course: HillGame.Course = HillCourse.current
     var doorRecheckSeconds: Double = 600.0
 
     /** 이 앱 build(versionCode). 기본은 서비스 머리 `x-aing-client: android/<versionCode>` 에서 읽는다 — 모르면 문은 닫힌다. */
@@ -368,6 +377,7 @@ class HillDuelStore(
             return (lobby?.me?.incoming ?: emptyList()).filter { row ->
                 val id = row.matchId?.lowercase() ?: return@filter false
                 if (current != null && id == current) return@filter false
+                if (id in switchedOffInviteIDs) return@filter false
                 !hiddenPeerIDs.contains((row.from?.id ?: "").lowercase())
             }
         }
@@ -773,6 +783,7 @@ class HillDuelStore(
         val response = act { service, token -> service.hillDuelRespond(token, matchID, accept) }
         if (accept && response?.status == HillDuelRPCStatus.ok) openWindow()
         if (accept && response?.status == HillDuelRPCStatus.gameBlocked) acceptRefusedIDs = acceptRefusedIDs + matchID.lowercase()
+        if (accept && response?.status == HillDuelRPCStatus.gameOff) switchedOffInviteIDs = switchedOffInviteIDs + matchID.lowercase()
         loadLobby(users = false)
     }
 
@@ -856,7 +867,7 @@ class HillDuelStore(
         }
         match = next
         if (game == null && state.isActive && seed != null && versionsMatch && !next.otherDevice) {
-            val engine = HillGame(seed.toULong(), HillGame.Mode.Duel(goalMeters = next.goalM, limitTicks = next.limitTicks))
+            val engine = HillGame(seed.toULong(), HillGame.Mode.Duel(goalMeters = next.goalM, limitTicks = next.limitTicks), course)
             fedUnits = 0
             engine.setControls(gasHeld, brakeHeld)
             game = engine
@@ -1047,6 +1058,7 @@ class HillDuelStore(
         rankingUnavailable = false
         notice = null
         acceptRefusedIDs = emptySet()
+        switchedOffInviteIDs = emptySet()
         isWorking = false
         updateRequired = false
         serverMissing = false

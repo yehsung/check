@@ -8,6 +8,9 @@
 //  · 루비는 💎 글자가 아니라 RubyIcon + "+N"(사용자 결정 v0.3.64).
 package com.yehsung.aingcheck.ui.missions
 
+import com.yehsung.aingcheck.core.stores.me.MissionDestinations
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -152,7 +155,8 @@ private fun AchievementRow(store: MeStore, mission: AchievementStatus.Mission, r
         rewardChip = if (state == AchievementStatus.RowState.claimable) null else MeText.missionReward(mission.reward),
         fraction = mission.fraction,
         isClaimed = state == AchievementStatus.RowState.claimed,
-        caption = if (failed) MeText.claimFailed else mission.detail,
+        // 〔판 16 다음 · F12〕 찌르기 계열의 빈 보조 글은 '맥에서 할 수 있어요' — 나머지는 서버 글자 그대로.
+        caption = if (failed) MeText.claimFailed else MeText.achievementCaption(mission.series, mission.detail),
         showsFailure = failed,
         progress = if (state == AchievementStatus.RowState.inProgress) MeText.missionProgress(mission) else null,
         claimedMark = if (state == AchievementStatus.RowState.claimed) MeText.claimedMark else null,
@@ -163,6 +167,7 @@ private fun AchievementRow(store: MeStore, mission: AchievementStatus.Mission, r
         burst = store.claimBurst(mission.series)?.let { it.serial to it.amount },
         reduceMotion = reduceMotion,
         frozenBurstProgress = frozenBurstProgress,
+        onOpen = missionOpenAction(if (state == AchievementStatus.RowState.inProgress) { isOpen -> MissionDestinations.achievement(mission.key, isOpen) } else null, store),
     )
 }
 
@@ -190,6 +195,8 @@ internal fun MissionRow(
     reduceMotion: Boolean,
     frozenBurstProgress: Float?,
     hidesEmptyCaption: Boolean = false,
+    /** 〔판 16 · 17번〕 아직 안 한 줄을 누르면 그 게임 · 할 일로 간다(없으면 누를 수 없는 줄 그대로). 새 표시는 없다. */
+    onOpen: (() -> Unit)? = null,
     /** 캐릭터 보상 줄이면 그 캐릭터 id — 아이콘 칸에 초상을 그린다. */
     portraitID: String? = null,
     /** 캐릭터 보상 줄의 [받기] 톡백 — 있으면 루비 숫자 없는 [받기]를 세운다. */
@@ -197,7 +204,12 @@ internal fun MissionRow(
 ) {
     val c = AingTheme.colors
     val tint = if (isClaimed) c.working else c.accent
-    Box(modifier.fillMaxWidth().heightIn(min = MeAchievementLayout.rowMinHeight)) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = MeAchievementLayout.rowMinHeight)
+            .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = MissionOpenText.clickLabel, onClick = onOpen) else Modifier),
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()

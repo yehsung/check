@@ -4,6 +4,7 @@ package com.yehsung.aingcheck.core.rules.achievements
 import com.yehsung.aingcheck.core.rules.character.CharacterCatalog
 import com.yehsung.aingcheck.core.rules.character.DevAingMission
 import com.yehsung.aingcheck.core.rules.character.ReindeerAingEvent
+import com.yehsung.aingcheck.core.rules.character.SnowmanAingShowcase
 import com.yehsung.aingcheck.core.rules.gacha.ShopWire
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -141,8 +142,35 @@ class EventMissionsTest {
         assertEquals("2026 크리스마스 이벤트 보상이에요", CharacterCatalog.missionRewardLockedHint("aing_reindeer", ReindeerAingEvent.endsAt), "12-26 00:00 부터")
         assertEquals(DevAingMission.lockedHint, CharacterCatalog.missionRewardLockedHint("aing_dev", during), "개발 아잉이 글자는 그대로")
         assertEquals(
-            setOf(DevAingMission.lockedHint, ReindeerAingEvent.lockedHintDuring, ReindeerAingEvent.lockedHintAfter),
+            setOf(
+                DevAingMission.lockedHint, ReindeerAingEvent.lockedHintDuring, ReindeerAingEvent.lockedHintAfter, SnowmanAingShowcase.lockedHint,
+                com.yehsung.aingcheck.core.rules.santa.SantaBossCopy.lockedHint,
+            ),
             CharacterCatalog.missionRewardLockedHints.toSet(),
         )
+    }
+
+    /** 〔판 16 · #d_r0BGZibHjzXD〕 눈사람 잠긴 칸 — '1월 공개 예정'. 아이폰 · 맥과 같은 글자. */
+    @Test
+    fun theSnowmanCellSaysJanuaryAndFollowsAnEventRowWhenOneComes() {
+        val any = ReindeerAingEvent.startsAt
+        assertTrue(CharacterCatalog.isMissionRewardBuiltIn("aing_snowman"), "판매 아님 갈래 — 뽑기 전용 · 구매하기 · 조각 교환이 서지 않는다")
+        assertTrue(CharacterCatalog.isShowcaseLockedBuiltIn("aing_snowman"))
+        assertFalse(CharacterCatalog.isShowcaseLockedBuiltIn("aing_reindeer"))
+        assertFalse(CharacterCatalog.isShowcaseLockedBuiltIn(" aing_snowman"), "정확히 그 id 만")
+        assertFalse(CharacterCatalog.isEventRewardBuiltIn("aing_snowman"), "순록 번호 12 의 재료가 아니다")
+        assertFalse(CharacterCatalog.isGachaOnlyBuiltIn("aing_snowman"))
+        assertFalse(CharacterCatalog.isGiftOnlyBuiltIn("aing_snowman"))
+        assertEquals("1월 공개 예정", CharacterCatalog.missionRewardLockedCaption("aing_snowman"))
+        assertEquals("얻는 방법은 1월에 공개돼요", CharacterCatalog.missionRewardLockedHint("aing_snowman", any))
+        // 행사 줄이 오면 그 줄의 글자(앱 업데이트 없이). 부제가 비면 제목.
+        val row = EventMission.of(key = "winter2027_work30", characterID = "aing_snowman", title = "겨울 근무 미션", subtitle = "1/11~1/24 근무 30시간이면 받아요", targetSeconds = 108_000)
+        assertEquals("겨울 이벤트", CharacterCatalog.missionRewardLockedCaption("aing_snowman", row))
+        assertEquals("1/11~1/24 근무 30시간이면 받아요", CharacterCatalog.missionRewardLockedHint("aing_snowman", any, row))
+        assertEquals("겨울 근무 미션", CharacterCatalog.missionRewardLockedHint("aing_snowman", any, row.copy(subtitle = "")))
+        // 다른 캐릭터 글자는 행사 줄과 상관없이 그대로.
+        assertEquals("크리스마스 이벤트", CharacterCatalog.missionRewardLockedCaption("aing_reindeer", row))
+        assertEquals(DevAingMission.lockedHint, CharacterCatalog.missionRewardLockedHint("aing_dev", any, row))
+        assertEquals("이벤트", EventMissionCopy.sectionTitle, "판 16 — 1월 대비 묶음 머리(순록 잠긴 칸 글자는 그대로)")
     }
 }

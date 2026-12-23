@@ -74,6 +74,15 @@ import com.yehsung.aingcheck.core.stores.me.focusedReport
 import com.yehsung.aingcheck.core.stores.me.isUnseenReply
 import com.yehsung.aingcheck.core.stores.me.loadFeedback
 import com.yehsung.aingcheck.core.stores.me.sendFeedback
+import com.yehsung.aingcheck.core.stores.me.SuspensionAppeal
+import com.yehsung.aingcheck.core.stores.me.startSuspensionAppeal
+import com.yehsung.aingcheck.ui.components.kit.InlineNotice as KitInlineNotice
+import com.yehsung.aingcheck.ui.components.kit.LocalSuspensionAppeal
+import com.yehsung.aingcheck.ui.components.kit.NoticeTone
+import com.yehsung.aingcheck.ui.components.kit.SuspensionAppealTags
+import com.yehsung.aingcheck.ui.screens.session.kit.noticeLineBreak
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import com.yehsung.aingcheck.core.stores.me.canSendFollowUp
 import com.yehsung.aingcheck.core.stores.me.followUpBlockLine
 import com.yehsung.aingcheck.core.stores.me.followUpBodyMax
@@ -198,6 +207,15 @@ fun FeedbackScreen(
         if (focused.id !in expanded) expanded = expanded + focused.id
         FeedbackScreenRules.revealIndex(store.feedbackList, focused.id)?.let { list.animateScrollToItem(it) }
     }
+    // 〔판 16 다음 · A15〕 [이의 신청](안내 줄 옆 · 이 화면 맨 위) 뒤에는 쓰기 칸으로 간다 — 맨 위로 올리고 입력에 초점(한 번 읽고 끈다).
+    val appeal = LocalSuspensionAppeal.current
+    val editorFocus = remember { FocusRequester() }
+    LaunchedEffect(store.feedbackAppealFocusPending) {
+        if (!store.feedbackAppealFocusPending) return@LaunchedEffect
+        store.feedbackAppealFocusPending = false
+        list.animateScrollToItem(0)
+        runCatching { editorFocus.requestFocus() }
+    }
     val now = store.context.clock.now()
     LazyColumn(
         modifier.fillMaxWidth().background(colors.background).testTag(FeedbackTags.LIST),
@@ -205,7 +223,19 @@ fun FeedbackScreen(
         contentPadding = PaddingValues(horizontal = AingDimens.sideMargin, vertical = AingDimens.rowSpacing),
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
     ) {
-        item(key = "compose") { ComposeCard(store, scope, onPickShots) }
+        item(key = "compose") {
+            // 맨 위 한 줄은 쓰기 카드와 같은 칸에 둔다(칸 차례 0 = 쓰기 · 1 = 머리 · 2.. = 제보 — revealIndex 가 그대로 맞는다).
+            Column(verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
+                if (appeal != null) {
+                    KitInlineNotice(
+                        SuspensionAppeal.feedbackLine, Modifier.testTag(SuspensionAppealTags.FEEDBACK_LINE),
+                        tone = NoticeTone.Warning, textStyle = com.yehsung.aingcheck.ui.theme.AingType.type13.noticeLineBreak(),
+                        action = SuspensionAppeal.action, onAction = { store.startSuspensionAppeal() },
+                    )
+                }
+                ComposeCard(store, scope, onPickShots, editorFocus)
+            }
+        }
         item(key = "mine") { SectionTitle(FeedbackText.mineTitle, Modifier.padding(top = 8.dp)) }
         if (store.feedbackList.isEmpty()) {
             item(key = "empty") {
@@ -244,7 +274,7 @@ fun FeedbackScreen(
 }
 
 @Composable
-private fun ComposeCard(store: MeStore, scope: CoroutineScope, onPickShots: (() -> Unit)?) {
+private fun ComposeCard(store: MeStore, scope: CoroutineScope, onPickShots: (() -> Unit)?, editorFocus: FocusRequester) {
     val colors = AingTheme.colors
     AingCard {
         // 〔새 디자인 2단계 · C23〕 세그먼트(M3 테두리형 → 길 알약 + 고른 칸 라벤더 알약).
@@ -266,7 +296,7 @@ private fun ComposeCard(store: MeStore, scope: CoroutineScope, onPickShots: (() 
                 onValueChange = { store.feedbackDraft = it },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.label),
                 cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 114.dp).testTag(FeedbackTags.EDITOR).semantics { contentDescription = "제보 내용" },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 114.dp).focusRequester(editorFocus).testTag(FeedbackTags.EDITOR).semantics { contentDescription = "제보 내용" },
             )
             if (store.feedbackDraft.isEmpty()) Text(FeedbackText.placeholder, style = MaterialTheme.typography.bodyLarge, color = colors.label3Text)
         }

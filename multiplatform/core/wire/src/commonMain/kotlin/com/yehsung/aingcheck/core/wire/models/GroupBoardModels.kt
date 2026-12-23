@@ -281,6 +281,11 @@ data class MyWorkState(
     /** 열린 세션의 마지막 신호가 10분 넘게 없음(서버 방치 마감 기준). */
     val stale: Boolean? = null,
     val serverNow: String? = null,
+    /**
+     * 〔판 16 · 12-18 기능 조사 13번〕 가장 최근에 끝난 근무가 저절로 끝났으면 그 시각 · 까닭(서버 계약 .claude/server-13-autoend-1218/CONTRACT-last-auto-end.md).
+     * 근무 중 · 손으로 끝냄 · 되살린 근무 · 12시간 넘음이면 서버가 null. 옛 서버(운영 반영 전)는 칸이 없다 — null.
+     */
+    val lastAutoEnd: MyLastAutoEnd? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<MyWorkState>("MyWorkState") {
         override fun deserialize(decoder: Decoder): MyWorkState {
@@ -294,6 +299,7 @@ data class MyWorkState(
                 weekStart = c.lossyString("week_start"),
                 stale = c.lossyBool("stale"),
                 serverNow = c.lossyString("server_now"),
+                lastAutoEnd = c.lossy("last_auto_end", MyLastAutoEnd.serializer()),
             )
         }
     }
@@ -301,6 +307,17 @@ data class MyWorkState(
     companion object {
         const val presenceWorking = "working"
         const val presenceOffWork = "off_work"
+    }
+}
+
+/** 〔판 16 · 13번〕 `last_auto_end` — `ended_at`(timestamptz, +00:00) · `reason`(sleep · away · long_session · abandoned · phone_no_reply · 늘 수 있다). 칸마다 너그럽게. */
+@Serializable(with = MyLastAutoEnd.Serializer::class)
+data class MyLastAutoEnd(val endedAt: String? = null, val reason: String? = null) {
+    object Serializer : SwiftDecodableSerializer<MyLastAutoEnd>("MyLastAutoEnd") {
+        override fun deserialize(decoder: Decoder): MyLastAutoEnd {
+            val c = SwiftDecoding.keyed(decoder)
+            return MyLastAutoEnd(endedAt = c.lossyString("ended_at"), reason = c.lossyString("reason"))
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 // 원본: Sources/CheckMobileKit/Messages/MegaphoneBannerPhoneRules.swift · App/MobileAppModel+MegaphoneBanner.swift @ a3d59e74(a3d59e74)
 // 확성기 배너 · 폰 화면 규칙(계약 docs/plan/megaphone-banner-contract.md — 폰 배너). 뷰(androidApp MegaphoneBannerOverlay)는 그리기·손짓만 하고,
-// 판정은 전부 여기 둔다 — 위로 쓸기 판정 · 끌림 오프셋 · 미룸 집계 · 미룸 다시 맞추기. 단추는 [닫기] 하나뿐이다([답장]은 2026-10-30 걷었다).
+// 판정은 전부 여기 둔다 — 위로 쓸기 판정 · 끌림 오프셋 · 미룸 집계 · 미룸 다시 맞추기. 단추는 [닫기] + 남의 글 ···(결재 #d_UMZl7FceLmbN — 신고 · 차단)이다([답장]은 2026-10-30 걷었다).
 package com.yehsung.aingcheck.feature.phone.messages
 
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdown
@@ -86,4 +86,10 @@ object MegaphoneBannerPhoneText {
      * [닫기] 단추를 가리킨다.
      */
     const val accessibilityHint = "저절로 닫히지 않아요. 닫기 단추를 두 번 탭해 닫으세요."
+
+    /**
+     * 〔판 15 · SPEC §3-5〕 배너 ··· 의 화면 읽기 이름 — 아이폰 지난 목록 ··· 와 같은 글. 공용 '더 보기'(BlockReportText.menuAccessibilityLabel)를 쓰면
+     * 본문 [더 보기]와 한 카드에 같은 이름이 둘이 된다.
+     */
+    fun menuAccessibilityLabel(name: String): String = "$name 신고 · 차단"
 }

@@ -12,6 +12,8 @@ class ShellSystemBarRulesTest {
     @Test
     fun gachaMachineDrawsBehindTheSystemBarsAndNothingElseDoes() {
         assertTrue("뽑기 기계가 셸 여백을 받는다 — 상태 바 · 내비 막대 자리에 띠가 남는다", ShellSystemBarRules.drawsBehindSystemBars(Dest.GachaMachine::class))
+        // 〔12-21〕 산타 보스전 판 화면 — 남색 바탕을 막대 뒤까지(웹뷰는 안전 영역 안).
+        assertTrue(ShellSystemBarRules.drawsBehindSystemBars(Dest.SantaBoss::class))
         for (route in listOf(Dest.Shop::class, Dest.MeHome::class, Dest.Gomoku::class, Dest.CharacterPicker::class)) {
             assertFalse("$route 가 셸 여백을 잃는다(내용이 상태 바 밑으로 들어간다)", ShellSystemBarRules.drawsBehindSystemBars(route))
         }

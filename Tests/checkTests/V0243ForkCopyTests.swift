@@ -310,7 +310,7 @@ func cacheGenerationsAreBumpedSoStaleForkCountsAreReparsed() throws {
     // v0.2.41/42 가 쓴 v4 모놀리식: 11원소 튜플이 그대로 디코드는 되지만 세대가 달라 codex 상태만 폐기(Claude 상태 보존).
     let v4 = """
     {"claudeFileStates":{"/a/b.jsonl":[10,999,8]},"claudeEntries":{"msg\\u0000req":[20260722103000,1,2,3,4]},\
-    "codexFileStates":{"/p/rollout.jsonl":[10,20,30,300,40,120,"2026-09",22508601512,0,0,{"2026-09-02":14010966015}]},\
+    "codexFileStates":{"/p/rollout.jsonl":[10,20,30,300,40,120,"2026-09",22000000000,0,0,{"2026-09-02":14000000000}]},\
     "codexSchemaVersion":4}
     """
     let decoded = try JSONDecoder().decode(TokenUsageCache.self, from: Data(v4.utf8))

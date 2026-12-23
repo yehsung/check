@@ -39,7 +39,8 @@ enum class AingChannel(
     MESSAGE("message", "메시지", "누가 나에게 메시지를 보내면", ChannelImportance.HIGH, "message"),
     GOMOKU_INVITE("gomoku_invite", "오목 신청", "누가 오목 대결을 신청하면", ChannelImportance.HIGH, "gomoku_invite"),
     CHESS_INVITE("chess_invite", "체스 신청", "누가 체스 대결을 신청하면", ChannelImportance.HIGH, "chess_invite"),
-    FEEDBACK_REPLY("feedback_reply", "제보 답장", "보낸 제보에 답장이 오면", ChannelImportance.DEFAULT, "feedback_reply"),
+    // 〔판 16 다음 · A09〕 신고 검토 마침(report_done)도 이 채널로 온다 — 설명도 둘을 말한다(아이폰 설정 줄과 같은 말).
+    FEEDBACK_REPLY("feedback_reply", "제보 답장", "보낸 제보에 답장이 오거나 신고 검토가 끝나면", ChannelImportance.DEFAULT, "feedback_reply"),
     WORK_CHECK("work_check", "근무 확인", "폰으로 연 근무를 오래 확인하지 않으면", ChannelImportance.HIGH, null),
 
     // ---- 〔판 10 · WP-18〕 그룹 셋(group 모드에서만 온다)

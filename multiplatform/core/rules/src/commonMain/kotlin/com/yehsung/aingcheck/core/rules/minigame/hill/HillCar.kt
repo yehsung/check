@@ -170,7 +170,15 @@ class HillCar private constructor(
      * - [burnsFuel]: false 면 이 걸음 연료를 안 준다(끝 연출 · 1:1 넘어짐 멈춤 — 입력이 없어 물리는 같다).
      * - [tracksDistance]: false 면 [maxX] 를 안 올린다(점수가 굳은 뒤).
      */
-    fun step(gas: Boolean, brake: Boolean, terrain: HillTerrain, burnsFuel: Boolean = true, tracksDistance: Boolean = true) {
+    fun step(
+        gas: Boolean,
+        brake: Boolean,
+        terrain: HillTerrain,
+        burnsFuel: Boolean = true,
+        tracksDistance: Boolean = true,
+        tiltAccel: Long = airTiltAccel,
+        tiltMax: Long = airTiltMax,
+    ) {
         val throttle: Long = (if (gas) 1L else 0L) - (if (brake) 1L else 0L)
         tick += 1
         if (burnsFuel && fuel > 0) fuel -= 1
@@ -182,11 +190,11 @@ class HillCar private constructor(
 
         // 2) 공중 기울이기: 가속 = 뒤로 젖히기(+), 브레이크 = 앞으로 숙이기(−).
         if (airborne && throttle != 0L && (powered || throttle < 0L)) {
-            val nw = w + throttle * airTiltAccel
-            if (HillFixed.magnitude(nw) <= airTiltMax || HillFixed.magnitude(nw) < HillFixed.magnitude(w)) {
+            val nw = w + throttle * tiltAccel
+            if (HillFixed.magnitude(nw) <= tiltMax || HillFixed.magnitude(nw) < HillFixed.magnitude(w)) {
                 w = nw
-            } else if (HillFixed.magnitude(w) <= airTiltMax) {
-                w = maxOf(-airTiltMax, minOf(airTiltMax, nw))
+            } else if (HillFixed.magnitude(w) <= tiltMax) {
+                w = maxOf(-tiltMax, minOf(tiltMax, nw))
             }
         }
 

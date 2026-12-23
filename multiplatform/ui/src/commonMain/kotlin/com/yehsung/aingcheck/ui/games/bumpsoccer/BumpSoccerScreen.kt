@@ -394,7 +394,10 @@ private fun PadButton(button: BumpSoccerButton, width: androidx.compose.ui.unit.
 @Composable
 private fun ResultRow(unlocked: Boolean, onAgain: () -> Unit, onLobby: () -> Unit) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ResultButton(BumpSoccerPracticeText.again, filled = true, enabled = unlocked, tag = BumpSoccerTags.AGAIN, modifier = Modifier.weight(1f), onClick = onAgain)
+        // 〔판 15 · 게임 스위치〕 쉬는 중이면 [다시] 없이 [로비로]만.
+        if (!com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff.current) {
+            ResultButton(BumpSoccerPracticeText.again, filled = true, enabled = unlocked, tag = BumpSoccerTags.AGAIN, modifier = Modifier.weight(1f), onClick = onAgain)
+        }
         ResultButton(BumpSoccerPracticeText.toLobby, filled = false, enabled = unlocked, tag = BumpSoccerTags.TO_LOBBY, modifier = Modifier.weight(1f), onClick = onLobby)
     }
 }

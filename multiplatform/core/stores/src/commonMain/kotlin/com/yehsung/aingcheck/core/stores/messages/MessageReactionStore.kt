@@ -117,6 +117,11 @@ class MessageReactionStore(
     /** 실시간 `message_reaction`(본문은 버린다) — 열린 대화의 최근 100개를 다시 읽는다. */
     fun signalArrived(): Job? = refreshLatest()
 
+    /** 〔판 16 다음 · A06〕 지운 글 — 그 글의 반응을 지운다(서버도 지웠다 · 칩이 남지 않게). */
+    fun forget(messageID: String) {
+        if (messageID in overlay) overlay = overlay - messageID
+    }
+
     private fun refreshLatest(): Job? {
         val current = peer ?: return null
         if (!on) return null

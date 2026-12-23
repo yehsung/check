@@ -51,7 +51,9 @@ class NowWidgetSnapshotSink(
             var next = snapshot
             if (characterID != null) next = next.copy(characterID = characterID)
             if (card != null) {
-                next = next.copy(me = meOf(card), scope = scopeOf(card, group, hasMembership))
+                // 〔판 16 · 5번〕 이 폰이 연 근무면 늦어도 끝나는 때를 함께 싣는다(위젯이 그때 세기를 멈춘다).
+                val tickUntil = if (card.isWorking) now.phoneSession?.latestEnd else null
+                next = next.copy(me = meOf(card, tickUntil), scope = scopeOf(card, group, hasMembership))
             } else if (noTeam) {
                 next = next.copy(me = noTeamMe, scope = WidgetSnapshot.Scope.legacyNoTeam)
             } else if (isNoTeamMark(next) && (hasMembership || settling || group)) {
@@ -130,7 +132,7 @@ class NowWidgetSnapshotSink(
          * 내 카드 → 스냅숏 me. 목표 있는 카드는 `max(1, …)`(서버 목표 1~168 — 0 센티넬과 겹치지 않게), **목표 없는 카드(group 개인 — PR-04)는 0**
          * 이고 `scope = personal` 이 그 뜻을 말한다(followups WP-15 ①: `max(1, …)` 가 `hasGoal` 을 무시해 개인 위젯에 1시간 목표 고리를 그렸다).
          */
-        fun meOf(card: NowMyCard): WidgetSnapshot.Me = WidgetSnapshot.Me(
+        fun meOf(card: NowMyCard, tickUntil: SwiftDate? = null): WidgetSnapshot.Me = WidgetSnapshot.Me(
             working = card.isWorking,
             // 신호가 끊긴 세션은 위젯이 스스로 세지 않게 시작 시각을 싣지 않는다(마지막 신호에서 멈춘 값만).
             sessionStartedAt = if (card.isStale) null else card.sessionStartedAt,
@@ -138,6 +140,7 @@ class NowWidgetSnapshotSink(
             weekSeconds = card.weekSeconds,
             goalHours = if (card.hasGoal) maxOf(1, card.goalHours) else 0,
             status = workState(card),
+            tickUntil = tickUntil,
         )
 
         /**

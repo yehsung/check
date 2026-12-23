@@ -218,14 +218,22 @@ class TankPlayModel(
 
     // MARK: 조작 띠
 
-    /** 이동 막대(가운데에서 민 거리 · 막대 반지름). 판이 돌고 얼지 않았을 때만 비트가 선다. */
+    /**
+     * 이동 막대(가운데에서 민 거리 · 막대 반지름). 판이 돌고 얼지 않았을 때만 비트가 선다. 3-2-1(이어하기 뒤) 동안 쥔 엄지는 [stickBits] 에만
+     * 적었다가 판이 다시 흐르는 첫 장에 건다([frame]) — 12-22 입력 연결 검토 android-v4(엄지를 올린 채 3-2-1 이 끝나도 가야 한다).
+     */
     fun moveStick(dx: Double, dy: Double, radius: Double) {
-        moveBits = if (screen.isRunning && !frozen) TankBoardGeometry.stickMoveBits(dx, dy, radius) else 0
+        stickBits = if (screen.isRunning && !paused) TankBoardGeometry.stickMoveBits(dx, dy, radius) else 0
+        moveBits = if (!frozen) stickBits else 0
     }
 
     fun moveStickEnd() {
+        stickBits = 0
         moveBits = 0
     }
+
+    /** 손가락이 쥔 이동 비트(3-2-1 동안에도 적는다 — 판이 다시 흐르면 [moveBits] 로 건넨다). 놓음 · 정지 · 판 끝에 0. */
+    private var stickBits = 0
 
     /** 겨눔 막대 끌기 — 25% 밖이면 포탑이 그 쪽(내 탱크에서 먼 점을 가리킨다 — 탱크가 움직여도 방향이 거의 안 변한다). */
     fun aimStick(dx: Double, dy: Double, radius: Double) {
@@ -281,6 +289,7 @@ class TankPlayModel(
     }
 
     private fun releaseInputs() {
+        stickBits = 0
         moveBits = 0
         aimOut = false
         aimArmed = false
@@ -296,6 +305,8 @@ class TankPlayModel(
         val d = if (dt.isFinite()) dt.coerceIn(0.0, 0.25) else 0.0
         if (!paused && countdownLeft > 0) {
             countdownLeft = maxOf(0.0, countdownLeft - d)
+            // 3-2-1 이 끝나는 장 — 그 동안 쥔 엄지를 건다(다음 장부터 간다).
+            if (countdownLeft <= 0.0) moveBits = stickBits
             touch()
             return
         }

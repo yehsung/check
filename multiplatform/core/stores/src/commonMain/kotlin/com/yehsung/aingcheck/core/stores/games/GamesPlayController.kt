@@ -12,6 +12,8 @@ import com.yehsung.aingcheck.core.rules.minigame.MiniGameSize
 import com.yehsung.aingcheck.core.rules.minigame.TimingBarGame
 import com.yehsung.aingcheck.core.rules.minigame.crossy.CrossyGame
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillCourse
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillStuntText
 import com.yehsung.aingcheck.core.rules.tetris.TetrisGame
 import com.yehsung.aingcheck.core.rules.tetris.TetrisLayout
 import com.yehsung.aingcheck.core.stores.minigame.MiniGamePauseState
@@ -73,7 +75,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         private set
     var crossy: CrossyGame by mutableStateOf(CrossyGame(seed))
         private set
-    var hill: HillGame by mutableStateOf(HillGame(seed))
+    var hill: HillGame by mutableStateOf(HillGame(seed, course = HillCourse.current))
         private set
 
     /**
@@ -184,8 +186,15 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
      * 맥처럼 `game.action()` 을 그대로 부르면 판 위 탭 한 번이 **하드드롭**이 되어, 조각을 돌리려던 손가락이 판을 끝낸다.
      * 시작 전·결과 카드에서만 `action()`(= 새 판)이다.
      */
+    /**
+     * 〔판 15 · 게임 끄고 켜기〕 거짓이면 판 밖 입력(시작 · 결과 카드 탭 · 언덕 시작 페달 · 길건너 첫 뛰기)이 새 판을 켜지 않는다 — 돌던 판은 끝까지.
+     * 화면이 그 게임의 스위치로 맞춘다(아이폰 구동기 `newRoundsAllowed` 와 같은 뜻).
+     */
+    var newRoundsAllowed: Boolean = true
+
     fun tap() {
         if (isFrozen) return
+        if (!newRoundsAllowed && !isPlaying) return
         val wasPlaying = isPlaying
         when (kind) {
             MiniGameKind.timingBar -> {
@@ -249,6 +258,8 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         val g = gas && !isFrozen
         val b = brake && !isFrozen
         if (g == hill.gasHeld && b == hill.brakeHeld) return
+        // 〔판 15 · 게임 스위치〕 쉬는 중이면 시작 전 페달이 새 판을 켜지 않는다(놓기는 받는다).
+        if (!newRoundsAllowed && !isPlaying && (g || b)) return
         val wasPlaying = isPlaying
         val next = hill.copy()
         if (next.phase == HillGame.Phase.Ready && (g || b)) hillCourseSeed?.let { next.setCourseSeed(it()) }
@@ -282,6 +293,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
      */
     fun hop(direction: CrossyGame.Direction) {
         if (kind != MiniGameKind.crossy || isFrozen) return
+        if (!newRoundsAllowed && !isPlaying) return
         val wasPlaying = isPlaying
         val next = crossy.copy()
         next.input(direction)
@@ -586,6 +598,13 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
             if (event.kind is HillGame.Event.Kind.Coffee) {
                 hillCoffeePop = HillCoffeePop(event.seq, event.tick)
                 tapSerial += 1
+            } else {
+                // 묘기 코스: "한 바퀴! 커피 +20%"(초록) · "더 빨리!"(흰색) — 같은 팝 자리.
+                val line = HillStuntText.pop(event.kind)
+                if (line != null) {
+                    val tint = if (event.kind is HillGame.Event.Kind.Flip) HillCoffeePop.Tint.fuel else HillCoffeePop.Tint.white
+                    hillCoffeePop = HillCoffeePop(event.seq, event.tick, line, tint)
+                }
             }
         }
         hillEventsSeen = maxOf(hillEventsSeen, game.eventCount)
@@ -633,7 +652,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
             }
             MiniGameKind.hill -> {
                 // 언덕도 같다(`interrupt()` 는 그 거리로 확정이다) — 버리려면 같은 코스의 시작 전 새 판으로 갈아 끼운다(누름은 놓은 채).
-                val fresh = HillGame(hillCourseSeed?.invoke() ?: hill.seed)
+                val fresh = HillGame(hillCourseSeed?.invoke() ?: hill.seed, course = HillCourse.current)
                 hillEventsSeen = 0
                 hillCoffeePop = null
                 hill = fresh
@@ -720,6 +739,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         tetris: TetrisGame? = null,
         crossy: CrossyGame? = null,
         hill: HillGame? = null,
+        hillPop: HillCoffeePop? = null,
     ) {
         if (timing != null) this.timing = timing
         if (flappy != null) this.flappy = flappy
@@ -729,13 +749,17 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
             this.hill = hill
             hillEventsSeen = hill.eventCount
         }
+        if (hillPop != null) hillCoffeePop = hillPop
         lastTick = null
         reportedFinish = !isPlaying
     }
 }
 
 /** 언덕 드라이브 "커피 가득!" 팝 하나(엔진 사건 번호 · 주운 걸음). 화면은 그 걸음부터 [VISIBLE_TICKS] 동안 띄운다(설계서 §2.4 — 0.8초). */
-data class HillCoffeePop(val serial: Int, val tick: Int) {
+data class HillCoffeePop(val serial: Int, val tick: Int, val text: String = TEXT, val tint: Tint = Tint.light) {
+    /** 뜨는 색: 커피 줍기 노랑 · 묘기 코스 한 바퀴 초록 · "더 빨리!" 흰색. */
+    enum class Tint { light, fuel, white }
+
     companion object {
         /** 맥 `HillOverlay.coffeePopTicks`(96걸음 = 0.8초). */
         const val VISIBLE_TICKS: Int = 96

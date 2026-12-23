@@ -231,6 +231,19 @@ class GamesRummyOrientationTest {
         assertEquals(0, idle.h.server.count("rummy_leave"), "놀던 기기가 나가기를 보냈다")
     }
 
+    /** 〔12-21〕 산타 보스전 판 화면도 '이 화면만 가로'다 — 떠 있는 동안 가로 · 사라지면 그 순간 세로(큐브가 없는 조립이어도). */
+    @Test
+    fun santaBossScreenIsLandscapeOnlyWhileVisible() = runTest {
+        val h = StoreHarness(this, AppConfig()) { null }
+        h.signIn()
+        val games = GamesStore(h.context)
+        assertEquals(portrait, games.rummyInterfaceOrientation)
+        games.isSantaBossScreenVisible = true
+        assertEquals(GamesRummyInterfaceOrientation.landscape, games.rummyInterfaceOrientation)
+        games.isSantaBossScreenVisible = false
+        assertEquals(portrait, games.rummyInterfaceOrientation)
+    }
+
     /** 큐브 스토어가 없는 조립(desktopApp)은 언제나 세로다 — 방향을 건드릴 일이 없다. */
     @Test
     fun aContextWithoutRummyIsAlwaysPortrait() = runTest {

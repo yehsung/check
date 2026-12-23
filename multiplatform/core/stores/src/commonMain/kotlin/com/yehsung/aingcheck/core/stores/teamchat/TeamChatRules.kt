@@ -66,6 +66,8 @@ data class TeamChatRowModel(
     val canReact: Boolean = false,
     /** 〔판 13 · A46〕 그룹장 · 부그룹장이 가린 자리표(`hidden_kind:'leader'` — '그룹장이 가린 글이에요' · [다시 보이기] 자리). 운영자 가림은 거짓. */
     val hiddenByLeader: Boolean = false,
+    /** 〔판 16 다음 · 답장〕 답장이면 원글 요약(서버 `reply_to`). 가린 글 자리표 · 지운 글 자리표는 null(자리표만 그린다 — 계약 §2). */
+    val replyTo: com.yehsung.aingcheck.core.wire.models.ChatReplyTo? = null,
 ) {
     /** 얼굴 · 별명을 세우는 줄 — 남의 말 묶음의 첫 말에만(내 말은 언제나 없음). 이어진 말은 얼굴 자리만큼 들여 줄을 맞춘다. */
     val showsSender: Boolean get() = !isMine && startsRun
@@ -148,6 +150,7 @@ object TeamChatRules {
             reactions = if (hidden) emptyList() else ChatReactionRules.chips(message.reactions),
             canReact = !hidden && !photoUnshowable,
             hiddenByLeader = byLeader,
+            replyTo = if (hidden) null else message.replyTo,
         )
     }
 

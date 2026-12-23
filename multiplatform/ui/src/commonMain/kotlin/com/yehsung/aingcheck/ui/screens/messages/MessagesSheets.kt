@@ -61,7 +61,6 @@ import com.yehsung.aingcheck.ui.components.kit.glassEdge
 import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.core.rules.text.AingSticker
 import com.yehsung.aingcheck.core.rules.text.AingStickerText
-import com.yehsung.aingcheck.core.rules.text.MegaphoneFeedText
 import com.yehsung.aingcheck.core.rules.text.MegaphoneText
 import com.yehsung.aingcheck.core.stores.messages.MessagesComposerRules
 import com.yehsung.aingcheck.core.stores.messages.MessagesFocusText
@@ -112,8 +111,9 @@ fun MessagesStickerSheet(store: MessagesStore, peerID: String, onClose: () -> Un
     val colors = AingTheme.colors
     var notice by remember(peerID) { mutableStateOf<String?>(null) }
     val art = rememberStickerArt()
-    Column(modifier.fillMaxWidth().background(colors.background).testTag(MessagesTags.STICKER_SHEET)) {
-        SheetHeader(AingStickerText.gridTitle, onClose, closeLabel = AingStickerText.closeGridLabel)
+    // 〔판 18 · 맑은 유리 3번〕 바탕은 시트 그릇(liquidSheetColor)이 든다 — 여기서 불투명 바탕을 깔지 않는다 · ✕ 도 유리 원. 칸 모양은 그대로.
+    Column(modifier.fillMaxWidth().testTag(MessagesTags.STICKER_SHEET)) {
+        SheetHeader(AingStickerText.gridTitle, onClose, closeLabel = AingStickerText.closeGridLabel, liquid = true)
         Column(Modifier.padding(horizontal = AingDimens.sideMargin).padding(bottom = AingDimens.space6), verticalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
             // 집중이 막고 있으면(판 7) 고르기 **전에** 그 사유가 선다(입력줄 사유 줄은 이 시트 뒤에 가린다). 고른 뒤의 한 줄보다 앞이다.
             // 〔판 10 · WP-11〕 막힘 사유(정지 · 탈퇴 · 같은 그룹 아님)가 집중보다 앞선다 — 입력줄과 같은 한 줄(store.composerNotice).
@@ -372,14 +372,8 @@ fun MessagesMegaphoneSheet(
     val profile = store.context.sessionStore.profileFlow.collectAsState().value
     LaunchedEffect(mega, gate, profile) { mega.syncScope() }
     val groupMode = mega.groupScope.groupMode
-    // 지난 확성기(판 9 · 아이폰 1.0.19): 작성 시트를 여는 순간(다음 자연스러운 진입) 닫혔던 문을 모름으로 되돌린다 — 요청은 없다(코어 rearm).
-    // 문을 누르면 같은 시트 안에서 페이지로 넘어간다(작성 초안 · 작성 스토어의 열림은 그대로 — 위 DisposableEffect 가 쥔다).
-    var showsFeed by remember { mutableStateOf(false) }
-    LaunchedEffect(store) { store.megaphoneFeed.rearm() }
-    if (showsFeed) {
-        MessagesMegaphoneFeedPage(store, onBack = { showsFeed = false }, modifier = modifier, isPhone = isPhone)
-        return
-    }
+    // 〔판 15 · 대표 결재 #d_UMZl7FceLmbN "지난 확성기 내역 보여주는거 너무 난잡하다. 하지말자"〕 작성 시트의 '지난 확성기 ›' 문 · 시트 안 페이지 갈래 ·
+    // 작성기 열기의 rearm 을 걷었다(아이폰 · 맥과 같다). 그룹 설정의 그룹장 · 부그룹장 '확성기 내리기'는 그대로 같은 페이지를 연다(open 이 늘 첫 쪽을 다시 읽는다).
 
     fun commitThen(action: () -> Unit) {
         // 조합 글은 이미 글 안에 있다(Compose) — 확정 글로 싣고 동작한다.
@@ -401,14 +395,6 @@ fun MessagesMegaphoneSheet(
             verticalArrangement = Arrangement.spacedBy(AingDimens.space3),
         ) {
             Text(if (groupMode) MegaphoneText.groupExplainer else MegaphoneText.explainer, style = if (isPhone) AingType.type15 else MaterialTheme.typography.bodyMedium, color = colors.label2)
-            // 지난 확성기 문(맥 작성기 설명 줄 끝 · 아이폰 작성 시트 설명 아래와 같은 글자). 서버가 모른다고 했을 때만 숨는다.
-            if (store.showsMegaphoneFeedEntry) {
-                Text(
-                    MegaphoneFeedText.entryLink,
-                    style = if (isPhone) AingType.type15Strong else MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.accent,
-                    modifier = Modifier.clickable(role = Role.Button) { showsFeed = true }.testTag(MessagesTags.MEGAPHONE_FEED_ENTRY),
-                )
-            }
             MegaphoneGroupPicker(mega)
             // 〔새 디자인 C22 입력칸 · 폰〕 띠 모서리 18 · 1 stroke(넘치면 danger) — 대화 입력줄과 같은 꼴. Windows 는 옛 칸(innerRadius · 실선 separator).
             val fieldRadius = if (isPhone) AingDimens.radiusBand else AingDimens.innerRadius

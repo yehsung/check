@@ -23,13 +23,29 @@ object GamesTakedown {
      * 탱크는 혼자뿐이라 잠그기 목록([GameBlockKeys.ordered])엔 없지만 칸 · 미션 키는 같은 'tank'([TankGroupBlock.key])다.
      */
     val hidden: Set<String> = setOf(
-        GameBlockKeys.yut, GameBlockKeys.tug,
+        // 〔12-18 다시 엶〕 윷놀이 · 줄다리기는 판 16 에서 뺐다 — 대표 #d_uplcKyndgOiX "맥부터 먼저 열고, 두 폰은 판이 나오는 대로 열기"
+        // (새 모습 #d_N3SndJHjKRhW 은 판 15 에 이미 들어 있다). 서버 문(tug/yut_device_min_build android)은 이 판이 나온 날 연다.
+        // 다시 막는 것은 게임 스위치(yut · tug — 상시 규칙 #r_YBPkONiO6CrC)다.
         // 〔12-12〕 새 게임 셋(대표 #d_gyqkKyZxfxXW) — 다음 판에서 함께 연다(아래 한 줄을 빼면 된다).
-        GameBlockKeys.hill, GameBlockKeys.bumpSoccer, TankGroupBlock.key,
+        // 〔판 18 다시 엶〕 언덕 드라이브는 묘기 코스로 다시 연다(#d_JnAfW28zHa37 화면 · #d_I46mw2DgbD4Q 다음 판) — 막는 것은 서버 스위치
+        // hill_stunt(혼자 — GameSwitchKeys.forMiniGame) · hill_duel(1:1)이고, 1:1 문은 hill_duel_android_min_build. 세 판이 다 나온 날 서버에서 켠다.
+        GameBlockKeys.bumpSoccer,
     )
+
+    /**
+     * 〔12-18 탱크 1:1 · 대표 #d_n2D4WxXkAbNo "이 방향으로 세 기기에 넓히기"〕 혼자 판만 내린 게임 키 — 아잉 탱크 혼자 판 · 혼자 미션(`daily_tank`)은
+     * 그대로 숨기고, 1:1(`tank_duel` → 키 `tank`)은 서버 게임 스위치(`tank_duel`)와 문이 막는다(아이폰 `GamesTakedown.hiddenSolo` 와 같은 자리).
+     */
+    val hiddenSolo: Set<String> = setOf(TankGroupBlock.key)
 
     /** 이 게임(키 · 판 이름 · 미션 이름 — `daily_` · `_duel` 을 떼고 본다)을 숨기는가. */
     fun hides(game: String): Boolean = GameBlockKeys.keyOf(game) in hidden
+
+    /** 혼자 판 · 혼자 미션(혼자 판 이름 · `daily_` 이름)을 숨기는가 — [hides] 에 더해 [hiddenSolo]. 1:1 이름(`tank_duel`)은 여기서 안 막는다. */
+    fun hidesSolo(game: String): Boolean = hides(game) || game.removePrefix("daily_") in hiddenSolo
+
+    /** 게임 고르기 칸 하나 — 혼자 칸은 [hidesSolo], 1:1 칸은 [hides]. */
+    fun hidesEntry(blockKey: String, solo: Boolean): Boolean = if (solo) hidesSolo(blockKey) else hides(blockKey)
 
     /** 그룹 게임 잠그기 목록 · 이름 요약에 보일 게임(§2 차례 그대로 · 내린 게임 뺌). */
     val shownBlockKeys: List<Pair<String, String>> get() = GameBlockKeys.ordered.filterNot { hides(it.first) }

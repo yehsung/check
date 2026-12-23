@@ -42,10 +42,11 @@ import com.yehsung.aingcheck.ui.shop.RubyLedgerScreen
 /**
  * 상점(Dest.Shop). [onOpenOdds] 를 넘기면 확률 표를 목적지 대화상자(Dest.GachaOddsSheet)로 연다 — null 이면 화면 안 시트.
  * [onOpenLedger] 〔판 13 · A02〕 루비 내역(Dest.RubyLedger) — 막대의 루비 · 맨 위 '루비 내역 ›' 줄.
+ * [onPlaySanta] 〔12-23〕 잠긴 산타 칸 안내 막대의 [도전](Dest.SantaBoss).
  */
 @Composable
-fun ShopRoute(store: MeStore, onBack: () -> Unit, onOpenMachine: () -> Unit, onOpenOdds: (() -> Unit)? = null, onOpenLedger: (() -> Unit)? = null) {
-    MeShopScreen(store, onBack = onBack, onOpenMachine = onOpenMachine, onOpenOdds = onOpenOdds, onOpenLedger = onOpenLedger)
+fun ShopRoute(store: MeStore, onBack: () -> Unit, onOpenMachine: () -> Unit, onOpenOdds: (() -> Unit)? = null, onOpenLedger: (() -> Unit)? = null, onPlaySanta: (() -> Unit)? = null) {
+    MeShopScreen(store, onBack = onBack, onOpenMachine = onOpenMachine, onOpenOdds = onOpenOdds, onOpenLedger = onOpenLedger, onPlaySanta = onPlaySanta)
 }
 
 /** 〔판 13 · A02〕 루비 내역(Dest.RubyLedger). 날짜 머리('오늘' · '어제')는 세션 시계로 센다. */
@@ -97,10 +98,15 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** 「미션」 화면(조립이 목적지를 더한다 — iOS MeDestination.missions, 딥링크 없음). */
+/**
+ * 「미션」 화면(조립이 목적지를 더한다 — iOS MeDestination.missions, 딥링크 없음).
+ * 〔판 16 · 17번〕 [opener] = 아직 안 한 줄을 누르면 그 게임 · 할 일로 가는 손잡이(NavGraph 가 넣는다 — 없으면 누를 수 없는 줄 그대로).
+ */
 @Composable
-fun MissionsRoute(store: MeStore, onBack: () -> Unit) {
-    MeMissionsScreen(store, onBack = onBack, reduceMotion = rememberReduceMotion(), showsRubyBalance = true)
+fun MissionsRoute(store: MeStore, onBack: () -> Unit, opener: com.yehsung.aingcheck.ui.missions.MissionOpener? = null) {
+    androidx.compose.runtime.CompositionLocalProvider(com.yehsung.aingcheck.ui.missions.LocalMissionOpener provides opener) {
+        MeMissionsScreen(store, onBack = onBack, reduceMotion = rememberReduceMotion(), showsRubyBalance = true)
+    }
 }
 
 /** 캐릭터 고르기(Dest.CharacterPicker). 머리 그림은 살아 있는 미리보기 자리(LocalLiveCharacterPreview — W5-c). */

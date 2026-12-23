@@ -65,7 +65,8 @@ enum class PhonePushKind(val rawValue: String, val settingTitle: String, val set
     fun setting(enabled: Boolean, prefs: PushPrefs): PushPrefs = when (this) {
         message -> prefs.copy(message = enabled)
         gomokuInvite -> prefs.copy(gomokuInvite = enabled)
-        feedbackReply -> prefs.copy(feedbackReply = enabled)
+        // 〔판 16 다음 · A09〕 '제보 답장' 줄 하나가 신고 검토 마침(report_done)도 함께 켜고 끈다(아이폰 1.0.27 setting 과 같다).
+        feedbackReply -> prefs.copy(feedbackReply = enabled, reportDone = enabled)
         teamChat -> prefs.copy(teamChat = enabled)
         chessInvite, workCheck, teamJoinRequest, teamJoinResult,
         tetrisInvite, reversiInvite, crossyDuelInvite, alkkagiInvite, rummyInvite, mahjongInvite -> prefs
@@ -225,6 +226,9 @@ enum class PhonePushAuthorization {
  * 앱 모듈에만 있다). 시험은 기록하는 가짜가 구현한다 — 조정자는 Android 없이 JVM 시험으로 잰다(Swift 와 같은 구조).
  */
 interface PhonePushSystem {
+    /** 〔판 16 · 24번〕 앱 알림은 켜져 있는데 '근무 확인' 알림 종류만 꺼졌는가(안드로이드 채널). 기본 아니다(아이폰 · 시험). */
+    fun isWorkCheckOff(): Boolean = false
+
     /** 지금 알림 권한. */
     suspend fun authorizationStatus(): PhonePushAuthorization
 

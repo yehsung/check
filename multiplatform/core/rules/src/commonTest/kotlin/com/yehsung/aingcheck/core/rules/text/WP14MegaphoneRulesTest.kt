@@ -126,7 +126,7 @@ class WP14MegaphoneRulesTest {
 
     @Test
     fun groupConfirmNamesTheGroup() {
-        assertEquals("루비 30개로 '소마 15기' 5명에게 보낼까요?", MegaphoneText.confirmGroup(30, "소마 15기", 5))
+        assertEquals("루비 30개로 '호두 연구소' 5명에게 보낼까요?", MegaphoneText.confirmGroup(30, "호두 연구소", 5))
         assertEquals("루비 30개로 5명에게 보낼까요?", MegaphoneText.confirm(30, 5))
         assertEquals("고른 그룹 사람들 화면에 크게 떠요 · 집중 중인 사람은 빼요", MegaphoneText.groupExplainer)
         assertEquals("그룹에 들어가면 보낼 수 있어요", MegaphoneText.personal)

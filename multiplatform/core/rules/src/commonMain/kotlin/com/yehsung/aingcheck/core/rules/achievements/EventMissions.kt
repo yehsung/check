@@ -151,8 +151,8 @@ data class EventMission(
 // MARK: - 문구(순수 — 맥 `EventMissionCopy` 와 한 글자도 다르지 않다)
 
 object EventMissionCopy {
-    /** 미션 화면 맨 위 묶음 머리. */
-    const val sectionTitle = "크리스마스 이벤트"
+    /** 미션 화면 맨 위 묶음 머리. 〔판 16〕 1월 행사를 대비해 '크리스마스 이벤트' → '이벤트'(맥 · 아이폰 같은 글자 — 순록 잠긴 칸 글자는 그대로). */
+    const val sectionTitle = "이벤트"
     /** 기간이 끝났는데 못 채운 줄의 오른쪽 글자(진행 숫자 자리). */
     const val endedMark = "끝났어요"
 

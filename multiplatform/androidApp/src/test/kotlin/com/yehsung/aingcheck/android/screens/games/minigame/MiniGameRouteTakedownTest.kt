@@ -14,7 +14,6 @@ import com.yehsung.aingcheck.core.stores.minigame.MiniGameExposure
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,17 +29,18 @@ class MiniGameRouteTakedownTest {
     @get:Rule
     val compose = createComposeRule()
 
+    /** 〔판 18 다시 엶 · #d_I46mw2DgbD4Q〕 언덕 드라이브(묘기 코스)는 내림에서 빠졌다 — 폰 목록에 서고 `games/hill` 링크가 판을 세운다(막는 것은 스위치 hill_stunt). */
     @Test
-    fun hillLinkGoesBackOnThePhoneList() {
-        assertTrue("시험 전제: 언덕 드라이브를 내린 판", GamesTakedown.hides("hill"))
+    fun hillLinkOpensOnThePhoneListAgain() {
+        assertFalse("시험 전제: 언덕 드라이브를 다시 연 판", GamesTakedown.hides("hill"))
         GamesAndroidRig().use { rig ->
             rig.store.miniGames.visibleKinds = MiniGameExposure.phoneVisible // PhoneAppModel 조립과 같은 값
-            assertFalse(MiniGameKind.hill in rig.store.miniGames.visibleKinds)
+            assertTrue(MiniGameKind.hill in rig.store.miniGames.visibleKinds)
             var backs = 0
             compose.setContent { AingTheme(dark = false) { MiniGameRoute(rig.store, "hill", null, onBack = { backs += 1 }) } }
             compose.waitForIdle()
-            assertNull("언덕 판이 섰다", rig.store.miniGames.controller)
-            assertEquals("곧바로 물러나야 한다", 1, backs)
+            assertEquals(MiniGameKind.hill, rig.store.miniGames.controller?.kind)
+            assertEquals(0, backs)
         }
     }
 
@@ -59,7 +59,7 @@ class MiniGameRouteTakedownTest {
 
     @Test
     fun shellWithdrawsTankAndSoccerSpots() {
-        assertEquals(GamesTakedown.hides("tank"), tankHidden)
+        assertEquals(GamesTakedown.hidesSolo("tank"), tankHidden)
         assertEquals(GamesTakedown.hides("bump_soccer"), bumpSoccerHidden)
         assertTrue("탱크 자리를 거두지 않았다", tankHidden)
         assertTrue("박치기 축구 자리(연습 포함)를 거두지 않았다", bumpSoccerHidden)

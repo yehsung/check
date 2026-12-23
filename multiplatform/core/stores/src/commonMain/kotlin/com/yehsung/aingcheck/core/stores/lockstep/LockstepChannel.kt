@@ -16,12 +16,12 @@ import com.yehsung.aingcheck.core.net.realtime.BroadcastFrameSocket
 import com.yehsung.aingcheck.core.net.realtime.BroadcastSocketEvent
 import com.yehsung.aingcheck.core.net.realtime.RealtimeFrame
 import com.yehsung.aingcheck.core.net.realtime.RealtimeTransportEvent
-import com.yehsung.aingcheck.core.rules.lockstep.BumpSoccerLockstep
 import com.yehsung.aingcheck.core.rules.lockstep.LockstepTopic
 import com.yehsung.aingcheck.core.rules.lockstep.LockstepWire
 import com.yehsung.aingcheck.core.rules.lockstep.LockstepWireDecoded
 import com.yehsung.aingcheck.core.rules.lockstep.LockstepWireFrame
 import com.yehsung.aingcheck.core.rules.lockstep.LockstepWireRejection
+import com.yehsung.aingcheck.core.rules.lockstep.TankDuelLockstep
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -59,18 +59,18 @@ object LockstepChannelWire {
     fun payload(frame: LockstepWireFrame): JsonObject = Json.parseToJsonElement(LockstepWire.encode(frame)).jsonObject
 
     /** broadcast 이름 · 본문 → 사건. 우리 이름(`in`)이 아니면 null. */
-    fun event(broadcastEvent: String, payload: JsonObject): LockstepChannelEvent? {
+    fun event(broadcastEvent: String, payload: JsonObject, wireVersion: Long = LockstepWireFrame.version): LockstepChannelEvent? {
         if (broadcastEvent != LockstepWireFrame.event) return null
-        return when (val d = LockstepWire.decode(payload)) {
+        return when (val d = LockstepWire.decode(payload, wireVersion)) {
             is LockstepWireDecoded.Ok -> LockstepChannelEvent.Frame(d.frame)
             is LockstepWireDecoded.Rejected -> LockstepChannelEvent.Rejected(d.reason)
         }
     }
 
     /** 글자 한 건 → 우리 토픽의 `in` 은 Frame/Rejected, 그 밖의 broadcast 는 null, 조인 응답 · 오류 · 닫힘 · 하트비트 응답은 Transport. */
-    fun event(text: String, topic: String, joinRef: String?): LockstepChannelEvent? {
+    fun event(text: String, topic: String, joinRef: String?, wireVersion: Long = LockstepWireFrame.version): LockstepChannelEvent? {
         val broadcast = RealtimeFrame.decodeBroadcastPayload(text, topic)
-        if (broadcast != null) return event(broadcast.first, broadcast.second)
+        if (broadcast != null) return event(broadcast.first, broadcast.second, wireVersion)
         val event = RealtimeFrame.decode(text, topic, joinRef) ?: return null
         if (event is RealtimeTransportEvent.Broadcast) return null
         return LockstepChannelEvent.Transport(event)
@@ -81,15 +81,21 @@ object LockstepChannelWire {
         RealtimeFrame.broadcast(topic, LockstepWireFrame.event, payload(frame), ref, joinRef)
 }
 
-/** 진짜 소켓 위의 입력 채널. 글자 층([socket])이 없으면(시험 프로세스) 조립 지점이 이 채널을 만들지 않는다. */
-class SocketLockstepChannel(private val socket: BroadcastFrameSocket, private val game: String? = BumpSoccerLockstep.game) : LockstepChannel {
+/**
+ * 진짜 소켓 위의 입력 채널. 글자 층([socket])이 없으면(시험 프로세스) 조립 지점이 이 채널을 만들지 않는다.
+ * [game] 에 기본값을 두지 않는다 — 판 17~19 에서 탱크 조립이 게임을 안 넘겨 기본값(축구)으로 만들어졌고, 탱크 토픽을 스스로 거절해 판이 시작되지 않았다(12-23).
+ */
+class SocketLockstepChannel(private val socket: BroadcastFrameSocket, private val game: String) : LockstepChannel {
     override var onEvent: ((LockstepChannelEvent) -> Unit)? = null
+
+    /** 받는 장 판(축구 1 · 탱크 2 — `TankDuelLockstep.game` 이면 2). */
+    val wireVersion: Long = if (game == TankDuelLockstep.game) LockstepWireFrame.wideVersion else LockstepWireFrame.version
 
     init {
         socket.onEvent = { event ->
             when (event) {
                 is BroadcastSocketEvent.Transport -> onEvent?.invoke(LockstepChannelEvent.Transport(event.event))
-                is BroadcastSocketEvent.Broadcast -> LockstepChannelWire.event(event.event, event.payload)?.let { onEvent?.invoke(it) }
+                is BroadcastSocketEvent.Broadcast -> LockstepChannelWire.event(event.event, event.payload, wireVersion)?.let { onEvent?.invoke(it) }
             }
         }
     }
@@ -168,7 +174,8 @@ class MemoryLockstepHub {
 }
 
 /** 메모리 채널 하나. 보내기는 Phoenix broadcast 글자를 만들어 허브에 싣고, 받기는 [LockstepChannelWire.event] 로 푼다. */
-class MemoryLockstepChannel(private val hub: MemoryLockstepHub) : LockstepChannel {
+/** [wireVersion] = 받는 장 판(축구 1 · 탱크 2). */
+class MemoryLockstepChannel(private val hub: MemoryLockstepHub, val wireVersion: Long = LockstepWireFrame.version) : LockstepChannel {
     override var onEvent: ((LockstepChannelEvent) -> Unit)? = null
     private var memberID: Int? = null
     private var topic: String? = null
@@ -228,7 +235,7 @@ class MemoryLockstepChannel(private val hub: MemoryLockstepHub) : LockstepChanne
     /** 허브가 건넨 글자 → 사건. */
     internal fun incoming(text: String) {
         val t = topic ?: return
-        val event = LockstepChannelWire.event(text, t, joinRef) ?: return
+        val event = LockstepChannelWire.event(text, t, joinRef, wireVersion) ?: return
         onEvent?.invoke(event)
     }
 }

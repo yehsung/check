@@ -36,12 +36,16 @@ suspend fun SupabaseWorkService.sendGroupChat(
     body: String,
     clientMessageID: String,
     mentions: List<String> = emptyList(),
-): GroupChatSendResponse? =
-    groupLayerRPC(
+    replyTo: Long? = null,
+): GroupChatSendResponse? {
+    suspend fun post(reply: Long?) = groupLayerRPC(
         GroupChatRPCPaths.teamChatSend,
-        encode(TeamChatSendRequest.serializer(), TeamChatSendRequest(teamID, body, clientMessageID, mentions.takeIf { it.isNotEmpty() })),
+        encode(TeamChatSendRequest.serializer(), TeamChatSendRequest(teamID, body, clientMessageID, mentions.takeIf { it.isNotEmpty() }, reply)),
         accessToken, GroupChatSendResponse.serializer(),
     )
+    // 〔판 16 다음 · 답장〕 p_reply_to 를 모르는 서버(함수 못 찾음 = null)면 한 번 키 없이 — 대화방을 숨기지 않게.
+    return post(replyTo) ?: if (replyTo != null) post(null) else null
+}
 
 /** `team_chat_send_photo(…)` — `p_body` 는 글이 있을 때만 키(§13-7 고친 서명의 기본값 null — [TeamChatSendPhotoRequest] 머리 주석). */
 suspend fun SupabaseWorkService.sendGroupChatPhoto(
@@ -52,12 +56,15 @@ suspend fun SupabaseWorkService.sendGroupChatPhoto(
     height: Long,
     body: String?,
     clientMessageID: String,
-): GroupChatSendResponse? =
-    groupLayerRPC(
+    replyTo: Long? = null,
+): GroupChatSendResponse? {
+    suspend fun post(reply: Long?) = groupLayerRPC(
         GroupChatRPCPaths.teamChatSendPhoto,
-        encode(TeamChatSendPhotoRequest.serializer(), TeamChatSendPhotoRequest(teamID, photoPath, width, height, body, clientMessageID)),
+        encode(TeamChatSendPhotoRequest.serializer(), TeamChatSendPhotoRequest(teamID, photoPath, width, height, body, clientMessageID, reply)),
         accessToken, GroupChatSendResponse.serializer(),
     )
+    return post(replyTo) ?: if (replyTo != null) post(null) else null
+}
 
 /** `team_chat_page(p_team_id, p_before, p_limit)` — null 은 키를 빼서 서버 기본값(최신부터 · 50줄). 다음 쪽은 `page.nextBefore`. */
 suspend fun SupabaseWorkService.fetchGroupChatPage(accessToken: String, teamID: String, before: Long? = null, limit: Long? = null): GroupChatPage? =

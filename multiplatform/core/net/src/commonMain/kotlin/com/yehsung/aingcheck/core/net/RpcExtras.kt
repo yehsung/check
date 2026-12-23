@@ -221,7 +221,7 @@ suspend fun SupabaseWorkService.fetchMessageHistoryWithReads(accessToken: String
  * 읽음 행 → 표시. INV-SupabaseWorkServiceMessageReads-728fdae2 이식: 옮김 규칙은 `fetchMessageHistory` 와 **같다**(본문 정규화 ·
  * 상대 없음 버림 · epoch 우선 · 이름 폴백) + readByPeer 는 내 메시지에만, unread 는 받은 메시지에만.
  */
-fun SupabaseWorkService.messageHistoryEntry(row: MessageHistoryReadsRow): MessageHistoryEntry? {
+fun SupabaseWorkService.messageHistoryEntry(row: MessageHistoryReadsRow, replyTo: com.yehsung.aingcheck.core.wire.models.ChatReplyTo? = null): MessageHistoryEntry? {
     val id = row.id
     if (id.isNullOrEmpty()) return null
     val body = text.sanitized(row.body ?: "")
@@ -239,6 +239,7 @@ fun SupabaseWorkService.messageHistoryEntry(row: MessageHistoryReadsRow): Messag
         canSend = row.canSend,
         fromDeleted = row.fromDeleted,
         peerDeleted = row.peerDeleted,
+        replyTo = replyTo,
     )
 }
 
@@ -284,7 +285,8 @@ fun SupabaseWorkService.messageHistoryWithPokes(rows: List<MessageHistoryWithPok
                 peerAvatarUrl = row.peerAvatarUrl, createdEpoch = row.createdEpoch, readByPeer = row.readByPeer, unread = row.unread,
                 canSend = row.canSend, fromDeleted = row.fromDeleted, peerDeleted = row.peerDeleted,
             )
-            val entry = messageHistoryEntry(readsRow) ?: return@forEachIndexed
+            // 〔답장〕 reply_to 는 reads 행에 칸이 없다(message_history_with_reads 는 안 싣는다) — 따로 넘긴다.
+            val entry = messageHistoryEntry(readsRow, row.replyTo) ?: return@forEachIndexed
             messages += entry
             stamps += Stamp(entry.id, serverMicros(row), index)
         } else {
@@ -388,6 +390,19 @@ suspend fun SupabaseWorkService.eventMissionClaimRaw(accessToken: String, key: S
             accessToken, null,
         ),
     )
+
+/**
+ * 산타 보스전 세 RPC(12-21 · 맥 `SupabaseWorkService.santaBoss*` 와 같은 길) — 본문은 rules `SantaBossWire.requestBody` · `clearBody` 가 만든다.
+ * 응답은 rules `SantaBossWire.parse` 가 너그럽게 읽는다. 함수가 없는 서버(바탕을 넣기 전 — PGRST202)는 DatabaseSchemaMissing 으로 throw 한다.
+ */
+suspend fun SupabaseWorkService.santaBossStateRaw(accessToken: String, body: JsonElement): JsonElement =
+    decodeRaw(send(SupabaseWorkService.santaBossStatePath, "POST", emptyList(), encode(body), accessToken, null))
+
+suspend fun SupabaseWorkService.santaBossStartRaw(accessToken: String, body: JsonElement): JsonElement =
+    decodeRaw(send(SupabaseWorkService.santaBossStartPath, "POST", emptyList(), encode(body), accessToken, null))
+
+suspend fun SupabaseWorkService.santaBossClearRaw(accessToken: String, body: JsonElement): JsonElement =
+    decodeRaw(send(SupabaseWorkService.santaBossClearPath, "POST", emptyList(), encode(body), accessToken, null))
 
 /** 오목알 스킨 세 RPC(맥 0.3.81 · 판 8) — 본문은 rules `OmokSkinRequests` 가 만든다(키를 언제나 싣는다). 응답은 rules 가 관대하게 읽는다. */
 suspend fun SupabaseWorkService.omokSkinsStateRaw(accessToken: String, body: JsonElement): JsonElement =

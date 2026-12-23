@@ -53,7 +53,7 @@ class CharacterArtPortraitIndexTest {
         val index = runBlocking { CharacterArt.portraitResourceNames() }
         // 〔판 14 · A13〕 Android 문 = 같은 그림 묶음(순록까지) + 원격 그림 눈사람 → 13. 원격 목록에서 눈사람을 빼면 12(판 13 과 같다).
         val remote = ShopWire.remoteArtCharacterIDs
-        assertEquals(ShopWire.snowmanProtocol, ShopWire.protocolVersion(CharacterArt.drawableFor(index, takesDrinkGift = true, remoteArt = remote)), "Android: 순록까지 + 원격 눈사람 → 13")
+        assertEquals(ShopWire.snowmanShowcaseProtocol, ShopWire.protocolVersion(CharacterArt.drawableFor(index, takesDrinkGift = true, remoteArt = remote)), "Android: 순록까지 + 원격 눈사람 → 14(판 16 — 잠긴 칸 글자까지)")
         assertEquals(ShopWire.santaProtocol, ShopWire.protocolVersion(CharacterArt.drawableFor(index - "aing_reindeer-neutral", takesDrinkGift = true, remoteArt = remote)),
             "순록 초상 한 장 빠지면 원격 눈사람이 있어도 11(번호는 누적)")
         assertEquals(emptySet(), CharacterArt.drawableFor(emptyList(), takesDrinkGift = true, remoteArt = remote),

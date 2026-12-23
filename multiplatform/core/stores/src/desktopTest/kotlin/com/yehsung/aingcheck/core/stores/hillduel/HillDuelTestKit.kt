@@ -4,6 +4,7 @@
 // state 한 장은 서버 `hill_duel__state` 의 칸 그대로 손으로 쓴다(계약 §4.7 — 맥 시험과 같은 글자). 시각은 서버 ms.
 package com.yehsung.aingcheck.core.stores.hillduel
 
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.core.session.app.AppConfig
 import com.yehsung.aingcheck.core.stores.gomoku.DuelStubServer
 import com.yehsung.aingcheck.core.stores.gomoku.FakeDuelHost
@@ -55,7 +56,7 @@ internal fun hdState(
     matchID: String = HD_MATCH,
     stake: Long = 3,
     seed: Long? = HD_SEED,
-    terrain: Long = 1,
+    terrain: Long = 2,
     ruby: Long = 47,
 ): String {
     val end = startMs?.let { it + limitS * 1000.0 }
@@ -63,7 +64,7 @@ internal fun hdState(
     val framesRow = if (frames) """{"on": true, "topic": "hill_duel:$matchID"}""" else "null"
     return """
     {"match_id": "$matchID", "status": "$status", "stake": $stake, "seed": ${seed ?: "null"},
-      "terrain_version": $terrain, "physics_version": 1, "goal_m": $goalM, "limit_s": $limitS, "server_now_ms": ${num(nowMs)},
+      "terrain_version": $terrain, "physics_version": 2, "goal_m": $goalM, "limit_s": $limitS, "server_now_ms": ${num(nowMs)},
       "accepted_at_ms": ${num(nowMs - 5_000)}, "ready_deadline_ms": ${num(nowMs + 25_000)}, "start_at_ms": ${num(startMs)},
       "end_at_ms": ${num(end)}, "grace_end_ms": ${num(end?.plus(3_000))}, "finished_at_ms": ${if (status == "finished") num(nowMs) else "null"},
       "report_ms": 1000, "checkpoint_ms": 3000, "silence_ms": 15000, "countdown_ms": 3000, "frame_ms": 200,
@@ -85,14 +86,14 @@ internal fun hdDecodeState(json: String): HillDuelStatePayload = SwiftJson.decod
 internal fun hdLobby(incoming: Int = 0, nowMs: Double = HD_WALL0 * 1000, active: String? = null, outgoingTo: String? = null): String {
     val rows = (0 until incoming).joinToString(",") { i ->
         """{"match_id": "eeeeeeee-0000-4000-8000-00000000000$i", "stake": 3, "expires_at_ms": ${num(nowMs + 60_000)},
-            "terrain_version": 1, "physics_version": 1, "from": {"id": "$HD_PEER", "display_name": "비", "character": "fox"}}"""
+            "terrain_version": 2, "physics_version": 2, "from": {"id": "$HD_PEER", "display_name": "비", "character": "fox"}}"""
     }
     val out = outgoingTo?.let {
         """{"match_id": "$HD_MATCH", "stake": 3, "expires_at_ms": ${num(nowMs + 60_000)}, "to": {"id": "$it", "display_name": "비"}}"""
     } ?: "null"
     return """
     {"status": "ok", "server_now_ms": ${num(nowMs)}, "stakes": [3, 5, 10], "goal_m": 1000, "limit_s": 180,
-      "terrain_version": 1, "physics_version": 1,
+      "terrain_version": 2, "physics_version": 2,
       "me": {"ruby_balance": 50, "wins": 1, "losses": 2, "draws": 0, "active_match_id": ${str(active)}, "incoming": [$rows], "outgoing": $out},
       "users": [{"id": "$HD_PEER", "display_name": "비", "avatar_url": null, "character": "fox", "is_working": true, "in_match": false,
                  "capable": true, "focus_mode": false}]}
@@ -149,6 +150,8 @@ internal fun TestScope.hdRig(me: String = HD_ME, build: Long? = 500, duels: Bool
     val clock = { SwiftDate(rig.wall) }
     val host = FakeDuelHost(server.service(clock), me, AppConfig(duelsEnabled = duels), clock)
     val store = HillDuelStore(host, storeScope(), clock)
+    // 가속만 밟는 대본(1,000 m 결승 · 넘어짐 한 번)은 고전 코스 판에서 잰다 — 묘기 코스는 HillStuntGoldenTest.
+    store.course = HillGame.Course.classic
     rig = HdRig(store, server, host)
     store.loopStepSeconds = 3_600.0
     store.pollStepSeconds = 3_600.0

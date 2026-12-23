@@ -141,7 +141,7 @@ class ChessScreenFlowTest {
     @Test
     fun blackAcceptsThroughTheInviteCard() = runDesktopComposeUiTest(420, 2600) {
         val rig = BoardGameRig(me = playerB) { queueFixtures("chess_respond", CHESS_FIXTURES, "chess_respond__accept_ok") }
-        rig.chess.incoming = ChessInvite(m1, ChessUser(playerA, "체스예은", null, "fox", true, true, false), 5, boardClock.addingTimeInterval(50.0))
+        rig.chess.incoming = ChessInvite(m1, ChessUser(playerA, "체스다람", null, "fox", true, true, false), 5, boardClock.addingTimeInterval(50.0))
         setContent { BoardTestTheme { ChessScreen(rig.games, rig.chess, BoardGameMe.unknown, onLeave = {}) } }
         settle(rig)
         onNodeWithTag(ChessScreenTags.accept(m1)).performClick()

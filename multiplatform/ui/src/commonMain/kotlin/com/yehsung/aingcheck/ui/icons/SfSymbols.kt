@@ -255,6 +255,7 @@ object SfSymbols {
         "text.bubble.fill" to AppIcon.ChatFill,
         "timer" to AppIcon.Timer,
         "trash" to AppIcon.Delete,
+        "translate" to AppIcon.Translate,
         "tray" to AppIcon.Inbox,
         "trophy.fill" to AppIcon.TrophyFill,
         "wifi.exclamationmark" to AppIcon.SignalWifiBad,
@@ -274,7 +275,7 @@ object SfSymbols {
      * Swift 쪽 게임 가지(맥 feat/aing-yut-tug · 아이폰 윷놀이 · 줄다리기 가지)에만 있고 이 가지의 Swift 원문(main 바탕)에는 아직 없는 이름 —
      * 안드로이드 화면이 먼저 쓴다. 가지를 합쳐 Swift 가 쓰기 시작하면 SfSymbolCoverageTest 가 이 목록에서 지우라고 빨개진다(목록이 낡지 않게).
      */
-    val pendingSwift: Set<String> = setOf("figure.strengthtraining.functional", "circle.grid.cross", "circle.grid.3x3", "gamecontroller")
+    val pendingSwift: Set<String> = setOf("figure.strengthtraining.functional", "circle.grid.cross", "circle.grid.3x3", "gamecontroller", "translate")
 
     fun icon(sfName: String): AppIcon? = toAppIcon[sfName]
 }

@@ -17,11 +17,13 @@ fun YutRoute(
     myUserID: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 〔판 15〕 새 판 그림(없으면 벡터). */
+    art: com.yehsung.aingcheck.ui.games.yuttug.YutTugArt? = null,
 ) {
     val yut = store.yut
     if (yut == null) {
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    GamesYutScreen(store = store, yut = yut, myUserID = myUserID, modifier = modifier, onBack = onBack)
+    GamesYutScreen(store = store, yut = yut, myUserID = myUserID, modifier = modifier, onBack = onBack, art = art)
 }

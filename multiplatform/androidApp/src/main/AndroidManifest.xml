@@ -31,6 +31,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- 〔판 16 · 12-18 18번〕 초대 링크로 처음 깐 사람의 초대 코드를 Play 설치 출처에서 한 번 읽는다(InstallReferrerInvite — 정상 등급 권한 · 묻는 창 없음).
+         Play(이 앱을 설치한 앱)는 공개 범위 줄 없이도 보인다(Android 11+ 규칙) — queries 를 더하지 않는다. -->
+    <uses-permission android:name="com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE" />
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE"
         tools:node="remove" />
@@ -43,6 +46,10 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
+        </intent>
+        <!-- 대화 말풍선 길게 누르기 [번역](A06 둘째 판 — ChatTranslateIntent): 시스템 번역 동작을 받는 앱. -->
+        <intent>
+            <action android:name="android.intent.action.TRANSLATE" />
         </intent>
         <!-- 계정 삭제 다시 확인 창(EphemeralCustomTabs — MergedManifestTest.reauthBrowsersAreVisibleWithoutPackageNames). -->
         <intent>
@@ -84,15 +91,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="aingcheck" />
             </intent-filter>
-            <!-- 〔판 10 · WP-13〕 그룹 초대 링크 App Links(계약 §13 ◇38 · §9 앱 열기 파일 · WBS A-24): https://aing-check.vercel.app/g/<코드> 만.
-                 확인 파일(/.well-known/assetlinks.json)은 랜딩이 같은 호스트에 넘겨주기 없이 올린다(android-v10/assetlinks-values.md).
-                 호스트가 바뀌면 이 줄과 AingRoute.INVITE_HOST 를 같이(MergedManifestTest 가 둘을 맞춰 잰다). -->
+            <!-- 〔판 10 · WP-13 · 판 16〕 그룹 초대 링크 App Links(계약 §13 ◇38 · §9 앱 열기 파일 · WBS A-24): https://<호스트>/g/<코드> 만.
+                 판 16(12-17 #d_LCBeItklxsfC): 새 주소 aing-check.com 을 더하고 옛 aing-check.vercel.app 은 이미 보낸 링크 때문에 남긴다(www 는 넣지 않는다).
+                 확인 파일(/.well-known/assetlinks.json)은 랜딩이 두 호스트 모두에 넘겨주기 없이 같은 내용으로 올린다(android-v10/assetlinks-values.md).
+                 안드로이드 11 이하는 한 필터의 호스트 하나라도 확인이 안 되면 다 안 되니, 호스트를 더할 때는 그 호스트의 확인 파일이 먼저 200 이어야 한다.
+                 호스트가 바뀌면 이 줄과 AingRoute.INVITE_HOSTS 를 같이(MergedManifestTest 가 둘을 맞춰 잰다). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
                 <data android:host="aing-check.vercel.app" />
+                <data android:host="aing-check.com" />
                 <data android:pathPrefix="/g/" />
             </intent-filter>
         </activity>

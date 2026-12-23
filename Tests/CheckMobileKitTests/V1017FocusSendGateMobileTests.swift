@@ -152,8 +152,8 @@ private func fgExpectNoProfileWrites(_ h: MessagesHarness, sourceLocation: Sourc
 @Suite(.serialized) struct V1017PeerFocusStoreTests {
     @Test("서버 실출력 8칸: 켠 사람만 집중이고 그 사람에게만 잠긴다 · 옛 7칸: 아무도 잠기지 않는다")
     func serverDirectoryFixtures() async throws {
-        let focusedID = "3e240c02-8972-478e-a674-014f498a641b"   // 8칸 픽스처에서 focus_mode true 인 행
-        let otherID = "785b5732-75fe-4a71-931a-2e3f06e63505"
+        let focusedID = "3e111111-0000-4000-8000-0000000000b2"   // 8칸 픽스처에서 focus_mode true 인 행
+        let otherID = "78111111-0000-4000-8000-0000000000e5"
         for (file, expectFocused) in [("directory-rpc/app_user_directory__draft_8col.json", true),
                                       ("directory-rpc/app_user_directory__current_7col.json", false)] {
             let text = try FgFx.serverFixture(file)

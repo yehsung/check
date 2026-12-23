@@ -53,6 +53,14 @@ data class AppConfig(
      * 그 전과 같다). 켜져 있어도 1:1 입구는 서버 문(`bump_soccer_android_min_build`)이 열려야 선다 — 이 깃발은 빌드 축, 문은 운영 축이다.
      */
     val bumpSoccerDuelEnabled: Boolean = BUMP_SOCCER_DUEL_ENABLED_DEFAULT,
+    /** 아잉 탱크 1:1(12-18). 끄면 스토어를 만들지 않는다(입구는 서버 문 · 스위치 `tank_duel` 이 따로 가린다). */
+    val tankDuelEnabled: Boolean = TANK_DUEL_ENABLED_DEFAULT,
+    /**
+     * 〔12-21 · 대표 #d_DsRR0MIxBrlY〕 이 조립에 **산타 보스전 판 화면**(웹뷰)이 있는가 — 빌드 축. 참이면 나 탭이 능력 번호 15 를 말하고
+     * 미션 화면 '크리스마스 이벤트' 에 산타 줄을 세운다(서버 상태 · 스위치 `santa_boss` 가 따로 가린다 — 운영 축). 화면이 없는 조립(Windows ·
+     * 시험)은 기본값 거짓 — 14 에 머물고 산타 칸 · 줄이 없다(맥 `ShopWire.protocolVersion(…, santaBossScreen:)`).
+     */
+    val santaBossScreen: Boolean = SANTA_BOSS_SCREEN_DEFAULT,
 ) {
     companion object {
         /** 기본은 꺼짐이다(§8-17 #1). 켜는 것은 빌드 N 의 조립 지점 몫 — 여기 기본값을 true 로 바꾸지 않는다. */
@@ -80,5 +88,8 @@ data class AppConfig(
         const val HILL_DUEL_ENABLED_DEFAULT: Boolean = true
         /** 기본은 켜짐이다(박치기 축구 1:1). 입구는 서버 문이 따로 가린다. */
         const val BUMP_SOCCER_DUEL_ENABLED_DEFAULT: Boolean = true
+        const val TANK_DUEL_ENABLED_DEFAULT: Boolean = true
+        /** 기본은 거짓이다 — 판 화면(안드로이드 웹뷰)을 가진 조립 지점(AndroidAppConfig)만 켠다. */
+        const val SANTA_BOSS_SCREEN_DEFAULT: Boolean = false
     }
 }

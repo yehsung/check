@@ -44,6 +44,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillStuntPiece
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelFrame
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText
@@ -95,9 +96,9 @@ class HillDuelScreenDesktopTest {
     }
 
     private fun lobbyJson(nowMs: Double): String =
-        """{"status":"ok","server_now_ms":${nowMs.toLong()},"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":1,"physics_version":1,""" +
+        """{"status":"ok","server_now_ms":${nowMs.toLong()},"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":2,"physics_version":2,""" +
             """"me":{"ruby_balance":20,"wins":0,"losses":0,"draws":0,"active_match_id":null,"incoming":[{"match_id":"eeeeeeee-0000-4000-8000-000000000001",""" +
-            """"from":{"id":"$PEER","display_name":"비"},"stake":3,"expires_at_ms":${nowMs.toLong() + 600_000},"terrain_version":1,"physics_version":1}],"outgoing":null},""" +
+            """"from":{"id":"$PEER","display_name":"비"},"stake":3,"expires_at_ms":${nowMs.toLong() + 600_000},"terrain_version":2,"physics_version":2}],"outgoing":null},""" +
             """"users":[{"id":"$PEER","display_name":"비","capable":true,"is_working":true}]}"""
 
     private fun state(
@@ -117,7 +118,7 @@ class HillDuelScreenDesktopTest {
         fun q(v: String?) = v?.let { "\"$it\"" } ?: "null"
         fun ms(v: Double?) = v?.toLong()?.toString() ?: "null"
         val final = if (finalMe != null) """{"me_m":$finalMe,"opponent_m":${finalOp ?: 0}}""" else "null"
-        return """{"match_id":"$matchID","status":"$status","stake":3,"seed":$SEED,"terrain_version":1,"physics_version":1,"goal_m":1000,"limit_s":180,""" +
+        return """{"match_id":"$matchID","status":"$status","stake":3,"seed":$SEED,"terrain_version":2,"physics_version":2,"goal_m":1000,"limit_s":180,""" +
             """"server_now_ms":${nowMs.toLong()},"start_at_ms":${startMs?.toLong()},"report_ms":1000,"checkpoint_ms":3000,"frame_ms":200,""" +
             """"me":{"id":"$ME","display_name":"나","ready":$meReady,"seq":$meSeq,"dist_m":${meDist ?: finalMe ?: 0},"out_at_ms":${ms(meOutMs)}},""" +
             """"opponent":{"id":"$PEER","display_name":"$opName","character":"fox","ready":true,"seq":1,"dist_m":${finalOp ?: 0},""" +
@@ -968,6 +969,54 @@ class HillDuelScreenDesktopTest {
         h.rig.close()
     }
 
+    /**
+     * 12-18 묘기 코스 1:1(#d_PZX2vbgQZGea 디자인 확인 장) — 앱의 1:1 은 묘기 코스다. 가속만 밟아 점프대 골 · 웅덩이 · 다리 · 고리가
+     * 판 앞쪽에 서는 첫 때를 두 모드로 찍는다(AINGCHECK_HILL_STUNT_RENDER_DIR 이 있으면 그 폴더에 android-<모드>-duel-race.png).
+     */
+    @Test
+    fun stuntCourseRacePictures() {
+        for (dark in listOf(true, false)) runDesktopComposeUiTest(390, 844) {
+            val h = hill()
+            assertEquals(HillGame.Course.stunt, h.store.course)
+            h.store.applyState(state(h.wallMs, startMs = h.wallMs))
+            h.store.pedal(gas = true, down = true)
+            var now by mutableStateOf(h.up)
+            // 앱 판 화면 틀 그대로(GamesHillDuelScreen 의 판 갈래 — 판 창 바탕 + 어두운 머리 줄) · 바깥 테마만 모드를 따른다.
+            setContent { BoardTestTheme(dark = dark) { MatchFrame(h.store, now) } }
+            val t0 = h.up
+            var t = 1.0
+            var found = false
+            while (t <= 30.0) {
+                repeat(3) { h.store.catchUpEngine(t0 + t) }
+                val game = h.store.game
+                val course = game?.terrain?.stunt
+                if (game != null && course != null && game.phase == HillGame.Phase.Running) {
+                    val frame = com.yehsung.aingcheck.ui.games.minigame.hill.HillFrame(game)
+                    found = course.zones.any { z ->
+                        val feature = when (z.piece) {
+                            HillStuntPiece.kicker, HillStuntPiece.pit -> z.lipN
+                            HillStuntPiece.bridge -> z.anchorN
+                            HillStuntPiece.loop -> z.entryN
+                            else -> return@any false
+                        }
+                        val x = frame.sx(feature * 0.5f)
+                        x > 190 && x < com.yehsung.aingcheck.ui.games.minigame.hill.HillDrawing.logicalWidth - 40
+                    }
+                }
+                if (found) break
+                t += 0.2
+            }
+            assertTrue(found, "30초 안에 점프대 · 웅덩이 · 다리 · 고리가 판에 서는 때를 못 찾았다")
+            h.up = t0 + t
+            now = t0 + t
+            waitForIdle()
+            val dir = System.getenv("AINGCHECK_HILL_STUNT_RENDER_DIR")?.let { File(it) } ?: File(System.getProperty("aingcheck.mpRoot"), "ui/build/hill-stunt")
+            dir.mkdirs()
+            ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(dir, "android-${if (dark) "dark" else "light"}-duel-race.png"))
+            h.rig.close()
+        }
+    }
+
     private fun boardClockMs(): Double = 1_900_000_000_000.0
 
     // MARK: 12-07 결정 H1~H4 — 렌더는 ui/build/hill-review-h 에(두 모드)
@@ -992,14 +1041,14 @@ class HillDuelScreenDesktopTest {
     private fun twoInviteLobbyJson(nowMs: Double, outgoingStake: Int? = null): String {
         val outgoing = outgoingStake?.let {
             """{"match_id":"eeeeeeee-0000-4000-8000-000000000009","to":{"id":"00000000-0000-4000-8000-0000000000e4","display_name":"단팥"},"stake":$it,""" +
-                """"expires_at_ms":${nowMs.toLong() + 33_000},"terrain_version":1,"physics_version":1}"""
+                """"expires_at_ms":${nowMs.toLong() + 33_000},"terrain_version":2,"physics_version":2}"""
         } ?: "null"
-        return """{"status":"ok","server_now_ms":${nowMs.toLong()},"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":1,"physics_version":1,""" +
+        return """{"status":"ok","server_now_ms":${nowMs.toLong()},"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":2,"physics_version":2,""" +
             """"me":{"ruby_balance":20,"wins":0,"losses":0,"draws":0,"active_match_id":null,"incoming":[""" +
             """{"match_id":"eeeeeeee-0000-4000-8000-000000000001","from":{"id":"$PEER","display_name":"구름빵"},"stake":5,""" +
-            """"expires_at_ms":${nowMs.toLong() + 42_000},"terrain_version":1,"physics_version":1},""" +
+            """"expires_at_ms":${nowMs.toLong() + 42_000},"terrain_version":2,"physics_version":2},""" +
             """{"match_id":"eeeeeeee-0000-4000-8000-000000000002","from":{"id":"00000000-0000-4000-8000-0000000000e3","display_name":"초코칩"},"stake":0,""" +
-            """"expires_at_ms":${nowMs.toLong() + 51_000},"terrain_version":1,"physics_version":1}],"outgoing":$outgoing},""" +
+            """"expires_at_ms":${nowMs.toLong() + 51_000},"terrain_version":2,"physics_version":2}],"outgoing":$outgoing},""" +
             """"users":[{"id":"$PEER","display_name":"구름빵","capable":true,"is_working":true}]}"""
     }
 

@@ -1029,7 +1029,7 @@ class ReversiStore(
                             val state = response.state
                             if (state != null && state.match?.matchStatus == ReversiMatchStatus.active) applyState(state)
                         }
-                        ReversiRPCStatus.notFound, ReversiRPCStatus.expired, ReversiRPCStatus.invalid -> forgetIncoming(id)
+                        ReversiRPCStatus.notFound, ReversiRPCStatus.expired, ReversiRPCStatus.invalid, ReversiRPCStatus.gameOff -> forgetIncoming(id)
                         // busy · target_busy · insufficient — 신청은 아직 살아 있다(나중에 받을 수 있다).
                         else -> Unit
                     }

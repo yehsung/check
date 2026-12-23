@@ -1,6 +1,7 @@
 // 원본: Sources/CheckMobileKit/Me/MeStoreCharacters.swift @ 1b8260d
 package com.yehsung.aingcheck.core.stores.me
 
+import com.yehsung.aingcheck.core.rules.achievements.EventMission
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.buyCharacter
@@ -27,7 +28,9 @@ import com.yehsung.aingcheck.core.wire.models.ShopStateResponse
  * 상점 RPC 에 싣는 능력 번호(로봇 1 · 금 2 · 무지개 3 · 케이크 4 · 이슬 **5**). 파생 자리는 여기 하나다 — 목록과 구매가 **같은 번호**로 가야 한다
  * (목록만 가리고 구매를 열어 두면 게이트가 장식이다 — B12). 재료는 [MeStore.drawableCharacters](K9).
  */
-suspend fun MeStore.shopProtocolVersion(): Int = ShopWire.protocolVersion(drawableCharacterIDs())
+suspend fun MeStore.shopProtocolVersion(): Int =
+    // 〔12-21〕 산타 보스전 판 화면이 있는 조립(안드로이드)은 14 에 닿으면 15 — Windows · 시험 조립은 14 그대로(MeLinks.santaBossPlayable).
+    ShopWire.protocolVersion(drawableCharacterIDs(), santaBossScreen = context.meLinks.santaBossPlayable)
 
 // MARK: 읽기
 
@@ -169,7 +172,8 @@ fun MeStore.isWearing(id: String): Boolean = equippedLoaded && equippedCharacter
 
 /** 선물로만 얻는 캐릭터인가(케이크 아잉이 둘 · 이슬 — 내장 id 는 표식과 무관하게 언제나, 그 밖은 서버 `gift_only`). */
 fun MeStore.isGiftOnly(id: String): Boolean =
-    CharacterCatalog.isGiftOnlyBuiltIn(id) || shopCharacters.firstOrNull { it.id == id }?.isGiftOnly == true
+    // 〔12-21〕 미션 보상을 **먼저** 가른다 — 산타는 옛 '크리스마스 선물' 내장이기도 하지만 번호 15 에선 보스전 보상 잠긴 칸이다(맥 `ShopCardLine.of` 와 같은 차례).
+    !isMissionLocked(id) && (CharacterCatalog.isGiftOnlyBuiltIn(id) || shopCharacters.firstOrNull { it.id == id }?.isGiftOnly == true)
 
 /**
  * 선물 전용 캐릭터의 선물 종류(잠긴 칸 캡션 · 안내 글자를 가른다 — 케이크 "생일 선물 전용" · 이슬 "술 한잔 선물 전용").
@@ -204,11 +208,18 @@ fun MeStore.isMissionLocked(id: String): Boolean = CharacterCatalog.isMissionRew
  * 미션 보상 잠긴 칸의 얻는 길(누를 때 안내 · 읽기 이름) — 캐릭터마다(판 13). 개발 아잉이 글자('누적 근무 100시간')를 순록 칸에 쓰면 거짓이다.
  * 순록은 행사 전 · 중이면 기간과 목표, 끝난 뒤면 지난 행사 보상이라고 말한다(맥 `ReindeerAing.lockedHint` 와 같은 글자).
  */
-fun MeStore.missionLockedHint(id: String): String = CharacterCatalog.missionRewardLockedHint(id, context.clock.now())
+fun MeStore.missionLockedHint(id: String): String =
+    CharacterCatalog.missionRewardLockedHint(id, context.clock.now(), eventMissionGiving(id))
 
 /** 미션 보상 잠긴 칸 상태(글자 둘을 캐릭터마다 채운다). */
 fun MeStore.missionLockedStatus(id: String): MeCharacterTileStatus.MissionLocked =
-    MeCharacterTileStatus.MissionLocked(CharacterCatalog.missionRewardLockedCaption(id), missionLockedHint(id))
+    MeCharacterTileStatus.MissionLocked(CharacterCatalog.missionRewardLockedCaption(id, eventMissionGiving(id)), missionLockedHint(id))
+
+/**
+ * 〔판 16〕 이 캐릭터를 주는 이벤트 미션 줄(있으면). 눈사람 잠긴 칸이 이것을 본다 — 1월 행사가 근무 미션으로 열리면 앱 업데이트 없이 칸 글자가
+ * 그 줄을 따른다(`SnowmanAingShowcase`). 미션 상태를 아직 안 읽었으면 null — 그때는 '1월 공개 예정'.
+ */
+private fun MeStore.eventMissionGiving(id: String): EventMission? = eventMissionRows.firstOrNull { it.characterID == id }
 
 /** 조각 교환으로만 얻는 캐릭터인가(흑우 아잉이 — 맥 0.3.78 · 폰 1.0.18). 뽑기 전용 줄에 서되 얻는 길은 "조각 교환 전용". */
 fun MeStore.isShardOnly(id: String): Boolean = CharacterCatalog.isShardOnlyBuiltIn(id)

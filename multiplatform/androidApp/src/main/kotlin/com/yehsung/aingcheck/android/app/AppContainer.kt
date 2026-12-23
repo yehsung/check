@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.yehsung.aingcheck.android.art.AndroidRemoteCharacterArtSource
 import com.yehsung.aingcheck.android.auth.AndroidSocialReauthWindow
 import com.yehsung.aingcheck.android.auth.BrowserAuthLauncher
+import com.yehsung.aingcheck.android.auth.CustomTabAuthLauncher
 import com.yehsung.aingcheck.android.auth.ReauthActivityHost
 import com.yehsung.aingcheck.android.auth.SecureRandomBytes
 import com.yehsung.aingcheck.android.generated.ProdConfig
@@ -252,6 +253,9 @@ class AppContainer(
             hubArtSource = com.yehsung.aingcheck.android.screens.games.hub.AndroidHubArtSource(
                 { hubArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, com.yehsung.aingcheck.android.screens.games.hub.AndroidHubArtSource.CACHE_DIR),
             ),
+            yutTugArtSource = com.yehsung.aingcheck.android.screens.games.yuttug.AndroidYutTugArtSource(
+                { yutTugArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, com.yehsung.aingcheck.android.screens.games.yuttug.AndroidYutTugArtSource.CACHE_DIR),
+            ),
         )
     }
 
@@ -259,13 +263,13 @@ class AppContainer(
     val reauthHost: ReauthActivityHost = ReauthActivityHost()
 
     /**
-     * 〔판 10 WP-16〕 구글·애플 로그인(앱에 하나). 로그인 주소는 [service] 의 프로젝트 주소(생성 구성 한 곳)로 만들고, 시스템 브라우저로 연다(WebView 없음 ·
-     * 평소 로그인은 Custom Tabs 없음 — A-20). verifier 는 플랫폼 CSPRNG. 복귀(`aingcheck://auth/callback`)는 MainActivity 가 이 스토어로 넘긴다.
+     * 〔판 10 WP-16〕 구글·애플 로그인(앱에 하나). 로그인 주소는 [service] 의 프로젝트 주소(생성 구성 한 곳)로 만들고, 〔판 16 · 19번〕 앱 위 창(Custom Tab —
+     * [CustomTabAuthLauncher])으로 연다 — 못 열면 예전처럼 시스템 브라우저(WebView 없음). verifier 는 플랫폼 CSPRNG. 복귀(`aingcheck://auth/callback`)는 MainActivity 가 이 스토어로 넘긴다.
      * 〔11-27 · 대표 #d_HTFKRoLs8AMI〕 계정 삭제 다시 확인만 [AndroidSocialReauthWindow](저장된 로그인을 쓰지 않는 Custom Tab → 안 되면 기기 잠금 한 번 뒤
      * 일반 브라우저). 새 의존성 없음(androidx.browser · androidx.biometric 안 씀).
      */
     val socialSignIn: SocialSignInStore by lazy {
-        SocialSignInStore(phone.session, BrowserAuthLauncher(app), SecureRandomBytes, reauthWindow = AndroidSocialReauthWindow(app, reauthHost))
+        SocialSignInStore(phone.session, CustomTabAuthLauncher(app, reauthHost, BrowserAuthLauncher(app)), SecureRandomBytes, reauthWindow = AndroidSocialReauthWindow(app, reauthHost))
     }
 
     /** 원격 프로필 사진 읽개(앱의 단일 HTTP 엔진 — 구조 시험 R3c: ui 는 HTTP 를 만들지 않는다). 실패는 null → 캐릭터 · 이니셜. */
@@ -280,6 +284,8 @@ class AppContainer(
     private val tankArtHttp by lazy { HttpEngineFactory.ktorClient() }
     /** 〔B9〕 게임 칸 그림 받기(앱의 단일 HTTP 엔진). 게임 고르기를 처음 열 때 만든다. */
     private val hubArtHttp by lazy { HttpEngineFactory.ktorClient() }
+    /** 〔판 15〕 윷놀이 · 줄다리기 그림 받기(앱의 단일 HTTP 엔진). 두 게임 화면을 처음 열 때 만든다. */
+    private val yutTugArtHttp by lazy { HttpEngineFactory.ktorClient() }
 
     /**
      * 〔판 14 · A13〕 원격 그림 캐릭터(눈사람) 초상 받기 · 디스크를 그림 창구에 넣는다(앱 시작에 한 번 — 시험 프로세스는 넣지 않아 망 0).

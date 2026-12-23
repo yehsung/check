@@ -43,7 +43,7 @@ class HillDuelResultLineBreakAndroidTest {
 
     private fun finished(nowMs: Double): HillDuelStatePayload = SwiftJson.decode(
         HillDuelStatePayload.serializer(),
-        """{"match_id":"dddddddd-0000-4000-8000-0000000000d1","status":"finished","stake":3,"seed":20261206,"terrain_version":1,"physics_version":1,""" +
+        """{"match_id":"dddddddd-0000-4000-8000-0000000000d1","status":"finished","stake":3,"seed":20261206,"terrain_version":2,"physics_version":2,""" +
             """"goal_m":1000,"limit_s":180,"server_now_ms":${nowMs.toLong()},"start_at_ms":${(nowMs - 90_000).toLong()},"report_ms":1000,""" +
             """"checkpoint_ms":3000,"frame_ms":200,"me":{"id":"$me","display_name":"나","ready":true,"seq":9,"dist_m":1000},""" +
             """"opponent":{"id":"00000000-0000-4000-8000-0000000000e2","display_name":"한결","character":"fox","ready":true,"seq":1,"dist_m":712},""" +

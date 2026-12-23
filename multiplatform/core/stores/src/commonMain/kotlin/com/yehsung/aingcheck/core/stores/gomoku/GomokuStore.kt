@@ -1220,7 +1220,8 @@ class GomokuStore(
                             // 판을 못 받아 온 경우에만 여기서 창을 띄워 받은 신청이 어떻게 됐는지 보게 한다.
                             if (match?.id != id && !isWindowVisible) presentWindow?.invoke()
                         }
-                        GomokuRPCStatus.notFound, GomokuRPCStatus.notPending, GomokuRPCStatus.expired -> removeIncoming(id)
+                        // 〔판 15 · 게임 끄고 켜기〕 꺼진 게임의 수락 거절도 카드를 지운다 — 같은 거절을 되풀이하지 않게(계약 §5).
+                        GomokuRPCStatus.notFound, GomokuRPCStatus.notPending, GomokuRPCStatus.expired, GomokuRPCStatus.gameOff -> removeIncoming(id)
                         else -> Unit
                     }
                 }

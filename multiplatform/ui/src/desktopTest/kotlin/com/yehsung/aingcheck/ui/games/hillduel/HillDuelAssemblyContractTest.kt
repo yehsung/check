@@ -50,7 +50,11 @@ class HillDuelAssemblyContractTest {
         val screens = code("androidApp/src/main/kotlin/com/yehsung/aingcheck/android/nav/AppScreens.kt")
         assertTrue(screens.contains("GamesDestination.HillDuel->Dest.HillDuel"))
         val graph = code("androidApp/src/main/kotlin/com/yehsung/aingcheck/android/nav/NavGraph.kt")
-        assertTrue(graph.contains("shellScreen<Dest.HillDuel>{com.yehsung.aingcheck.android.screens.games.hillduel.HillDuelRoute("), "실제 그래프가 언덕 1:1 화면을 안 연다")
+        // 〔판 15 · 게임 스위치〕 화면은 새 판 문(GamesNewRoundsGate — 쉬는 중이면 [다시] · 새 판을 막는다) 안에서 연다.
+        assertTrue(
+            graph.contains("shellScreen<Dest.HillDuel>{com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.hillDuel)){com.yehsung.aingcheck.android.screens.games.hillduel.HillDuelRoute("),
+            "실제 그래프가 언덕 1:1 화면을 안 연다",
+        )
         val hub = code("androidApp/src/main/kotlin/com/yehsung/aingcheck/android/screens/games/hub/GamesHubRoute.kt")
         assertTrue(hub.contains("GamesDestination.HillDuel->Dest.HillDuel"))
         // 생명주기: ON_PAUSE 에 페달 놓기 + 곧바로 보고 · ON_STOP 에 보고 · 돌아오면 상태 다시.

@@ -86,6 +86,7 @@ class NotificationSpecWp18Test {
                 tap = RouteRequest(AingRoute.TeamChat(TEAM)),
                 actions = emptyList(),
                 category = NotificationSpecs.CATEGORY_MESSAGE,
+                sweepKey = NotificationSweep.teamKey(TEAM), // 〔판 16 · 4번〕 방을 읽으면 저절로 지운다
             ),
             spec,
         )

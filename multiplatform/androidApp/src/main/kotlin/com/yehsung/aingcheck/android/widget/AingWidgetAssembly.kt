@@ -20,6 +20,7 @@ fun WidgetSnapshot.toAingWidgetInput(): AingWidgetInput = AingWidgetInput(
             weekSeconds = m.weekSeconds,
             goalHours = m.goalHours,
             status = m.status?.let { s -> AingWidgetInput.WorkState.valueOf(s.name) },
+            tickUntil = m.tickUntil,
         )
     },
     working = working.map { AingWidgetInput.Person(it.name, it.center, it.teammate, it.startedAt, it.characterID) },

@@ -1,6 +1,6 @@
 // 원본: Sources/CheckMobileKit/App/MobileAppModel+MegaphoneBanner.swift @ f3360b47(8e83aa35)
 // 확성기 배너 · 폰 앱 모델 배선(계약 docs/plan/megaphone-banner-contract.md — 폰 배너).
-// 뷰(androidApp MegaphoneBannerOverlay)는 그리기·손짓만 하고, 미룸 판정은 여기서 한다(JVM 시험이 잰다). 단추는 [닫기]뿐 — 스토어를 바로 부른다.
+// 뷰(androidApp MegaphoneBannerOverlay)는 그리기·손짓만 하고, 미룸 판정은 여기서 한다(JVM 시험이 잰다). 단추는 [닫기] + 남의 글 ···(결재 #d_UMZl7FceLmbN — 신고 · 차단).
 package com.yehsung.aingcheck.feature.phone.app
 
 import com.yehsung.aingcheck.core.stores.rummy.defersMegaphoneBanner
@@ -27,6 +27,8 @@ fun PhoneAppModel.syncMegaphoneBannerDeferral() {
     // 〔판 14 · B10〕 새 글 배너 먼저: 화면이 바빠졌으면 내리고, 확성기가 닫혔으면 기다리던 글을 띄운다.
     messageBanner.sync()
     val store = megaphoneBanner
+    // 〔판 15 · §3-2〕 ··· 메뉴가 열려 붙든 동안은 미룸 검사가 배너를 내리지 않는다(DropdownMenu 는 팝업이라 지금도 모달로 안 잡히지만 아이폰과 같은 규칙).
+    if (store.isMenuHeld && store.current != null) return
     if (!MegaphoneBannerPhoneRules.needsDeferralSync(isMegaphoneBannerDeferred, store.current != null, store.queue.isNotEmpty())) return
     store.deferralChanged()
 }

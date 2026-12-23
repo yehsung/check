@@ -148,13 +148,23 @@ fun GamesOverlayCard(
                 textAlign = TextAlign.Center,
             ),
         )
-        Row(
-            modifier = Modifier.padding(top = (4 * scale).dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy((4 * scale).dp),
-        ) {
-            AingIcon(AppIcon.TouchAppFill, contentDescription = null, size = (14 * scale).dp, tint = tint)
-            Text(action, style = TextStyle(fontFamily = canvasFont(), fontSize = canvasSp(13 * scale), fontWeight = FontWeight.SemiBold, color = tint))
+        // 〔판 15 · 게임 스위치〕 쉬는 중인 게임은 '톡 해서 …' 대신 안내 한 줄(손가락 기호 없음 — 눌러도 새 판이 안 열린다).
+        if (com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff.current) {
+            Text(
+                com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off,
+                modifier = Modifier.padding(top = (4 * scale).dp),
+                style = TextStyle(fontFamily = canvasFont(), fontSize = canvasSp(13 * scale), fontWeight = FontWeight.SemiBold, color = GamesCanvasColors.primaryText.copy(alpha = 0.78f)),
+                textAlign = TextAlign.Center,
+            )
+        } else {
+            Row(
+                modifier = Modifier.padding(top = (4 * scale).dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((4 * scale).dp),
+            ) {
+                AingIcon(AppIcon.TouchAppFill, contentDescription = null, size = (14 * scale).dp, tint = tint)
+                Text(action, style = TextStyle(fontFamily = canvasFont(), fontSize = canvasSp(13 * scale), fontWeight = FontWeight.SemiBold, color = tint))
+            }
         }
     }
 }

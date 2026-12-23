@@ -9,6 +9,7 @@
 // 진홍 마름모 기호·자물쇠 가격표는 쓰지 않는다. 숫자는 고정폭 숫자(tnum).
 package com.yehsung.aingcheck.ui.components
 
+import com.yehsung.aingcheck.ui.components.kit.liquidGlass
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,10 +115,12 @@ fun RubyBalanceChip(
     style: RubyChipStyle = RubyChipStyle.Small,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
+    /** 〔판 18 · 맑은 유리 5번〕 게임 탭 머리 알약(보통 크기)만 유리 캡슐 — 나 탭 카드 안 작은 칩 · 상점 칩은 내용이라 불투명 그대로. */
+    liquid: Boolean = false,
 ) {
     val colors = AingTheme.colors
     val shape = CircleShape
-    val background = when (style) {
+    val background = if (liquid) Modifier.liquidGlass(shape) else when (style) {
         RubyChipStyle.Small, RubyChipStyle.Large ->
             Modifier.background(colors.accentTint, shape).border(1.dp, colors.accentLine, shape)
         RubyChipStyle.Glass, RubyChipStyle.Toolbar ->

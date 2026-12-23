@@ -11,6 +11,7 @@ import com.yehsung.aingcheck.core.rules.format.roundedHalfAwayFromZero
 import com.yehsung.aingcheck.core.rules.insights.TeamLeagueWeekNavigator
 import com.yehsung.aingcheck.core.rules.insights.TokenBoardMonthNavigator
 import com.yehsung.aingcheck.core.stores.messages.MobileLoadText
+import com.yehsung.aingcheck.core.stores.minigame.MiniGamePrizePolicy
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardEntry
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
@@ -379,11 +380,11 @@ object RankingsText {
     const val miniGameFailed = "순위를 불러오지 못했어요"
     const val yesterdayChampion = "어제 1등"
 
-    /** 자정 상품(루비). 맥 `rubyPrizes` · 서버 `ruby_prize_amounts()` 와 **짝인 상수**(2026-10-22 사용자 결정 20·10·5). */
-    val rubyPrizes: List<Int> = listOf(20, 10, 5)
+    /** 자정 상품(루비). 값은 [MiniGamePrizePolicy] 한 곳(게임 탭과 같은 값 · 서버 `ruby_prize_amounts()` 와 짝). */
+    val rubyPrizes: List<Int> = MiniGamePrizePolicy.rubyPrizes
 
-    /** 자정 상품 정족수(맥 `prizeQuorum` · 서버 `minigame_prize_quorum()` 과 짝). */
-    const val prizeQuorum = 5
+    /** 자정 상품 정족수. 값은 [MiniGamePrizePolicy] 한 곳(서버 `minigame_prize_quorum()` 과 짝). */
+    const val prizeQuorum = MiniGamePrizePolicy.quorum
     val prizeCaption: String get() = "자정에 1·2·3등에게 루비 ${rubyPrizes[0]}·${rubyPrizes[1]}·${rubyPrizes[2]}"
     val awardedChip: String get() = "루비 +${rubyPrizes[0]} 받음"
 

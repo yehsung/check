@@ -23,8 +23,12 @@ import com.yehsung.aingcheck.core.wire.models.PhoneWorkResponse
 import com.yehsung.aingcheck.core.wire.models.PhoneWorkSessionInfo
 import com.yehsung.aingcheck.core.wire.models.PhoneWorkWallet
 import com.yehsung.aingcheck.feature.phone.app.rethrowIfOwnCancellation
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -64,6 +68,20 @@ class PhoneWorkController(
 
     /** 마지막 생존 신호를 보낸 시각(스로틀). */
     var lastPhoneTouchAt: SwiftDate? = null
+        private set
+
+    // 〔판 16 · 12-18 2번 · #d_xFMCxcpAnMct〕 '아직 근무 중이에요?' 알림에 답하는 신호를 아직 서버에 못 보냈다 — 5 · 15 · 30초 뒤에 다시 보내고,
+    //   연결이 돌아오거나 앱이 다시 앞에 와도 보낸다. 셋 다 실패하면 [checkUnsent](근무 단추 아래 경고 한 줄). 성공하거나 로그아웃하면 걷는다(서버 그대로).
+    private var checkPending = false
+    private var checkRetries = 0
+    private var checkRetryJob: Job? = null
+
+    /** 〔판 16 · 4번〕 생존 신호가 마지막으로 서버에 닿은 시각(안드로이드가 그보다 먼저 뜬 '아직 근무 중이에요?' 알림을 지운다). */
+    var lastTouchOkAt: SwiftDate? by mutableStateOf(null)
+        private set
+
+    /** 확인 알림에 답하는 신호를 끝내 못 보냈다(다시 보내기는 계속 — 연결 회복 · 앱 앞으로). */
+    var checkUnsent: Boolean by mutableStateOf(false)
         private set
 
     /** 도는 생존 신호(시험이 기다린다). */
@@ -127,7 +145,7 @@ class PhoneWorkController(
                 rethrowIfOwnCancellation(error)
                 if (generation != context.generation) return
                 now.dropPendingWork()
-                now.workNotice = failureNotice(error, NowText.startFailed)
+                now.setWorkNotice(failureNotice(error, NowText.startFailed), whileWorking = false)
                 return
             }
             if (generation != context.generation) return
@@ -183,7 +201,7 @@ class PhoneWorkController(
                 rethrowIfOwnCancellation(error)
                 if (generation != context.generation) return
                 now.dropPendingWork()
-                now.workNotice = failureNotice(error, NowText.stopFailed)
+                now.setWorkNotice(failureNotice(error, NowText.stopFailed), whileWorking = true)
                 return
             }
             if (generation != context.generation) return
@@ -236,6 +254,40 @@ class PhoneWorkController(
         phoneTouchTask = null
         phoneTouchRerun = false
         lastPhoneTouchAt = null
+        clearCheckPending()
+    }
+
+    /** 〔판 16 · 2번〕 망이 돌아왔다 — 못 보낸 확인 답이 있으면 바로 다시 보낸다. */
+    fun networkDidReturn() {
+        if (!checkPending) return
+        lastPhoneTouchAt = null
+        touchPhoneWorkIfNeeded(0.0, force = true)
+    }
+
+    private fun clearCheckPending() {
+        checkPending = false
+        checkRetries = 0
+        checkRetryJob?.cancel()
+        checkRetryJob = null
+        if (checkUnsent) checkUnsent = false
+    }
+
+    /** 실패한 확인 답 — 5 · 15 · 30초 뒤 다시. 셋을 다 쓰면 경고를 세우고 방아쇠(연결 회복 · 앱 앞으로)만 남긴다. */
+    private fun scheduleCheckRetry(generation: Int) {
+        if (!checkPending || checkRetryJob?.isActive == true) return
+        val wait = CHECK_RETRY_SECONDS.getOrNull(checkRetries)
+        if (wait == null) {
+            checkUnsent = true
+            return
+        }
+        checkRetries += 1
+        checkRetryJob = now.scope.launch {
+            delay((wait * 1000).toLong())
+            checkRetryJob = null
+            if (generation != context.generation || !checkPending) return@launch
+            lastPhoneTouchAt = null
+            touchPhoneWorkIfNeeded(0.0, force = true)
+        }
     }
 
     /**
@@ -274,6 +326,8 @@ class PhoneWorkController(
      */
     fun didReceiveWorkCheckPush() {
         if (!context.sessionStore.isSignedIn) return
+        checkPending = true
+        checkRetries = 0
         lastPhoneTouchAt = null
         touchPhoneWorkIfNeeded(0.0, force = true)
         now.refresh()
@@ -293,10 +347,13 @@ class PhoneWorkController(
             } else {
                 // 닿지 못했다 — 다음 활성화가 바로 다시 보내게 스로틀을 푼다(서버 판정은 마지막으로 닿은 신호 기준).
                 lastPhoneTouchAt = null
+                scheduleCheckRetry(generation)
             }
             return
         }
         if (generation != context.generation) return
+        clearCheckPending()
+        lastTouchOkAt = context.clock.now()
         applyPhoneWallet(response.wallet)
         when (val outcome = PhoneWorkOutcome.from(response)) {
             is PhoneWorkOutcome.Working -> {
@@ -369,6 +426,8 @@ class PhoneWorkController(
     companion object {
         /** 앱이 active 가 될 때 생존 신호 최소 간격(초). */
         const val PHONE_TOUCH_ON_ACTIVE_SECONDS: Double = 60.0
+        /** 〔판 16 · 2번〕 확인 답 다시 보내기 간격(초) — 아이폰과 같다. */
+        val CHECK_RETRY_SECONDS: List<Double> = listOf(5.0, 15.0, 30.0)
 
         /** 앱을 켜 둔 채(active 유지) 보내는 생존 신호 간격(초). */
         const val PHONE_TOUCH_WHILE_ACTIVE_SECONDS: Double = 300.0

@@ -6,6 +6,12 @@
 // [뽑기] 와 뽑기 전용 타일(황금 · 무지개)이 기계를 연다([onOpenMachine] — Android 는 전체 화면 목적지, 조립 K11).
 package com.yehsung.aingcheck.ui.shop
 
+import com.yehsung.aingcheck.core.rules.santa.SantaBoss
+import com.yehsung.aingcheck.core.rules.santa.SantaBossCopy
+import com.yehsung.aingcheck.core.stores.me.santaBossRow
+import com.yehsung.aingcheck.ui.components.kit.AingButtonFrame
+import com.yehsung.aingcheck.ui.components.kit.ButtonKind
+import com.yehsung.aingcheck.ui.components.kit.ButtonSize
 import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 import com.yehsung.aingcheck.ui.components.kit.SubpageHeader
 import androidx.compose.foundation.background
@@ -52,6 +58,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.ui.theme.AingType
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
 import com.yehsung.aingcheck.core.stores.me.MeCharacterCards
 import com.yehsung.aingcheck.core.stores.me.MeCharacterName
 import com.yehsung.aingcheck.core.stores.me.MeCharacterTileStatus
@@ -97,6 +106,8 @@ object ShopTags {
     const val SCREEN = "shop.screen"
     fun tile(id: String) = "shop.tile.$id"
     const val BUY = "shop.buy"
+    /** 〔12-23〕 잠긴 산타 칸 안내 막대의 [도전]. */
+    const val SANTA_PLAY = "shop.santa.play"
 }
 
 /**
@@ -104,6 +115,7 @@ object ShopTags {
  * @param onOpenMachine 캡슐 뽑기 기계를 연다(전체 화면).
  * @param onOpenOdds 확률 표를 연다. null 이면 이 화면이 시트를 띄운다.
  * @param onOpenLedger 〔판 13 · A02〕 루비 내역을 연다(막대의 루비 · 맨 위 '루비 내역 ›' 줄). null 이면 둘 다 없다(Windows 동결 조립).
+ * @param onPlaySanta 〔12-23〕 잠긴 산타 칸 안내 막대의 [도전]. null 이면 지금처럼 글만(Windows 동결 조립).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,6 +126,7 @@ fun MeShopScreen(
     modifier: Modifier = Modifier,
     onOpenOdds: (() -> Unit)? = null,
     onOpenLedger: (() -> Unit)? = null,
+    onPlaySanta: (() -> Unit)? = null,
 ) {
     val c = AingTheme.colors
     var confirming by remember { mutableStateOf(false) }
@@ -141,7 +154,7 @@ fun MeShopScreen(
                 },
             )
         },
-        bottomBar = { PurchaseBar(store) { confirming = true } },
+        bottomBar = { PurchaseBar(store, onPlaySanta) { confirming = true } },
     ) { inner ->
         MeShopContent(
             store,
@@ -272,7 +285,7 @@ private fun ShopTile(store: MeStore, id: String, onOpenMachine: () -> Unit) {
 
 /** 아래 구매 막대: 고른 것의 이름 + 안내 · 오른쪽 [보석 N 사기]. 생일 선물 잠긴 칸을 골랐으면 이름 + 얻는 길만(사기 단추를 세우지 않는다). */
 @Composable
-fun PurchaseBar(store: MeStore, onBuy: () -> Unit) {
+fun PurchaseBar(store: MeStore, onPlaySanta: (() -> Unit)? = null, onBuy: () -> Unit) {
     val c = AingTheme.colors
     val selection = store.shopSelection
     val giftHint = if (selection == null) store.shopGiftHintID else null
@@ -295,7 +308,20 @@ fun PurchaseBar(store: MeStore, onBuy: () -> Unit) {
                     }
                 }
             }
-            if (giftHint == null) BuyButton(store, onBuy)
+            if (giftHint == null) {
+                BuyButton(store, onBuy)
+            } else if (giftHint == SantaBoss.characterID && onPlaySanta != null && store.santaBossRow != null) {
+                // 〔12-23 · 대표 #d_V4bzaYoVdSR2〕 미션 화면 산타 줄이 설 때만 — 행사가 끝났거나 꺼졌으면 얻는 길 글만 남는다.
+                AingButtonFrame(
+                    Modifier.testTag(ShopTags.SANTA_PLAY), ButtonKind.Primary, ButtonSize.Sm, fillsWidth = false, enabled = true,
+                    contentDescription = SantaBossCopy.playAccessibility, horizontalPadding = 18.dp, onClick = onPlaySanta,
+                ) { ink ->
+                    // 보이는 높이 36(위아래 안쪽 4 + 28) · 누름 44.
+                    Box(Modifier.heightIn(min = 28.dp), contentAlignment = Alignment.Center) {
+                        Text(SantaBossCopy.play, style = AingType.type13Strong.copy(fontSize = 14.sp), color = ink, maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }

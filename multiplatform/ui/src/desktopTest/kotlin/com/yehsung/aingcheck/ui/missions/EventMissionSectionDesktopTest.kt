@@ -78,7 +78,8 @@ class EventMissionSectionDesktopTest {
             setContent { W4cDesktopSnapshots.frame(false, W, H) { MeEventMissionsSection(s, reduceMotion = true) }() }
             waitForIdle()
             onNodeWithTag(EventMissionTags.SECTION).assertExists()
-            onAllNodes(hasText("크리스마스 이벤트"), useUnmergedTree = true).assertCountEquals(1)
+            onAllNodes(hasText("이벤트"), useUnmergedTree = true).assertCountEquals(1) // 판 16 묶음 머리 — '크리스마스 이벤트'에서 바뀜
+            onAllNodes(hasText("크리스마스 이벤트"), useUnmergedTree = true).assertCountEquals(0)
             assertions()
         }
         check(inProgress) {
@@ -117,7 +118,7 @@ class EventMissionSectionDesktopTest {
         setContent { W4cDesktopSnapshots.frame(false, W, H) { MeMissionsContent(s, scrolls = false) }() }
         waitForIdle()
         onAllNodes(hasTestTag(EventMissionTags.SECTION)).assertCountEquals(0)
-        onAllNodes(hasText("크리스마스 이벤트"), useUnmergedTree = true).assertCountEquals(0)
+        onAllNodes(hasText("이벤트"), useUnmergedTree = true).assertCountEquals(0)
         // 같은 픽스처의 일일 카드는 그대로 선다(이벤트 줄만 거른다).
         onNodeWithTag(MissionTags.DAILY).assertExists()
     }

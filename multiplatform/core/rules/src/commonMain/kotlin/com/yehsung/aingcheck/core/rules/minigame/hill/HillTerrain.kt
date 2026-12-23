@@ -14,14 +14,23 @@ package com.yehsung.aingcheck.core.rules.minigame.hill
 data class HillTerrain(
     /** 지형 씨앗(혼자 판 = 서울 날짜 yyyymmdd · 1:1 = 서버가 판 행에 굳힌 값). */
     val seed: ULong,
+    /** 묘기 코스(12-18): 조각 여덟을 얹은 마디 높이. null 이면 맥 0.4.6 지형 그대로. */
+    val stunt: HillStuntCourse? = null,
+    /** 무너진 다리 널(조각 번호 × 1000 + 널 번호). 떨어진 차례대로 — 값이라 판 사본끼리 나눠 써도 된다. */
+    val fallenPlanks: List<Int> = emptyList(),
 ) {
+    fun withFallenPlanks(planks: List<Int>): HillTerrain = copy(fallenPlanks = planks)
+
+    /** 조각을 얹기 전 맥 지형 마디 높이. */
+    fun baseNodeHeight(i: Long): Long = height(atRaw = i * node)
+
     /** 땅에 닿은 원의 법선(땅 밖을 향한 단위 벡터, Q24) 과 파고든 깊이. */
     data class Contact(val nx: Long, val ny: Long, val depth: Long)
 
     // MARK: 마디 높이 H
 
     /** 마디 `i`(x = i · 0.5 m) 의 높이. */
-    fun nodeHeight(i: Long): Long = height(atRaw = i * node)
+    fun nodeHeight(i: Long): Long = stunt?.nodeHeight(i, this) ?: height(atRaw = i * node)
 
     /** 아무 x 의 '마디 식' 높이(옥타브 넷의 부드러운 보간 합). 땅은 마디 사이를 직선으로 잇는다 — 땅 높이는 [ground]. */
     fun height(atRaw: Long): Long {
@@ -58,6 +67,23 @@ data class HillTerrain(
         val y0 = nodeHeight(i)
         val y1 = nodeHeight(i + 1)
         return y0 + HillFixed.tdiv((y1 - y0) * (x - i * node), node)
+    }
+
+    /**
+     * 카메라가 보는 앞 땅(12-18 #d_xIpOdmqn7Ikb): 묘기 코스 점프대 골 · 다리 칸은 밑 선 — 끝없는 골(−40 m)을 보고 화면이 어둠으로
+     * 가라앉지 않게. 물리는 [ground] 그대로. JS `rules.cameraGround` · Swift `cameraGround(at:)` 와 같은 식(골든 지문에 카메라가 든다).
+     */
+    fun cameraGround(x: Long): Long {
+        val n = HillFixed.floorDiv(x, node)
+        val s = stunt
+        if (s != null) {
+            val z = s.zone(n)
+            if (z != null && ((z.piece == HillStuntPiece.kicker && n >= z.lipN && n < z.landN) ||
+                    (z.piece == HillStuntPiece.bridge && n >= z.anchorN && n <= z.anchorN + z.spanN))) {
+                return s.lineAt(z, n)
+            }
+        }
+        return ground(x)
     }
 
     // MARK: 가장 가까운 점

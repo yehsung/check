@@ -203,7 +203,7 @@ class TugStoreTest {
         settle()
         assertEquals(2, r.server.count("tug_report"))
         val report = r.server.bodies("tug_report")[1]
-        assertEquals(setOf("p_protocol", "p_match_id", "p_seq", "p_hits", "p_extras"), report.keys)
+        assertEquals(setOf("p_protocol", "p_match_id", "p_seq", "p_hits", "p_extras", "p_round"), report.keys)
         assertEquals(List(4) { JsonPrimitive(0) }, report["p_hits"]!!.jsonArray.toList())
         assertEquals(2, report["p_seq"]!!.jsonPrimitive.int)
         val shot = r.store.snapshot(r.up)
@@ -293,16 +293,17 @@ class TugStoreTest {
             r.store.press()
             r.up += 0.3
             r.store.tick()
-            if (r.store.match?.isFinished == true) break
+            if (r.store.match?.isFinished == true || r.store.match?.roundNo != 1) break
         }
-        assertEquals(TugOutcome.win, r.store.match?.outcome)
-        assertEquals(TugEndReason.pull, r.store.match?.endReason)
+        // 세 판 두 판(12-11) — 첫 판을 끌어오면 다음 판으로 넘어간다(끝까지는 TugRoundsTest 가 잰다).
+        assertEquals(listOf(TugOutcome.win), r.store.match?.roundResults)
+        assertTrue((r.store.match?.roundPos?.firstOrNull() ?: 0) >= TugRules.line)
         assertEquals(0, finished, "연습판은 미션 · 전적이 없다")
         assertEquals(0, r.server.calls.size, "연습판은 서버에 아무것도 보내지 않는다")
         r.store.practiceLevel = TugBotLevel.hard
         r.store.startPractice()
         r.up += 3 + 21
         r.store.tick()
-        assertEquals(TugOutcome.loss, r.store.match?.outcome, "안 누르면 진다")
+        assertEquals(listOf(TugOutcome.loss), r.store.match?.roundResults, "안 누르면 진다")
     }
 }

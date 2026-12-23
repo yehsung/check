@@ -123,6 +123,9 @@ import kotlinx.coroutines.launch
 
 /** 화면 테스트 꼬리표(시험·계측이 캔버스를 찾는다). */
 object MiniGameScreenTags {
+    /** 〔판 16 · 16번〕 결과 칸 자랑하기 한 줄 · 그 단추. */
+    const val BRAG: String = "minigame.brag"
+    const val BRAG_SEND: String = "minigame.brag.send"
     const val CANVAS: String = "minigame.canvas"
     const val HOLD: String = "minigame.tetris.hold"
     const val ROTATE: String = "minigame.tetris.rotate"
@@ -191,6 +194,9 @@ fun GamesMiniGameScreen(
                 MiniGameHeader(store, kind)
                 val controller = hub.controller
                 if (controller != null && controller.kind == kind) {
+                    // 〔판 15 · 게임 스위치〕 쉬는 중이면 판 밖 입력이 새 판을 켜지 않는다(돌던 판은 끝까지).
+                    val newRoundsOff = com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff.current
+                    androidx.compose.runtime.SideEffect { controller.newRoundsAllowed = !newRoundsOff }
                     val surface = Modifier.width(width).aspectRatio((MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight).toFloat())
                     if (isPhone) MiniGamePhonePlaySurface(store, controller, refreshHz, art, reduceMotion, surface)
                     else MiniGamePlaySurface(store, controller, refreshHz, art, windowFocused, reduceMotion, surface, pauseToggleSerial, onFrozenChanged, isPhone)
@@ -266,6 +272,36 @@ private fun MiniGameHeader(store: GamesStore, kind: MiniGameKind) {
         // 제출 실패·판 끝남은 조용히 삼키지 않는다(삼키면 "잘 놀았는데 순위표에 없다"가 된다).
         val notice = hub.submitNotice
         if (notice != null) Text(notice, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.danger)
+        hub.brag?.takeIf { it.kind == kind }?.let { MiniGameBragLine(it, onSend = hub::sendBrag) }
+    }
+}
+
+/**
+ * 〔판 16 · 12-18 기능 조사 16번 · #d_T8pL8z38PPG8〕 결과 칸 자랑하기 한 줄 — '오늘 순위에서 ○○님을 앞질렀어요' + [자랑하기].
+ * 보낸 뒤 '보냈어요'(꺼짐 — 다시 못 누름) · 실패면 [다시 보내기] + 까닭 한 줄. 두 모드 같은 구성(색만 다르다).
+ */
+@Composable
+internal fun MiniGameBragLine(brag: com.yehsung.aingcheck.core.stores.minigame.MiniGameBrag, onSend: () -> Unit) {
+    val colors = AingTheme.colors
+    val state = brag.state
+    Column(Modifier.fillMaxWidth().testTag(MiniGameScreenTags.BRAG), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                com.yehsung.aingcheck.core.stores.minigame.MiniGameBragText.line(brag.peerName),
+                style = MaterialTheme.typography.bodyMedium, color = colors.label, maxLines = 2, modifier = Modifier.weight(1f),
+            )
+            val title = when (state) {
+                com.yehsung.aingcheck.core.stores.minigame.MiniGameBrag.State.sent -> com.yehsung.aingcheck.core.stores.minigame.MiniGameBragText.sent
+                com.yehsung.aingcheck.core.stores.minigame.MiniGameBrag.State.failed -> com.yehsung.aingcheck.core.stores.minigame.MiniGameBragText.retry
+                else -> com.yehsung.aingcheck.core.stores.minigame.MiniGameBragText.button
+            }
+            PillButton(
+                title, Modifier.testTag(MiniGameScreenTags.BRAG_SEND), size = PillSize.Sm,
+                enabled = state == com.yehsung.aingcheck.core.stores.minigame.MiniGameBrag.State.ready || state == com.yehsung.aingcheck.core.stores.minigame.MiniGameBrag.State.failed,
+                onClick = onSend,
+            )
+        }
+        brag.failure?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
     }
 }
 

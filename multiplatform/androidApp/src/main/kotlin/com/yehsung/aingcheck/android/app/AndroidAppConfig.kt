@@ -23,5 +23,8 @@ object AndroidAppConfig {
         // 실시간 가지 · 판 소켓 · 받은 신청 · 방 · 진행 중 띠 · 탭 배지 · 문(min_build) 조회가 모두 없던 때 그대로다(HillDuelRoute 는 곧바로 물러난다).
         hillDuelEnabled = !GamesTakedown.hides(GameBlockKeys.hill),
         bumpSoccerDuelEnabled = !GamesTakedown.hides(GameBlockKeys.bumpSoccer),
+        // 〔12-21 · 대표 #d_DsRR0MIxBrlY〕 산타 보스전 판 화면(SantaBossRoute — 웹뷰)이 이 앱에 있다 → 능력 번호 15 · 미션 화면 산타 줄.
+        // 운영에서 막는 것은 서버 스위치 `santa_boss`(세 기기 공통 · 상시 규칙 #r_YBPkONiO6CrC)다 — 이 깃발은 빌드 축.
+        santaBossScreen = true,
     )
 }

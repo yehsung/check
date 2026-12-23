@@ -113,6 +113,11 @@ data class WidgetSnapshot(
         val goalHours: Int,
         /** 근무 상태 3갈래. null = 옛 스냅숏 · 이 빌드가 모르는 값 — 읽을 때는 [resolvedStatus]. */
         val status: WorkState? = null,
+        /**
+         * 〔판 16 · 12-18 5번〕 이 폰이 연 근무가 늦어도 끝나는 때(다음 확인 + 10분 — `NowPhoneSession.latestEnd`). 위젯이 여기서 세기를 멈춘다.
+         * null = 맥 · PC 근무 · 모름 · 옛 스냅숏(위젯은 스냅숏 + 2시간 30분에서 멈춘다). 아이폰 스냅숏의 같은 이름 칸.
+         */
+        val tickUntil: SwiftDate? = null,
     ) {
         /** 상태 칸이 있으면 그 값, 없으면 [working] 깃발로. 상태가 깃발과 어긋나면 깃발을 믿는다(근무 안 함인데 "연결 끊김"을 그리지 않는다). */
         val resolvedStatus: WorkState
@@ -193,6 +198,7 @@ object WidgetSnapshotCodec {
         "weekSeconds" to JsonPrimitive(me.weekSeconds),
         "goalHours" to JsonPrimitive(me.goalHours),
         "status" to me.status?.let { JsonPrimitive(it.rawValue) },
+        "tickUntil" to me.tickUntil?.let(::millis),
     )
 
     private fun personJson(p: WidgetSnapshot.WorkingPerson): JsonObject = sorted(
@@ -291,6 +297,7 @@ object WidgetSnapshotCodec {
                 goalHours = c.lossyInt("goalHours") ?: 0,
                 // 모르는 문자열(다음 판이 더한 상태)은 null — 깃발로 읽는다.
                 status = c.lossyString("status")?.let(WidgetSnapshot.WorkState::of),
+                tickUntil = c.lossyDate("tickUntil"),
             )
         }
     }

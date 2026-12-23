@@ -72,6 +72,8 @@ import com.yehsung.aingcheck.android.nav.CurrentDest
 import com.yehsung.aingcheck.android.nav.RoutePlans
 import com.yehsung.aingcheck.android.nav.SessionNavHost
 import com.yehsung.aingcheck.android.nav.ShellNavigator
+import com.yehsung.aingcheck.core.stores.me.startSuspensionAppeal
+import com.yehsung.aingcheck.ui.components.kit.LocalSuspensionAppeal
 import com.yehsung.aingcheck.android.nav.ShellSystemBarRules
 import com.yehsung.aingcheck.android.nav.ShellTabBarRules
 import com.yehsung.aingcheck.android.nav.TabsNavHost
@@ -290,7 +292,9 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
     val gate by phone.session.serverGate.stateFlow.collectAsState()
     val suspension = gate.suspended
     val showsSuspendedBanner = OnboardingGateRules.showsSuspendedBanner(entry?.let { CurrentDest.of(it) }, suspension != null)
-    CompositionLocalProvider(LocalModalPresence provides modals) {
+    // 〔판 16 다음 · A15〕 정지 중이면 '정지로 막혔다' 안내 줄 옆에 [이의 신청](키트 안내 줄이 읽는다) — 누르면 나 탭 제보(종류 요청 · 머리 채움).
+    val appealAction = remember(navigator, phone) { { phone.me.startSuspensionAppeal(); navigator.open(AingRoute.Feedback(null)) } }
+    CompositionLocalProvider(LocalModalPresence provides modals, LocalSuspensionAppeal provides appealAction.takeIf { suspension != null }) {
     Box(Modifier.fillMaxSize()) {
     // 〔판 14 · B44〕 끊긴 동안(2초 뒤부터) 모든 화면 위 '연결 끊김' 한 줄 — 정지 띠와 같은 위 막대 자리(내용을 가리지 않고 내린다). 돌아오면 곧바로 사라진다.
     // 막대 뒤까지 그리는 화면(뽑기 기계)만 뺀다(ShellSystemBarRules.showsConnectionLine).
@@ -337,7 +341,14 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
         )
     }
     // 확성기 배너 — 어느 탭이든 위에서 내려온다(iOS TabView .overlay(alignment: .top)). 카드만 손을 받는다.
-    MegaphoneBannerOverlay(banner, modifier = Modifier.align(Alignment.TopCenter))
+    // 〔판 15 · 결재 #d_UMZl7FceLmbN〕 남의 배너 ··· → 신고 · 차단. 시트 · 결과 한 줄은 카드 밖 이 뿌리에서(MegaphoneBannerActionHost).
+    val bannerActions = remember { MegaphoneBannerActionState() }
+    MegaphoneBannerOverlay(
+        banner,
+        modifier = Modifier.align(Alignment.TopCenter),
+        me = phone.session.userID,
+        onAction = bannerActions::pick,
+    )
     // 〔판 14 · B10〕 앞에서 받은 다른 대화 · 방의 새 글 — 확성기 배너와 같은 자리(둘은 차례로 뜬다 — 스토어가 서로 기다린다).
     MessageBannerOverlay(
         phone.messageBanner,
@@ -347,11 +358,14 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
     )
     // 〔판 14 · B43〕 내보내짐 · 해산 한 줄 — 그룹 화면은 그 순간 닫히므로 어느 탭이든 탭 막대 위에서 한 번(4초 · 눌러 닫기).
     GroupDepartureNoticeOverlay(
-        text = phone.groups.departureNotice,
+        // 판 화면이 떠 있으면 미룬다(조작 띠를 덮지 않게 — GroupDepartureNoticeRules).
+        text = GroupDepartureNoticeRules.shownText(phone.groups.departureNotice, phone.games.isAnyMatchScreenVisible),
         tabBarShown = showTabBar,
         onDismiss = { phone.groups.dismissDepartureNotice(it) },
         modifier = Modifier.align(Alignment.BottomCenter),
     )
+    // 〔판 15〕 배너 ··· 에서 고른 신고 시트 · 차단 확인 · 결과 한 줄(어느 탭이든 탭 막대 위 12).
+    MegaphoneBannerActionHost(bannerActions, phone.messages, tabBarShown = showTabBar, modifier = Modifier.align(Alignment.BottomCenter))
     }
     // 생일 선물 고르기 창 — 어느 탭에 있든 뜬다(W4-c §4, 스토어가 대국 · 관전 중엔 스스로 안 띄운다).
     CakeGiftSheetRoute(phone.me)

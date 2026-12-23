@@ -1,6 +1,11 @@
 // 원본: Sources/CheckMobileKit/Messages/MessagesStore.swift @ 1b8260d
 package com.yehsung.aingcheck.core.stores.messages
 
+import com.yehsung.aingcheck.core.rules.text.ChatReplyText
+import com.yehsung.aingcheck.core.rules.text.ChatReplyRules
+import com.yehsung.aingcheck.core.wire.models.ChatReplyTo
+import com.yehsung.aingcheck.core.net.setFocusSchedule
+import com.yehsung.aingcheck.core.net.fetchMyFocusSchedule
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +13,9 @@ import com.yehsung.aingcheck.core.foundation.platform.Collation
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.fetchMessageHistory
+import com.yehsung.aingcheck.core.net.unsendMessage
+import com.yehsung.aingcheck.core.rules.text.ChatUnsendRules
+import com.yehsung.aingcheck.core.rules.text.ChatUnsendText
 import com.yehsung.aingcheck.core.net.fetchMessageHistoryWithPokes
 import com.yehsung.aingcheck.core.net.fetchMessageHistoryWithReads
 import com.yehsung.aingcheck.core.net.fetchMessageThreads
@@ -193,6 +201,10 @@ class MessagesStore(
         private set
     var historyLoaded: Boolean by mutableStateOf(false)
         private set
+
+    /** 〔판 16 · 12-18 4번〕 이력을 서버에서 마지막으로 받은 시각(안드로이드가 이보다 먼저 뜬 '읽은 대화' 알림만 지운다). */
+    var historyFetchedAt: SwiftDate? by mutableStateOf(null)
+        private set
     var historyLoading: Boolean by mutableStateOf(false)
         private set
     var historyFailed: Boolean by mutableStateOf(false)
@@ -290,6 +302,9 @@ class MessagesStore(
 
     /** 차단 집합이 바뀔 때마다(아잉 큐브 차단 거울 — 맥 `WorkTimerStore` 가 `rummy.setHiddenPeers` 를 부르는 자리). 조립이 잇는다. */
     var onHiddenBlockedPeersChange: ((Set<String>) -> Unit)? = null
+
+    /** 〔판 15 · 배너 ··· §3-4〕 차단이 서버에서 **성공**한 뒤 한 번(차단 확인 · 신고하면서 차단 어느 길이든). 폰 조립이 확성기 배너 줄에서 그 사람을 뺀다. */
+    var onPeerBlocked: ((String) -> Unit)? = null
     var blockedPeople: List<BlockedUser> by mutableStateOf(emptyList())
         internal set
     var blocksLoaded: Boolean by mutableStateOf(false)
@@ -337,6 +352,12 @@ class MessagesStore(
     /** 상대별 전송 실패 안내(입력칸 위 한 줄). 성공은 문구를 세우지 않는다. */
     // INV-MessagesStore-8c962db9 이식: 설정자는 이 파일 안으로 닫아 둔다(private set) — 이모티콘 시트의 안내는 시트가 자기 상태로 든다.
     var sendNotices: Map<String, String> by mutableStateOf(emptyMap())
+        private set
+
+    /** 〔판 16 다음 · A06〕 [지우기] 답을 기다리는 글 id · 서버가 함수를 모르거나 `not_enabled` 라 이번 세션에 닫은 문. */
+    var unsendingIDs: Set<String> by mutableStateOf(emptySet())
+        private set
+    var unsendDoorClosed: Boolean by mutableStateOf(false)
         private set
 
     /** 전송 왕복 중인가. **한 번에 하나** — 순서가 곧 상대가 읽는 순서라 두 전송을 나란히 띄우지 않는다. */
@@ -416,6 +437,35 @@ class MessagesStore(
     /** 마지막 켜고 끄기의 거절 · 실패 한 줄(`denied` · 연결). 설정 스위치 아래와 대화 [끄기] 줄이 읽는다. 다음 누름 · 설정을 떠날 때 걷는다. */
     var focusModeNotice: String? by mutableStateOf(null)
         private set
+
+    // ---------------------------------------------------------------- 〔판 16 다음 · 답장〕
+
+    /** 상대마다 입력칸 위 띠의 원글(기기가 쥔 요약 — [ChatReplyRules.quote]). 보내면 · ✕ 를 누르면 걷힌다. */
+    var replyDrafts: Map<String, ChatReplyTo> by mutableStateOf(emptyMap())
+        private set
+
+    // ---------------------------------------------------------------- 〔판 16 다음 · 미룬 A11〕 집중 모드 시간 정해 두기
+
+    /** 서버가 예약을 받나 — null 모름 · false(함수 없음 · not_enabled · unauthorized) = '시간 정해 두기' 줄 숨김 · true = 줄을 세운다. */
+    var focusScheduleAvailable: Boolean? by mutableStateOf(null)
+        private set
+
+    /** 지금 예약(없으면 null — 정하는 화면은 [FocusScheduleRules.suggested] 로 연다). */
+    var focusSchedule: com.yehsung.aingcheck.core.wire.models.FocusSchedule? by mutableStateOf(null)
+        private set
+
+    /** 예약으로 켜져 있으면 끝 시각(초) — 집중 모드 줄 설명 '정한 시간이라 7:00까지 켜져 있어요'. */
+    var focusScheduleUntil: Double? by mutableStateOf(null)
+        private set
+
+    var isSavingFocusSchedule: Boolean by mutableStateOf(false)
+        private set
+
+    /** 마지막 저장의 실패 · 거절 한 줄. 다음 저장 · 화면을 떠날 때 걷힌다. */
+    var focusScheduleNotice: String? by mutableStateOf(null)
+        private set
+
+    private var focusScheduleFetchInFlight = false
 
     // ---------------------------------------------------------------- 조절 값(시험이 바꾼다)
 
@@ -536,12 +586,23 @@ class MessagesStore(
         pendingOutgoing = emptyList()
         sendNotices = emptyMap()
         isSending = false
+        unsendingIDs = emptySet()
+        unsendDoorClosed = false
         // 내 집중은 계정의 값이다 — 남기면 다음 사람이 앞 사람의 집중으로 잠긴다(조회 순번 · 날아가는 표시는 장부째 바뀐다).
         myFocusMode = null
         // 〔WP-17〕 켜고 끄기 왕복 · 문구 · 함수 유무도 계정 세대와 함께 비운다(날아가던 답은 세대 가드가 버린다).
         focusToggleAvailable = null
         isSavingFocusMode = false
         focusModeNotice = null
+        // 〔답장〕 띠도 계정의 값이다.
+        replyDrafts = emptyMap()
+        // 〔A11〕 예약도 계정의 값이다.
+        focusScheduleAvailable = null
+        focusSchedule = null
+        focusScheduleUntil = null
+        isSavingFocusSchedule = false
+        focusScheduleNotice = null
+        focusScheduleFetchInFlight = false
         // 확성기 글·요청 id·정보도 계정에 묶인다 — 남기면 다음 사람이 앞 사람의 글을 보고 그 id 로 묻는다.
         megaphone.reset()
         megaphoneFeed.reset()
@@ -1025,6 +1086,8 @@ class MessagesStore(
     fun focusSettingsDidAppear() {
         focusModeNotice = null
         refreshMyFocusMode()
+        // 〔A11〕 '시간 정해 두기' 줄을 세울지 · 예약으로 켜졌는지(스위치가 꺼진 서버는 not_enabled → 숨김).
+        refreshFocusSchedule()
     }
 
     /**
@@ -1072,7 +1135,11 @@ class MessagesStore(
             }
             focusToggleAvailable = true
             when (RPCStatus.recognized(response.status, RPCStatusWords.setFocusMode)) {
-                RPCStatus.ok -> adoptMyFocusMode(response.focusMode ?: on)
+                RPCStatus.ok -> {
+                    adoptMyFocusMode(response.focusMode ?: on)
+                    // 〔A11〕 예약 중에 손으로 끄고 켜면 '예약으로 켜짐'이 바뀐다 — 줄 설명을 맞춘다(서버가 예약을 받을 때만).
+                    if (focusScheduleAvailable == true) refreshFocusSchedule()
+                }
                 RPCStatus.denied -> {
                     response.focusMode?.let(::adoptMyFocusMode)
                     focusModeNotice = if (on) MessagesFocusText.deniedOn else MessagesFocusText.deniedOff
@@ -1080,6 +1147,121 @@ class MessagesStore(
                 else -> focusModeNotice = MessagesFocusText.changeFailed
             }
         }
+    }
+
+    // ---------------------------------------------------------------- 〔A11〕 집중 모드 시간 정해 두기(아이폰 1.0.27 MessagesStore 와 같은 규칙)
+
+    /**
+     * 예약을 다시 읽는다 — 설정 화면이 설 때 · 집중을 켜고 끈 뒤 · 실시간 `focus_update`. 폰이 집중을 켤 수 없는 서버면 묻지 않는다.
+     * 망 · 서버 오류면 값을 바꾸지 않는다(줄을 숨기지도 세우지도 않음). 날아가는 중이면 겹쳐 띄우지 않는다.
+     */
+    fun refreshFocusSchedule() {
+        if (!canToggleFocusMode || focusScheduleFetchInFlight) return
+        focusScheduleFetchInFlight = true
+        val owner = runtime
+        val serial = owner.nextSerial()
+        val generation = context.generation
+        val service = context.service
+        scope.launch {
+            val fetched = try {
+                Result.success(context.withSessionRetry { session -> service.fetchMyFocusSchedule(session.accessToken) })
+            } catch (e: Throwable) {
+                Result.failure(e)
+            }
+            if (generation != context.generation || owner !== runtime) return@launch
+            focusScheduleFetchInFlight = false
+            if (fetched.isFailure) return@launch
+            applyFocusSchedule(fetched.getOrNull(), serial)
+        }
+    }
+
+    /** 응답 들이기: 함수 없음(null) · not_enabled · unauthorized · 모르는 status → 줄을 숨긴다. ok → 예약 · 예약으로 켜짐 · 집중 값. */
+    private fun applyFocusSchedule(response: com.yehsung.aingcheck.core.wire.models.FocusScheduleResponse?, serial: Int) {
+        if (response == null || response.status != "ok") {
+            focusScheduleAvailable = false
+            focusSchedule = null
+            focusScheduleUntil = null
+            return
+        }
+        focusScheduleAvailable = true
+        if (focusSchedule != response.schedule) focusSchedule = response.schedule
+        val until = if (response.bySchedule == true) FocusScheduleRules.parseInstant(response.until) else null
+        if (focusScheduleUntil != until) focusScheduleUntil = until
+        // 서버가 같이 준 집중 값 — 그 뒤에 띄운 조회 · 켜고 끄기의 답이 이미 들었으면 낡은 것으로 버린다.
+        val value = response.focusMode
+        if (value != null && serial > runtime.myFocusAppliedSerial) {
+            runtime.myFocusAppliedSerial = serial
+            if (myFocusMode != value) myFocusMode = value
+        }
+    }
+
+    /**
+     * 예약 저장(끄기 = enabled false, 값은 남김). 서버가 곧바로 판정한다(지금이 예약 안이면 바로 켜짐 — 응답에 실린다).
+     * true = 저장됨(화면이 닫힌다). 거절 · 실패는 [focusScheduleNotice] 한 줄 · not_enabled · 함수 없음은 줄을 숨긴다(화면도 닫힌다 — true).
+     */
+    suspend fun saveFocusSchedule(schedule: com.yehsung.aingcheck.core.wire.models.FocusSchedule): Boolean {
+        if (!canToggleFocusMode || focusScheduleAvailable != true || isSavingFocusSchedule) return false
+        if (schedule.enabled && !FocusScheduleRules.canSave(schedule)) {
+            focusScheduleNotice = if (schedule.days and FocusScheduleRules.EVERY_DAY == 0) FocusScheduleText.noDays else FocusScheduleText.invalid
+            return false
+        }
+        val owner = runtime
+        val generation = context.generation
+        val service = context.service
+        val serial = owner.nextSerial()
+        isSavingFocusSchedule = true
+        focusScheduleNotice = null
+        val response = try {
+            context.withSessionRetry { session -> service.setFocusSchedule(session.accessToken, schedule) }
+        } catch (error: Throwable) {
+            if (generation != context.generation || owner !== runtime) return false
+            isSavingFocusSchedule = false
+            if (AuthErrorRules.classify(error) != AuthErrorDisposition.cancelled) focusScheduleNotice = FocusScheduleText.saveFailed
+            return false
+        }
+        if (generation != context.generation || owner !== runtime) return false
+        isSavingFocusSchedule = false
+        return when (response?.status) {
+            "ok" -> {
+                applyFocusSchedule(response, serial)
+                true
+            }
+            "invalid" -> {
+                focusScheduleNotice = if (response.field == "p_days") FocusScheduleText.noDays else FocusScheduleText.invalid
+                false
+            }
+            "not_enabled", null -> {
+                // 스위치가 내려갔거나(또는 함수가 없다) — 줄을 숨기고 화면을 닫는다.
+                applyFocusSchedule(null, serial)
+                true
+            }
+            else -> {
+                focusScheduleNotice = FocusScheduleText.saveFailed
+                false
+            }
+        }
+    }
+
+    /** 정하는 화면을 떠났다 — 실패 문구를 걷는다. */
+    fun focusScheduleDidDisappear() {
+        focusScheduleNotice = null
+    }
+
+    /** 집중 모드 줄 설명 자리 — 예약으로 켜져 있고 끝이 아직 안 왔으면 '정한 시간이라 7:00까지 켜져 있어요', 아니면 null(지금 설명 그대로). */
+    fun focusScheduleDetail(nowSeconds: Double): String? {
+        val until = focusScheduleUntil ?: return null
+        if (focusScheduleAvailable != true || myFocusMode != true || until <= nowSeconds) return null
+        return FocusScheduleText.onBySchedule(until)
+    }
+
+    /** 지금 시계로 [focusScheduleDetail]. */
+    fun focusScheduleDetail(): String? = focusScheduleDetail(context.clock.now().timeIntervalSince1970)
+
+    /** 실시간 `focus_update` — 서버 예약이 내 집중을 켜거나 껐다. 페이로드는 믿지 않고 다시 읽는다(로그인 · 앞일 때만). */
+    fun realtimeFocusUpdate() {
+        if (!isSignedIn || !isAppActive || !canToggleFocusMode) return
+        refreshMyFocusMode()
+        if (focusScheduleAvailable == true) refreshFocusSchedule()
     }
 
     /** 서버가 답한 내 집중을 들인다 — 그 전에 띄운 조회의 답은 낡았다(`myFocusAppliedSerial` — [adoptServerSenderFocused] 와 같은 장부). */
@@ -1216,7 +1398,47 @@ class MessagesStore(
         if (isComposing || !canSend(peerID)) return false
         val validation = MessageBody.validate(draft(peerID)) as? MessageBodyValidation.ok ?: return false
         drafts = drafts + (peerID to "")
-        return performSend(validation.value, peerID, restoresDraftOnFailure = true)
+        return performSend(validation.value, peerID, restoresDraftOnFailure = true, replyTo = takeReplyDraft(peerID))
+    }
+
+    // ---------------------------------------------------------------- 〔판 16 다음 · 답장 · 계약 reply-1218/CONTRACT-reply-server.md〕
+
+    /** [답장] 메뉴 · 띠 문 — 그룹 모드 ∧ `features.chat_reply`. 꺼져 있어도 받은 답장(`reply_to`)은 그린다. */
+    val replyOn: Boolean get() = isSignedIn && context.serverGate.state.chatReplyOn
+
+    fun replyDraft(peerID: String): ChatReplyTo? = replyDrafts[peerID]?.takeIf { replyOn }
+
+    /** [답장]을 눌렀다 — 그 상대의 띠를 이 원글로 세운다(다른 글에 또 누르면 바뀐다). 문이 닫혀 있으면 아무것도 안 한다. */
+    fun startReply(peerID: String, quote: ChatReplyTo) {
+        if (!replyOn || peerID.isEmpty()) return
+        replyDrafts = replyDrafts + (peerID to quote)
+        sendNotices = sendNotices - peerID
+    }
+
+    /** 띠 ✕ — 띠만 내린다(쓰던 글은 그대로 · 보통 글로 보낸다). */
+    fun cancelReply(peerID: String) {
+        if (peerID in replyDrafts) replyDrafts = replyDrafts - peerID
+    }
+
+    /** 이 줄에 [답장]을 세우나 — 문 · 서버에 닿은 글(이력 줄은 다 닿았다) · 지운 글 자리표가 아니다. */
+    fun canReply(entry: MessageEntry): Boolean =
+        ChatReplyRules.canReply(replyOn, delivered = true, isPlaceholder = ChatUnsendRules.isPlaceholder(entry.wire.body, entry.wire.photo != null))
+
+    /** 띠에 세울 원글 요약(라벨은 원글 쓴 사람 기준 — 내 글이면 '나에게 답장'). */
+    fun quote(entry: MessageEntry): ChatReplyTo = ChatReplyRules.quote(
+        messageID = entry.id,
+        userID = if (entry.isMine) null else entry.peerUserID,
+        name = if (entry.isMine) null else entry.peerName,
+        mine = entry.isMine,
+        body = entry.wire.body,
+        hasPhoto = entry.wire.photo != null,
+    )
+
+    /** 보내는 순간 띠를 내리고 원글을 넘긴다(문이 닫혔으면 보통 글). */
+    private fun takeReplyDraft(peerID: String): ChatReplyTo? {
+        val reply = replyDrafts[peerID] ?: return null
+        replyDrafts = replyDrafts - peerID
+        return reply.takeIf { replyOn }
     }
 
     /**
@@ -1232,7 +1454,7 @@ class MessagesStore(
      */
     fun sendSticker(sticker: AingSticker, peerID: String): Boolean {
         if (!canSendSticker(peerID)) return false
-        return performSend(sticker.token, peerID, restoresDraftOnFailure = false)
+        return performSend(sticker.token, peerID, restoresDraftOnFailure = false, replyTo = takeReplyDraft(peerID))
     }
 
     /**
@@ -1244,12 +1466,12 @@ class MessagesStore(
      *  다시 보낸다 — 이 실행에서 서버가 키를 안다는 증거(`serverKnowsSendKey`)를 본 뒤에만(증거는 마지막 ok 가 정한다). ⓒ 답을 못 받고 끝난 전송은 기억했다가
      *  창 안에 같은 상대에게 같은 본문을 다시 보내면 그 키를 쓴다. 서버가 확정 답을 준 전송은 기억하지 않는다. ⓓ 말풍선 확정은 그대로 이력 재조회가 거둔다.
      */
-    private fun performSend(body: String, peerID: String, restoresDraftOnFailure: Boolean): Boolean {
+    private fun performSend(body: String, peerID: String, restoresDraftOnFailure: Boolean, replyTo: ChatReplyTo? = null): Boolean {
         val generation = context.generation
         val now = context.clock.now()
         val localID = reusableSendKey(peerID, body, now) ?: newLocalID()
         pendingOutgoing = pendingOutgoing +
-            MessagesPendingOutgoing(localID, peerID, body, now, MessagesPendingOutgoing.State.sending)
+            MessagesPendingOutgoing(localID, peerID, body, now, MessagesPendingOutgoing.State.sending, replyTo)
         sendNotices = sendNotices - peerID
         isSending = true
         val service = context.service
@@ -1259,8 +1481,10 @@ class MessagesStore(
             var cancelled = false
             var refreshesDirectory = false
             var refreshesHistory = false
+            // 〔답장〕 서버가 원글에 답할 수 없다고 했다(글은 안 들어갔다) — 띠는 내린 채, 쓴 글은 입력칸으로, '원래 글에 답할 수 없어요'.
+            var replyUnavailable = false
             suspend fun roundTrip(): Result<PokeSendResponse> = try {
-                Result.success(context.withSessionRetry { session -> service.sendMessage(session.accessToken, peerID, body, localID) })
+                Result.success(context.withSessionRetry { session -> service.sendMessage(session.accessToken, peerID, body, localID, replyTo?.messageID) })
             } catch (error: Throwable) {
                 Result.failure(error)
             }
@@ -1275,7 +1499,13 @@ class MessagesStore(
                 if (generation != context.generation) return@launch
             }
             result.fold(
-                onSuccess = { response ->
+                onSuccess = onSuccess@{ response ->
+                    if (replyTo != null && ChatReplyRules.isUnavailable(response.status)) {
+                        replyUnavailable = true
+                        notice = ChatReplyText.unavailable
+                        runtime.unconfirmedSends.removeAll { it.key == localID || (it.peerUserID == peerID && it.body == body) }
+                        return@onSuccess
+                    }
                     // 게이트가 꺼진 조립(Windows v1 동결)은 sender_focused 를 갈래가 생기기 전처럼 일반 안내로 접는다 — 동작 그대로.
                     val outcome = MessageSendOutcome.of(response).let {
                         if (!focusSendGate && it == MessageSendOutcome.SenderFocused) MessageSendOutcome.Invalid else it
@@ -1325,6 +1555,10 @@ class MessagesStore(
             pendingOutgoing = pendingOutgoing.filter { it.id != localID }
             // 되돌리는 쪽만 입력칸을 만진다. "비어 있을 때만" — 왕복 중에 새로 친 글을 실패한 옛 글이 덮으면 안 된다.
             if (restoresDraftOnFailure && draft(peerID).isEmpty()) drafts = drafts + (peerID to body)
+            // 〔답장〕 그 밖의 실패(망 · 거절)면 띠도 되돌린다(그 사이 다른 글에 [답장]을 눌렀으면 그대로). 답할 수 없는 원글이면 띠는 내린 채 — 다시 보내면 보통 글.
+            if (replyTo != null && !replyUnavailable && restoresDraftOnFailure && peerID !in replyDrafts && replyOn) {
+                replyDrafts = replyDrafts + (peerID to replyTo)
+            }
             if (!cancelled && notice != null) sendNotices = sendNotices + (peerID to notice)
             if (refreshesDirectory) refreshPeopleDirectories()
             if (refreshesHistory) requestActivityRefresh(includeHistory = true)
@@ -1496,6 +1730,7 @@ class MessagesStore(
             if (reconciled != pendingOutgoing) pendingOutgoing = reconciled
             if (!historyLoaded) historyLoaded = true
             if (historyFailed) historyFailed = false
+            historyFetchedAt = context.clock.now()
             // 새 이력 — 떠 있는 대화에 서버 기준 안 읽은 말이 있으면 올린다(새로 도착한 말 포함).
             evaluateReadMarking()
             // 📢 로 시작하는데 확성기인지 아직 모르는 받은 줄 — refresh 한 번 뒤 판정(계약 C3 경합).
@@ -1927,6 +2162,62 @@ class MessagesStore(
     fun refreshConversationAfterPokeSent(peerID: String): Job? {
         if (!isSignedIn || peerID.isEmpty() || openConversationPeerID != peerID) return null
         return scope.launch { performLoadHistory() }
+    }
+
+    // ---------------------------------------------------------------- 〔판 16 다음 · A06〕 내 글 10분 안 지우기
+
+    /** [지우기] 문 — 로그인 · 서버 `chat_unsend`(그룹 모드) · 이번 세션에 닫히지 않음. 정지 중이어도 자기 글은 지울 수 있다(계약 §2). */
+    val unsendOn: Boolean get() = isSignedIn && context.serverGate.state.chatUnsendOn && !unsendDoorClosed
+
+    /** [지우기]를 세울까 — 내 글 · 아직 안 지운 글 · 보낸 지 10분 안(시계 — 경계는 서버) · 답을 기다리는 중 아님. */
+    fun canUnsend(entry: MessageEntry): Boolean {
+        if (!unsendOn || !entry.isMine || entry.id in unsendingIDs) return false
+        if (ChatUnsendRules.isPlaceholder(entry.wire.body, entry.wire.photo != null)) return false
+        return ChatUnsendRules.isWithinWindow(
+            (entry.createdAt * 1000).toLong(), (context.clock.now().timeIntervalSince1970 * 1000).toLong(),
+        )
+    }
+
+    /**
+     * 확인 창의 [지우기]. ok → 그 말풍선을 곧바로 '지운 글이에요'로(지난 쪽에 받아 둔 같은 글도) 바꾸고 목록 미리보기를 위해 한 번 다시 읽는다 ·
+     * too_late 는 입력줄 위 한 줄 · 없는 글이면 대화를 다시 읽는다 · 함수가 없거나 꺼졌으면 [지우기]를 닫는다.
+     */
+    fun unsend(peerID: String, messageID: String): Job? {
+        if (!unsendOn || messageID in unsendingIDs) return null
+        unsendingIDs = unsendingIDs + messageID
+        val generation = context.generation
+        val service = context.service
+        return scope.launch {
+            val response = try {
+                context.withSessionRetry { s -> service.unsendMessage(s.accessToken, messageID) }
+            } catch (e: Throwable) {
+                if (generation != context.generation) return@launch
+                unsendingIDs = unsendingIDs - messageID
+                if (AuthErrorRules.classify(e) != AuthErrorDisposition.cancelled) noteSendNotice(peerID, ChatUnsendText.failed)
+                return@launch
+            }
+            if (generation != context.generation) return@launch
+            unsendingIDs = unsendingIDs - messageID
+            when (ChatUnsendRules.outcome(response?.status, serverMissing = response == null)) {
+                ChatUnsendRules.Outcome.replaced -> {
+                    val body = response?.body?.takeIf { it.isNotEmpty() } ?: ChatUnsendText.placeholder
+                    history = history.map { if (it.id == messageID) MessageEntry(it.wire.copy(body = body, photo = null)) else it }
+                    olderPages = olderPages.mapValues { (_, rows) -> rows.map { if (it.id == messageID) it.copy(body = body, photo = null) else it } }
+                    reactions.forget(messageID)
+                    requestActivityRefresh(includeHistory = true)
+                }
+                ChatUnsendRules.Outcome.tooLate -> noteSendNotice(peerID, ChatUnsendText.tooLate)
+                ChatUnsendRules.Outcome.reload -> requestActivityRefresh(includeHistory = true)
+                ChatUnsendRules.Outcome.closeDoor -> unsendDoorClosed = true
+                ChatUnsendRules.Outcome.failed -> noteSendNotice(peerID, ChatUnsendText.failed)
+            }
+        }
+    }
+
+    /** 〔A06〕 실시간 'message_update'(상대가 · 내 다른 기기가 글을 지웠다) — 열린 대화와 목록을 다시 읽는다(페이로드는 믿지 않는다). */
+    fun realtimeMessageUpdate() {
+        if (!isSignedIn || !isAppActive) return
+        requestActivityRefresh(includeHistory = openConversationPeerID != null)
     }
 
     // ---------------------------------------------------------------- 실시간 핸들러(폰 실시간 러너가 부른다)

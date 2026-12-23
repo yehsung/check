@@ -189,7 +189,8 @@ class ChessPhoneRulesTest {
         assertTrue(state.isFlagOverdue(SwiftDate(105.5), graceSeconds = 2.0))
         assertFalse(state.copy(whiteGraceMs = null).isFlagOverdue(SwiftDate(105.5), graceSeconds = 2.0))
         assertFalse(state.isFlagOverdue(SwiftDate(105.0), graceSeconds = 2.0), "부등호가 서버(`>`)와 다르다")
-        assertEquals(1.5, ChessStore.statePollSeconds(subscribed = true))
-        assertEquals(1.0, ChessStore.statePollSeconds(subscribed = false))
+        // 깃발(105초)까지 30초가 안 남았으니 구독 중에도 1.5초 — 늦추는 조건은 ChessStatePollTest 가 잰다.
+        assertEquals(1.5, ChessStore.statePollSeconds(subscribed = true, flagAt = clock.deadline, now = SwiftDate(100.0)))
+        assertEquals(1.0, ChessStore.statePollSeconds(subscribed = false, flagAt = clock.deadline, now = SwiftDate(100.0)))
     }
 }

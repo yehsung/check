@@ -84,6 +84,8 @@ object TugNoticeText {
     const val resignWarningStake = "기권하면 판돈을 잃어요"
     const val resignWarningFree = "기권하면 이 판은 진 것으로 남아요"
     fun resignWarning(stake: Long?): String = if ((stake ?: 0) > 0) resignWarningStake else resignWarningFree
+    /** 기권 확인 시트 제목(아이폰 GamesTugPhoneText.resignConfirm). */
+    const val resignConfirm = "기권할까요?"
     const val confirmResign = "기권하기"
     const val keepPlaying = "계속하기"
     fun pullCount(power: Int): String = "영차 $power"
@@ -117,7 +119,39 @@ object TugNoticeText {
         TugEndReason.abandoned -> "상대가 떠났어요"
         TugEndReason.noShow -> "둘 다 준비하지 않아 무효가 됐어요(루비는 돌려받아요)"
         TugEndReason.void -> "판이 무효가 됐어요(루비는 돌려받아요)"
+        TugEndReason.rounds -> when (won) {
+            null -> "이긴 판 수가 같아 비겼어요(루비는 돌려받아요)"
+            true -> "세 판 가운데 더 많이 이겼어요"
+            false -> "상대가 세 판 가운데 더 많이 이겼어요"
+        }
         TugEndReason.unknown -> ""
+    }
+
+    /** 세 판 두 판 — '2판째' · 점수 '1 : 0'(내 쪽 먼저) · 판 사이 한 줄(맥 TugNoticeText 와 같은 글). */
+    /** 박자 하나의 힘 글(아잉이 머리 위 — 디자인 확정 #d_GyLV4nDDYMBE ⑦ "+3 딱!" "+2" "+1 늦음" "놓침"). 아이폰 · 맥과 같은 글. */
+    fun powerLabel(hit: Int?, extra: Int): String {
+        val power = TugRules.power(hit, extra)
+        return when (TugRules.grade(hit, extra)) {
+            TugRules.Grade.miss -> "놓침"
+            TugRules.Grade.slip -> if (power > 0) "+$power 미끄러짐" else "미끄러짐"
+            TugRules.Grade.great -> "+$power 딱!"
+            TugRules.Grade.good -> "+$power"
+            TugRules.Grade.ok -> "+$power " + (if ((hit ?: 0) > 0) "늦음" else "빠름")
+        }
+    }
+    /** 위 막대 아래 한 줄 · 박자 점 줄 글 · '세 판 중 n판' · 바닥 가운데 선. */
+    const val ribbonHint = "리본을 내 선까지 끌어오면 이 판 이겨요"
+    fun beatsHit(hit: Int, total: Int): String = "박자 맞춤 $hit/$total"
+    fun roundOf(n: Int, rounds: Int): String = if (rounds > 1) "세 판 중 ${n}판" else ""
+    const val center = "가운데"
+
+    fun roundLabel(n: Int): String = "${n}판째"
+    fun roundScore(my: Int, opponent: Int): String = "$my : $opponent"
+    fun roundBreakLine(outcome: TugOutcome?): String = when (outcome) {
+        TugOutcome.win -> "이번 판은 이겼어요"
+        TugOutcome.loss -> "이번 판은 졌어요"
+        TugOutcome.draw -> "이번 판은 비겼어요"
+        null -> ""
     }
     fun rubyDelta(delta: Long): String = if (delta > 0) "+${delta}루비" else if (delta < 0) "${delta}루비" else ""
 
@@ -157,6 +191,7 @@ object TugNoticeText {
         // 〔판 14 · CONTRACT-GGL §4-1〕 내가 막힘 = 이름 모를 때의 한 줄(스토어 notice 가 내 blocked_games 의 이름으로 바꾸고 막힘을 다시 읽는다) ·
         //   상대가 막힘 = 그룹 이름 · 까닭을 넣지 않는다.
         TugRPCStatus.gameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback
+        TugRPCStatus.gameOff -> com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.off
         TugRPCStatus.targetGameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.targetBlocked
     }
 }

@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameCanvas
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillCourse
 import com.yehsung.aingcheck.core.stores.games.DuelGroupText
 import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
 import com.yehsung.aingcheck.core.stores.games.GamesBusyText
@@ -638,7 +639,7 @@ internal fun HillDuelCharacterFace(characterID: String, size: Dp, ring: Color, m
 private fun HillDuelStage(duel: HillDuelStore, shot: HillDuelSnapshot, art: MiniGameArt, modifier: Modifier) {
     val text = rememberHillTextKit()
     val match = duel.match
-    val game = duel.game ?: remember(match?.seed) { HillGame((match?.seed ?: 1L).toULong(), HillGame.Mode.duelStandard) }
+    val game = duel.game ?: remember(match?.seed) { HillGame((match?.seed ?: 1L).toULong(), HillGame.Mode.duelStandard, HillCourse.current) }
     val pose = duel.ghost.pose()
     val name = match?.opponentName ?: HillDuelNoticeText.someone
     val mascot = art.flappySide

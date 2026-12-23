@@ -359,7 +359,9 @@ private fun RobotMatch(chess: ChessStore, chrome: ChessRobotChrome, state: Chess
                 BoardButton(ChessPhoneText.resign, kind = BoardButtonKind.Destructive, fillsWidth = true) { state.confirmsResign = true }
             }
             if (chrome.canRestart) {
-                BoardButton(ChessPhoneText.robotRematch, kind = BoardButtonKind.Filled, fillsWidth = true) { chess.restartAIMatch() }
+                if (!com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff.current) {
+                    BoardButton(ChessPhoneText.robotRematch, kind = BoardButtonKind.Filled, fillsWidth = true) { chess.restartAIMatch() }
+                }
                 BoardButton(ChessPhoneText.backToLobby, kind = BoardButtonKind.Gray, fillsWidth = true) { chess.backToLobby(); state.robotScreenOpen = false }
             }
         }

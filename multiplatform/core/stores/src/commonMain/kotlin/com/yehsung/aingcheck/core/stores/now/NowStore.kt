@@ -245,7 +245,33 @@ class NowStore(
     /** 서버에 폰 근무 함수가 있다(PGRST202 를 받으면 이 세대 동안 false — 버튼을 숨긴다). */
     var phoneWorkAvailable: Boolean by mutableStateOf(true)
     var isWorkBusy: Boolean by mutableStateOf(false)
-    var workNotice: String? by mutableStateOf(null)
+    /**
+     * 근무 단추 아래 안내. 〔판 16 · 12-18 7번〕 세울 때의 근무 상태와 KST 날짜를 함께 기억해, 상태가 바뀌거나 날짜가 넘어가면 보이지 않는다
+     * ([NowWorkNoticeRules] — 글로 상태를 고른다. 실패 글처럼 글로 못 고르면 [setWorkNotice] 로 상태를 준다).
+     */
+    var workNotice: String?
+        get() {
+            val text = workNoticeText ?: return null
+            return text.takeIf { NowWorkNoticeRules.visible(workNoticeOpen, workNoticeDay, workNoticeSeenOpen, isMyWorkOpen, noticeDay()) }
+        }
+        set(value) = setWorkNotice(value, value?.let(NowWorkNoticeRules::expectedOpen))
+
+    private var workNoticeText: String? by mutableStateOf(null)
+    private var workNoticeOpen: Boolean? by mutableStateOf(null)
+    private var workNoticeDay: String? by mutableStateOf(null)
+    private var workNoticeSeenOpen: Boolean by mutableStateOf(false)
+
+    /** 안내를 세운다 — [whileWorking] 은 이 글이 맞는 근무 상태(null = 가리지 않음). */
+    fun setWorkNotice(text: String?, whileWorking: Boolean?) {
+        workNoticeText = text
+        workNoticeOpen = if (text == null) null else whileWorking
+        workNoticeDay = if (text == null) null else noticeDay()
+        workNoticeSeenOpen = isMyWorkOpen
+    }
+
+    private fun noticeDay(): String = com.yehsung.aingcheck.core.stores.messages.MessagesTime.localDate(
+        context.clock.now().timeIntervalSince1970, com.yehsung.aingcheck.core.stores.messages.MessagesTime.kst,
+    ).toString()
 
     /** 폰 RPC 가 알려 준 내 열린 세션. 근무 중이 아니면 null. */
     var phoneSession: NowPhoneSession? by mutableStateOf(null)
@@ -1092,6 +1118,19 @@ class NowStore(
         get() {
             pendingWork?.let { return it.working }
             return serverSaysWorking
+        }
+
+    /**
+     * 〔판 16 · 13번〕 근무가 저절로 끝났으면 '언제 · 왜' 한 줄(근무 단추 아래). 근무 중(누른 근무 포함)이면 없다 — 다시 시작하면 사라지고,
+     * 서버가 null 을 주면(12시간 · 손으로 끝냄) 사라진다. 시각을 못 읽으면 그리지 않는다(시각 없는 '자동 종료'는 말하지 않는다).
+     */
+    val autoEndLine: String?
+        get() {
+            if (isMyWorkOpen) return null
+            val last = myWork?.lastAutoEnd ?: return null
+            val reason = last.reason?.takeIf { it.isNotBlank() } ?: return null
+            val at = last.endedAt?.let(com.yehsung.aingcheck.core.wire.SwiftISO8601::parse) ?: return null
+            return NowText.autoEnded(reason, NowFormat.clockTime(at))
         }
 
     /** 받은 값만 볼 때 근무 중인가([isMyWorkOpen] 에서 누른 근무를 뺀 것). */

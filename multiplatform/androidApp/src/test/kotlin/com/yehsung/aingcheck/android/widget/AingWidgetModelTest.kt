@@ -71,10 +71,71 @@ class AingWidgetModelTest {
         assertEquals(120, newWeek.todaySeconds)
         assertEquals(0, AingWidgetMe(idle, beforeMonday, monday.addingTimeInterval(120.0)).weekSeconds)
 
+        // 〔판 16 · 12-18 5번〕 맥 · PC(모름) 근무는 스냅숏 + 2시간 30분에서 멈춘다(예전 12시간).
         val dayStart = TeamWeeklyGoal.koreanDayStart(now)
-        val old = AingWidgetMe(me(true, at(-1_000.0), 1_000, 1_000), dayStart.addingTimeInterval(60.0), dayStart.addingTimeInterval(60.0 + 13 * 3_600))
-        assertFalse("12시간 넘은 스냅숏을 계속 셌다", old.isTicking)
-        assertEquals("12시간 지점에서 멈춘다", 1_000 + 12 * 3_600, old.todaySeconds)
+        val old = AingWidgetMe(me(true, at(-1_000.0), 1_000, 1_000), dayStart.addingTimeInterval(60.0), dayStart.addingTimeInterval(60.0 + 3 * 3_600))
+        assertFalse("2시간 30분 넘은 스냅숏을 계속 셌다", old.isTicking)
+        assertTrue("멈춤 때를 지났다", old.isExpired)
+        assertEquals("2시간 30분 지점에서 멈춘다", 1_000 + 9_000, old.todaySeconds)
+    }
+
+    /** 〔판 16 · 12-18 5번 · #d_MLDlyb896lxD〕 근무가 끝났을 수 있는 때 — 폰 근무는 다음 확인 + 10분(tickUntil), 맥 · 모름은 2시간 30분. */
+    @Test
+    fun meStopsWhenTheWorkMayHaveEnded() {
+        fun phone(until: SwiftDate?) = AingWidgetInput.Me(true, at(-600.0), 600, 600, 40, AingWidgetInput.WorkState.working, tickUntil = until)
+        val soon = phone(at(3_600.0))
+        val before = AingWidgetMe(soon, now, at(1_800.0))
+        assertTrue(before.isTicking && !before.isExpired)
+        assertEquals(2_400, before.todaySeconds)
+        val after = AingWidgetMe(soon, now, at(3_601.0))
+        assertTrue("폰 근무는 tickUntil 에서 멈춘다", !after.isTicking && after.isExpired)
+        assertEquals("그 지점까지 센 값", 600 + 3_600, after.todaySeconds)
+        assertNull(after.timerStart(at(3_601.0)))
+        // 너무 먼 tickUntil 은 12시간으로 자르고, 스냅숏보다 앞선 값은 스냅숏 시각.
+        assertEquals(now.addingTimeInterval(12 * 3_600.0), AingWidgetMe.stopAt(phone(at(40 * 3_600.0)), now))
+        assertEquals(now, AingWidgetMe.stopAt(phone(at(-60.0)), now))
+        assertEquals("tickUntil 없으면 2시간 30분", now.addingTimeInterval(9_000.0), AingWidgetMe.stopAt(phone(null), now))
+        // 근무 안 함은 멈춤이 뜻이 없다.
+        assertFalse(AingWidgetMe(me(false, null, 100, 100), now, at(20 * 3_600.0)).isExpired)
+    }
+
+    @Test
+    fun expiredAndStaleFacesSayReopen() {
+        val input = AingWidgetInput(
+            generatedAt = now,
+            me = me(true, at(-600.0), 600, 600, status = AingWidgetInput.WorkState.working),
+            working = listOf(AingWidgetInput.Person("민트", "seoul", true, at(-60.0))),
+        )
+        val faces = AingWidgetSnapshotFaces { input }
+        fun ms(d: SwiftDate) = (d.timeIntervalSince1970 * 1000).toLong()
+        val fresh = faces.myToday(ms(at(600.0))) as MyTodayFace.Me
+        assertFalse(fresh.isExpired)
+        assertEquals(ms(at(600.0)) - 1_200_000L, fresh.timerStartEpochMillis)
+        val late = faces.myToday(ms(at(9_000.0))) as MyTodayFace.Me
+        assertTrue(late.isExpired)
+        assertNull("멈춘 시계 — 스스로 흐르지 않는다", late.timerStartEpochMillis)
+        assertEquals("멈춘 값은 시간·분", "2시간 40분", late.todayText)
+        assertTrue(faces.workingNow(ms(at(8_999.0))) is WorkingNowFace.People)
+        assertEquals(WorkingNowFace.Message(AingWidgetText.reopenToRefresh), faces.workingNow(ms(at(9_000.0))))
+        assertEquals("앱을 열면 새로 받아요", AingWidgetText.reopenToRefresh)
+    }
+
+    @Test
+    fun refreshPlanPicksTheNextMoment() {
+        val midnight = TeamWeeklyGoal.koreanDayStart(now).addingTimeInterval(86_400.0)
+        val ticking = AingWidgetInput(generatedAt = now, me = me(true, at(-600.0), 600, 600, status = AingWidgetInput.WorkState.working))
+        assertEquals("세는 중이면 1분 뒤", at(60.0), AingWidgetRefreshPlan.next(AingWidgetKind.MyToday, ticking, now))
+        assertEquals("멈춤 때가 더 가까우면 그때", at(9_000.0), AingWidgetRefreshPlan.next(AingWidgetKind.MyToday, ticking, at(8_990.0)))
+        assertEquals("멈춘 뒤에는 자정", TeamWeeklyGoal.koreanDayStart(at(9_100.0)).addingTimeInterval(86_400.0), AingWidgetRefreshPlan.next(AingWidgetKind.MyToday, ticking, at(9_100.0)))
+        val frozen = ticking.copy(me = me(true, null, 600, 600, status = AingWidgetInput.WorkState.disconnected))
+        assertEquals("끊긴 근무는 멈춤 때 · 자정만", minOf(at(9_000.0), midnight), AingWidgetRefreshPlan.next(AingWidgetKind.MyToday, frozen, now))
+        assertNull("아직 모름", AingWidgetRefreshPlan.next(AingWidgetKind.MyToday, AingWidgetInput(generatedAt = now), now))
+
+        val people = AingWidgetInput(generatedAt = now, working = listOf(AingWidgetInput.Person("민트", null, true, at(-60.0))))
+        assertEquals(at(60.0), AingWidgetRefreshPlan.next(AingWidgetKind.WorkingNow, people, now))
+        assertEquals("빈 명단은 낡는 때만", at(9_000.0), AingWidgetRefreshPlan.next(AingWidgetKind.WorkingNow, people.copy(working = emptyList()), now))
+        assertNull("이미 낡았다", AingWidgetRefreshPlan.next(AingWidgetKind.WorkingNow, people, at(9_000.0)))
+        assertNull("할 일 · 리밋은 걸지 않는다", AingWidgetRefreshPlan.next(AingWidgetKind.Todos, people, now))
     }
 
     @Test

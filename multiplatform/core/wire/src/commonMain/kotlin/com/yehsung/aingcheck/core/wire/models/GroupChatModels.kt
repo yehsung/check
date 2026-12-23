@@ -42,6 +42,8 @@ data class GroupChatSendResponse(
      * 상태값은 빈 배열. 안드로이드는 ok 뒤 첫 쪽을 다시 받아 그 줄로 칠하므로 읽기만 한다. Swift 공용 층에는 아직 없다(Kotlin 먼저).
      */
     val mentions: List<GroupChatMention> = emptyList(),
+    /** 〔판 16 다음 · 답장 계약 §1〕 ok · 멱등 재생 응답의 원글 요약(답장이 아니면 null). */
+    val replyTo: ChatReplyTo? = null,
 ) {
     /** 사진 거절 사유(칸이 없으면 null — 옛 서버). Swift `GroupChatSendResponse.photoRefusal` 과 같은 계산 칸(덤프에 안 실린다 — 뒷받침 칸 없음). */
     val photoRefusal: GroupChatPhotoRefusal? get() = GroupChatPhotoRefusal.of(reason, retryAfterSeconds)
@@ -57,6 +59,7 @@ data class GroupChatSendResponse(
                 reason = c.lossyString("reason"),
                 retryAfterSeconds = c.lossyLong("retry_after_seconds"),
                 mentions = c.lossyRows("mentions", GroupChatMention.serializer()).orEmpty(),
+                replyTo = c.lossy("reply_to", ChatReplyTo.serializer()),
             )
         }
     }
@@ -162,6 +165,8 @@ data class GroupChatMessage(
     val reactions: List<ChatReaction> = emptyList(),
     /** 〔판 13 · A46〕 가린 까닭: `leader`(그룹장 · 부그룹장) · `admin`(운영자) · 안 가린 글은 null. 옛 서버도 null(= 운영자 문구). */
     val hiddenKind: String? = null,
+    /** 〔판 16 다음 · 답장 계약 §2〕 답장이면 원글 요약(아니면 null — 옛 서버 · 보통 글 · 지운/가린 답장 글). 원글 id 는 숫자 글자다. */
+    val replyTo: ChatReplyTo? = null,
 ) {
     val id: Long get() = messageId
 
@@ -181,6 +186,7 @@ data class GroupChatMessage(
                 mentionsMe = c.lossyBool("mentions_me"),
                 reactions = c.lossyRows("reactions", ChatReaction.serializer()).orEmpty(),
                 hiddenKind = c.lossyString("hidden_kind"),
+                replyTo = c.lossy("reply_to", ChatReplyTo.serializer()),
             )
         }
     }
@@ -307,6 +313,8 @@ data class TeamChatSendRequest(
     @SerialName("p_body") val pBody: String,
     @SerialName("p_client_message_id") val pClientMessageId: String,
     @SerialName("p_mentions") val pMentions: List<String>? = null,
+    /** 〔판 16 다음 · 답장 계약 §1〕 원글 id(bigint) — 답장일 때만 키를 싣는다(null 이면 키째 빠짐). */
+    @SerialName("p_reply_to") val pReplyTo: Long? = null,
 )
 
 /**
@@ -324,6 +332,8 @@ data class TeamChatSendPhotoRequest(
     val pHeight: Long,
     val pBody: String?,
     val pClientMessageId: String,
+    /** 〔판 16 다음 · 답장〕 원글 id(bigint) — 답장일 때만 키를 싣는다. */
+    val pReplyTo: Long? = null,
 ) {
     object Serializer : KSerializer<TeamChatSendPhotoRequest> {
         override val descriptor: SerialDescriptor = buildClassSerialDescriptor("TeamChatSendPhotoRequest")
@@ -336,7 +346,10 @@ data class TeamChatSendPhotoRequest(
                         "p_width" to JsonPrimitive(value.pWidth),
                         "p_height" to JsonPrimitive(value.pHeight),
                         "p_client_message_id" to JsonPrimitive(value.pClientMessageId),
-                    ).apply { value.pBody?.let { put("p_body", JsonPrimitive(it)) } },
+                    ).apply {
+                        value.pBody?.let { put("p_body", JsonPrimitive(it)) }
+                        value.pReplyTo?.let { put("p_reply_to", JsonPrimitive(it)) }
+                    },
                 ),
             )
         }

@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,12 @@ import com.yehsung.aingcheck.core.rules.insights.WorkDailyGrid
 import com.yehsung.aingcheck.core.rules.insights.WorkRhythmHeatmap
 import com.yehsung.aingcheck.core.stores.me.MeGrassAxis
 import com.yehsung.aingcheck.core.stores.me.MeStore
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Box
+import com.yehsung.aingcheck.core.stores.me.MeWorkSpan
+import com.yehsung.aingcheck.core.stores.me.MeWorkSpanText
+import com.yehsung.aingcheck.core.stores.me.MeGrassSpanToggle
 import com.yehsung.aingcheck.core.stores.me.MeText
 import com.yehsung.aingcheck.core.stores.me.loadRecords
 import com.yehsung.aingcheck.core.wire.SwiftDate
@@ -154,6 +161,11 @@ object GrassDetailTags {
     /** 〔새 디자인 2단계〕 근무 축 맨 아래 지난주 회고 · 근무 리듬 카드. */
     const val RECORDS = "grass-records"
     fun row(week: Int) = "grass-row:$week"
+    /** 〔B47〕 값 막대가 펼쳐졌을 때 그날 근무 구간 목록 · 줄. */
+    const val SPANS = "grass-spans"
+    fun span(index: Int) = "grass-span:$index"
+    /** 〔B47〕 여섯 넘은 날의 마지막 줄 '외 N개'. */
+    const val SPAN_OVERFLOW = "grass-span-overflow"
 }
 
 /**
@@ -174,6 +186,8 @@ fun GrassDetailScreen(store: MeStore, initialAxis: MeGrassAxis, scope: Coroutine
     var selWeek by rememberSaveable { mutableStateOf(opening?.week ?: -1) }
     var selDay by rememberSaveable { mutableStateOf(opening?.weekday ?: -1) }
     var selectedWindow by rememberSaveable { mutableStateOf(work.weekStart) }
+    // 〔B47〕 값 막대 펼침(그날 근무 구간). 들어올 때(자동 선택)는 접혀 있다 · 날짜 칸을 누르면 펼치고 같은 칸을 다시 누르면 접는다 · ‹ › 는 그대로.
+    var spansExpanded by rememberSaveable { mutableStateOf(false) }
     // 낡은 선택 가드: 주가 넘어가면 같은 (주, 요일)이 다른 날을 가리킨다 — 창이 바뀌면 오늘로 다시 고른다(저장 상태로 복원된 같은 창은 그대로).
     LaunchedEffect(work.weekStart, work.days) {
         if (selectedWindow == work.weekStart && selWeek in 0 until work.weeks) return@LaunchedEffect
@@ -181,6 +195,7 @@ fun GrassDetailScreen(store: MeStore, initialAxis: MeGrassAxis, scope: Coroutine
         selWeek = latest?.week ?: -1
         selDay = latest?.weekday ?: -1
         selectedWindow = work.weekStart
+        spansExpanded = false
     }
     val selection = if (selWeek >= 0 && selDay >= 0) GrassCell(selWeek, selDay) else null
     val tokenUsable = GrassDetailRules.tokenUsable(store.showsTokenGrid, work, token)
@@ -216,6 +231,8 @@ fun GrassDetailScreen(store: MeStore, initialAxis: MeGrassAxis, scope: Coroutine
                             onSelect = { d ->
                                 // 미래 칸 탭은 선택을 유지한다(고정 막대가 비면 조준점이 흔들린다 — 맥이 미래 칸 호버를 무시하는 것과 같은 규칙).
                                 if (GrassDetailRules.level(MeGrassAxis.work, work, token, week, d) != null) {
+                                    val hasSpans = store.workSpansByDay[work.date(week, d)].orEmpty().isNotEmpty()
+                                    spansExpanded = MeGrassSpanToggle.expanded(GrassCell(week, d), selection, spansExpanded, hasSpans)
                                     selWeek = week
                                     selDay = d
                                 }
@@ -257,6 +274,10 @@ fun GrassDetailScreen(store: MeStore, initialAxis: MeGrassAxis, scope: Coroutine
                             )
                         }
                     }
+                    if (spansExpanded) {
+                        val day = work.date(selection.week, selection.weekday)
+                        GrassSpanList(store.workSpansByDay[day].orEmpty(), day)
+                    }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(GrassDetailText.emptyBar(phase), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
@@ -267,6 +288,49 @@ fun GrassDetailScreen(store: MeStore, initialAxis: MeGrassAxis, scope: Coroutine
             IconButton(onClick = { forward?.let { selWeek = it.week; selDay = it.weekday } }, enabled = forward != null, modifier = Modifier.testTag(GrassDetailTags.STEP_FORWARD)) {
                 AingIcon(AppIcon.ChevronRight, contentDescription = MeText.grassStepForward, tint = if (forward != null) colors.accent else colors.label3)
             }
+        }
+    }
+}
+
+/**
+ * 〔판 16 다음 · 미룬 B47 · 글은 맥 WorkDaySegmentText〕 그날 구간: 얇은 구분선 아래 '09:12 – 12:40' 한 줄씩(시작 순) · 저절로 끝난 구간만 같은 줄 뒤에 흐린 까닭.
+ * 360dp·큰 글자에서 한 줄에 안 들어가면 까닭만 다음 줄로 내린다(글은 그대로). 여섯 넘으면 다섯 줄 + '외 N개'.
+ * 어느 기기였는지는 보이지 않는다. 근무가 없는 날은 아무것도 안 그린다(값 줄이 이미 '근무 없음'). [dayStart] = 그 칸 날의 KST 0시.
+ */
+@Composable
+private fun GrassSpanList(spans: List<MeWorkSpan>, dayStart: Double) {
+    if (spans.isEmpty()) return
+    val colors = AingTheme.colors
+    val (shown, folded) = MeWorkSpanText.shown(spans)
+    val lineStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    Column(Modifier.fillMaxWidth().testTag(GrassDetailTags.SPANS)) {
+        Box(Modifier.padding(top = AingDimens.space2, bottom = AingDimens.space1).fillMaxWidth().height(0.5.dp).background(colors.separator))
+        shown.forEachIndexed { index, span ->
+            val reason = MeWorkSpanText.reason(span.autoClosedReason)
+            FlowRow(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 3.dp)
+                    .clearAndSetSemantics {
+                        contentDescription = listOfNotNull(MeWorkSpanText.spoken(span, dayStart), reason).joinToString(", ")
+                        testTag = GrassDetailTags.span(index)
+                    },
+                horizontalArrangement = Arrangement.spacedBy(AingDimens.space2),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(MeWorkSpanText.range(span, dayStart), style = lineStyle, color = colors.label, softWrap = false)
+                if (reason != null) {
+                    Text(reason, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal), color = colors.label2)
+                }
+            }
+        }
+        if (folded > 0) {
+            Text(
+                MeWorkSpanText.overflow(folded),
+                style = lineStyle,
+                color = colors.label,
+                modifier = Modifier.padding(vertical = 3.dp).testTag(GrassDetailTags.SPAN_OVERFLOW),
+            )
         }
     }
 }

@@ -49,7 +49,7 @@ class PhoneMegaphoneDesignDesktopTest {
         WP14Scenes.store(groups = WP14Scenes.twoGroups(second), select = "g-2", draft = "오늘 저녁 8시에 그룹 대항 오목 한 판 해요!")
 
     private fun feedStore(ownerOfSecond: Boolean) = WP14Scenes.store(
-        groups = listOf(WP14Scenes.group("g-1", "소마 15기"), WP14Scenes.group("g-2", "주말 스터디", role = if (ownerOfSecond) "owner" else "member")),
+        groups = listOf(WP14Scenes.group("g-1", "호두 연구소"), WP14Scenes.group("g-2", "주말 스터디", role = if (ownerOfSecond) "owner" else "member")),
         select = "g-2",
         feed = listOf(
             WP14Scenes.feedRow("x1", 12, "g-2", name = "민트"),

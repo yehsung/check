@@ -127,7 +127,7 @@ class ShellNavigationTest {
     @Test
     fun inviteLinkWhileSignedOutOpensTheJoinSheetAfterSignIn() {
         app.container.setPlaceholderPhase(ShellPhase.SIGNED_OUT)
-        ActivityScenario.launch<MainActivity>(deepLink("https://aing-check.vercel.app/g/K7Q2M9XA/?utm=kakao")).use {
+        ActivityScenario.launch<MainActivity>(deepLink("https://aing-check.com/g/K7Q2M9XA/?utm=kakao") /* 판 16 새 주소 — 옛 주소는 RouteIntentsTest */).use {
             compose.onNodeWithTag("placeholder:로그인").assertExists()
             compose.waitUntil { app.container.visibleRoute.route.value == null }
             app.container.setPlaceholderPhase(ShellPhase.SIGNED_IN)

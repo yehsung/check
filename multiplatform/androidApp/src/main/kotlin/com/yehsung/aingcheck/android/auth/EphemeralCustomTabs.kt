@@ -94,7 +94,7 @@ object EphemeralCustomTabs {
     /** 브라우저를 묻는 주소(가져오지 않는다 — 누가 https 를 받는지만 본다). */
     internal const val PROBE_URL = "https://example.invalid/"
 
-    private fun queryActivities(pm: PackageManager, intent: Intent, flags: Int): List<ResolveInfo> = try {
+    internal fun queryActivities(pm: PackageManager, intent: Intent, flags: Int): List<ResolveInfo> = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(flags.toLong()))
         } else {
@@ -105,7 +105,7 @@ object EphemeralCustomTabs {
         emptyList()
     }
 
-    private fun queryServices(pm: PackageManager, intent: Intent): List<ResolveInfo> = try {
+    internal fun queryServices(pm: PackageManager, intent: Intent): List<ResolveInfo> = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pm.queryIntentServices(intent, PackageManager.ResolveInfoFlags.of(0))
         } else {
@@ -116,7 +116,7 @@ object EphemeralCustomTabs {
         emptyList()
     }
 
-    private fun resolveActivity(pm: PackageManager, intent: Intent): ResolveInfo? = try {
+    internal fun resolveActivity(pm: PackageManager, intent: Intent): ResolveInfo? = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pm.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
         } else {

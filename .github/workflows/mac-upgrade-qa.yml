@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: ['brew', 'untrusted', 'move', 'fresh']
+        mode: ['fixed', 'overlay', 'unit']
     runs-on: macos-26
     timeout-minutes: 75
     steps:
@@ -34,6 +34,18 @@ jobs:
             bash scripts/build-local.sh > "$OUT/build-off.log" 2>&1 || { tail -30 "$OUT/build-off.log"; exit 1; }; ditto dist/aing-check.app "$APPS/off.app"
             cp "$RUNNER_TEMP/on.swift" "$F"
             bash scripts/build-local.sh > "$OUT/build-on.log" 2>&1 || { tail -30 "$OUT/build-on.log"; exit 1; }; ditto dist/aing-check.app "$APPS/on.app"
+          fi
+          if [ "${{ matrix.mode }}" = fixed ]; then
+            export APPS="$RUNNER_TEMP/apps" CHECK_SUPABASE_ANON_KEY=qa-not-a-key; mkdir -p "$APPS"
+            sed -i '' 's/ --arch arm64 --arch x86_64//' scripts/build-local.sh   # 시험용은 이 러너에서만 돈다
+            bash scripts/build-local.sh > "$OUT/build-on.log" 2>&1 || { tail -30 "$OUT/build-on.log"; exit 1; }; ditto dist/aing-check.app "$APPS/on.app"
+          fi
+          if [ "${{ matrix.mode }}" = unit ]; then   # 업데이트·옮기기 시험만. 가짜 도구로 도는 시험이지만 운영 서버 이름도 막아 둔다
+            printf '127.0.0.1 %s\n::1 %s\n' xfnhfjvubetkdnfkfljg.supabase.co xfnhfjvubetkdnfkfljg.supabase.co | sudo tee -a /etc/hosts > /dev/null; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
+            FREE="$(grep -oE '^func [A-Za-z0-9_]+' Tests/checkTests/CheckUpdateCheckTests.swift | cut -c6- | paste -sd'|' -)"
+            swift build --build-tests > "$OUT/build-tests.log" 2>&1 || { grep -E 'error:' "$OUT/build-tests.log" | head -20; exit 1; }
+            rc=0; swift test --skip-build --no-parallel --filter "V0361UpdatePrefetchTests|MoveToApplicationsTests|V0407UpdateResumeTests|V0351MacAppStoreEditionTests|checkTests\.($FREE)\(" > "$OUT/unit.log" 2>&1 || rc=$?
+            grep -E '^✘|Test run with' "$OUT/unit.log" | tail -40 || true; exit $rc
           fi
           bash qa/mac-upgrade/run.sh "${{ matrix.mode }}" 0.4.11 0.4.12 156
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

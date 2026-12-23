@@ -106,7 +106,7 @@ enum CheckPlaySanta {
 
     private static let script = """
     JSON.stringify((function(){if(!window.__xg)return {phase:'loading'};var s=__xg.st(),u=__xg.ui(),c=__xg.clr(),n=__xg.stats();\
-    return {phase:s.phase,clk:s.clk,hp:s.hp,max:s.max,ph:s.ph,hearts:s.hearts,ft:s.ft,bx:s.bx,plx:s.plx,shield:s.shield,\
+    return {phase:s.phase,clk:s.clk,hp:s.hp,max:s.max,ph:s.ph,hearts:s.hearts,ft:s.ft,bx:s.bx,plx:s.plx,shield:s.shield,rage:s.rage,v:__xg.touch().vx,\
     paused:__xg.paused(),shots:n.shots,hits:n.hits,clr:(c&&c.status)||'',tries:__xg.tries(),scr:u.scr||'',geo:u.geo||{},skill:u.skill};})())
     """
 
@@ -170,6 +170,7 @@ enum CheckPlaySanta {
             "shots=\(Int(n("shots")))", "hits=\(Int(n("hits")))", "tries=\(Int(n("tries")))",
             "clr=\(o["clr"] as? String ?? "")", "scr=\(o["scr"] as? String ?? "")",
             "clk=\(String(format: "%.2f", n("clk")))", "ft=\(String(format: "%.2f", n("ft")))",
+            "shield=\(String(format: "%.2f", n("shield")))", "rage=\(String(format: "%.2f", n("rage")))", "v=\(String(format: "%.1f", n("v")))",
             "bx=\(pt(n("bx")))", "plx=\(pt(n("plx")))", "py=\(pt(330))",
             "start=\(center("start"))", "again=\(center("again"))", "exit=\(center("exit"))", "skill=\(skill)",
             "bw=\(Int(web.bounds.width))", "bh=\(Int(web.bounds.height))", "god=\(god ? 1 : 0)",

@@ -241,6 +241,8 @@ func santaLoop(log: String, out: String, seconds: Double) -> Int32 {
     var wonAt: Date?, exitClicks = 0, lastExit = Date.distantPast, closed = false, lost = false
     var lastThrow = Date.distantPast, lastShot = Date.distantPast, lastJournal = Date.distantPast
     var final: [String: String] = [:]
+    // 단계가 바뀔 때(화난 1.2초)의 방패 · 그동안 산타 기운이 안 주는지 · 키보드 최고 빠르기(칸/초)
+    var topSpeed = 0.0, shieldHP: [Int: Set<Int>] = [:], bareRage = 0
     func release() {
         if let h = holding { key(h, false); write(["t": Date().timeIntervalSince(start), "key": h == left ? "← 뗌" : "→ 뗌"]) }
         holding = nil
@@ -267,6 +269,17 @@ func santaLoop(log: String, out: String, seconds: Double) -> Int32 {
             }
         case "play":
             sawPlay = true
+            if holding != nil { topSpeed = max(topSpeed, abs(num(r, "v"))) }
+            if num(r, "rage") > 0 {
+                let stage = Int(num(r, "ph")), hp = Int(num(r, "hp"))
+                if num(r, "shield") > 0 {
+                    if shieldHP[stage] == nil {
+                        write(["t": now.timeIntervalSince(start), "event": "stage-shield", "stage": stage, "hp": hp])
+                        if let rect = r.board { _ = capture(rect, to: "\(out)/stage-\(stage)-shield.png") }
+                    }
+                    shieldHP[stage, default: []].insert(hp)
+                } else { bareRage += 1 }
+            }
             if r.state["paused"] == "1" {
                 release()
                 key(space, true); key(space, false)
@@ -322,10 +335,13 @@ func santaLoop(log: String, out: String, seconds: Double) -> Int32 {
     }
     release()
     let won = final["phase"] == "won" && (wonAt != nil)
-    let ok = sawPlay && won && closed && (moved[left] ?? 0) > 20 && (moved[right] ?? 0) > 20 && maxShots > 0
+    let shieldOK = shieldHP[2]?.count == 1 && shieldHP[3]?.count == 1 && bareRage == 0
+    let speedOK = topSpeed > 200 && topSpeed <= 240.5
+    let ok = sawPlay && won && closed && (moved[left] ?? 0) > 20 && (moved[right] ?? 0) > 20 && maxShots > 0 && shieldOK && speedOK
     write(["event": "end", "ok": ok, "sawPlay": sawPlay, "won": won, "lost": lost, "exitClosed": closed,
            "movedLeftPt": Int(moved[left] ?? 0), "movedRightPt": Int(moved[right] ?? 0), "spaces": spaces, "shots": maxShots,
-           "captured": captured, "seconds": Int(Date().timeIntervalSince(start)), "final": final])
+           "captured": captured, "seconds": Int(Date().timeIntervalSince(start)), "final": final,
+           "shieldOK": shieldOK, "shieldStages": shieldHP.keys.sorted(), "topKeySpeed": topSpeed, "speedOK": speedOK])
     return ok ? 0 : 1
 }
 

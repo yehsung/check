@@ -128,11 +128,14 @@ final class SantaPlayRun {
         }
         let targetX = s.plx > s.boardWidth / 2 ? s.boardWidth * 0.2 : s.boardWidth * 0.8
         point(CGPoint(x: targetX, y: s.py), s)?.hover()
-        let followed = waitFor("마우스를 따라옴", timeout: 3, { abs($0.plx - targetX) < 30 })
+        var top = 0.0
+        let followed = waitFor("마우스를 따라옴", timeout: 6, { top = max(top, abs($0.num("v"))); return abs($0.plx - targetX) < 30 })
         snap("follow")
         record("마우스 따라오기(이동)", ok: followed != nil,
                detail: "과녁 \(Int(targetX)) · 아잉이 \(Int(s.plx)) → \(Int((followed ?? state()).plx))")
         if followed == nil { fail("마우스를 옮겨도 아잉이가 안 따라왔다") }
+        record("마우스 최고 빠르기 240", ok: top > 200 && top <= 240.5, detail: "잰 값 \(top)")
+        if !(top > 200 && top <= 240.5) { fail("마우스 최고 빠르기가 240이 아니다(\(top))") }
     }
 
     /// 판을 클릭하면 던진다.

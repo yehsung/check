@@ -176,9 +176,9 @@ final class Run {
         case "gatekeeper":   // '인터넷에서 받은 앱' 확인 창이 뜨면 사람처럼 연다. 안 떠도 정상이다.
             let agent = XCUIApplication(bundleIdentifier: "com.apple.coreservices.uiagent"), end = Date().addingTimeInterval(12)
             repeat {
-                if agent.state != .notRunning, let b = ["Open", "열기"].map({ agent.buttons[$0] }).first(where: \.exists) {
+                if agent.state != .notRunning, let b = ["Open", "열기"].map({ agent.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", $0, $0)).firstMatch }).first(where: \.exists) {
                     snap("맥이 묻는 창"); log("맥이 묻는 창: " + agent.staticTexts.allElementsBoundByIndex.prefix(4).map { ($0.value as? String) ?? $0.label }.joined(separator: " / "))
-                    b.click(); pause(4); return
+                    b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click(); pause(4); snap("창을 누른 뒤"); return
                 }
                 pause(0.5)
             } while Date() < end && !app.statusItems.firstMatch.exists

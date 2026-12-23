@@ -1,5 +1,5 @@
 #!/bin/bash
-# 공개된 옛 판을 깔고 앱 안의 [지금 업데이트]를 눌러 새 판으로 바뀌는지 본다. 사용: run.sh <dmg|brew> <옛 판> <새 판> <새 빌드>   (결과: $OUT)
+# 공개된 옛 판을 깔고 앱 안의 [지금 업데이트]를 눌러 새 판으로 바뀌는지 본다. 사용: run.sh <dmg|brew|fresh> <옛 판> <새 판> <새 빌드>   (결과: $OUT)
 # 앱은 누구나 받는 공개 릴리스 그대로다. 앱의 서버 길을 셋으로 막고(가짜 서버 주소 · 프록시 · pf) 막힌 것을 확인한 뒤에만 켠다. 내려받기(GitHub)는 열어 둔다.
 set -uo pipefail
 MODE="$1"; OLD="$2"; NEW="$3"; BUILD="$4"; HOST=xfnhfjvubetkdnfkfljg.supabase.co; APP=/Applications/aing-check.app; BUNDLE=kingcheck; REPO=yehsung/check
@@ -69,7 +69,8 @@ from_dmg() {   # 공개 dmg 를 받아 응용 프로그램 폴더에 넣는다(m
   spctl --assess --type execute -v "$APP" 2>&1 | tee -a "$OUT/gatekeeper.txt"; codesign -dv "$APP" 2>&1 | grep TeamIdentifier | tee -a "$OUT/gatekeeper.txt"
 }
 
-# ── 1. 옛 판 깔기 ──
+# ── 1. 옛 판 깔기 ── (fresh = 3번만)
+if [ "$MODE" != fresh ]; then
 if [ "$MODE" = brew ]; then
   unset HOMEBREW_CASK_OPTS HOMEBREW_NO_INSTALL_FROM_API; brew analytics off
   { brew --version | head -1; brew tap "$REPO"; } > "$OUT/brew.txt" 2>&1
@@ -98,9 +99,10 @@ qa rows > "$OUT/rows-after.json"; say "바뀐 뒤 서버의 근무 $(cut -c1-500
 act "stop 업데이트 전에 시작한 근무;start 새 판;wait 5;stop 새 판;look 새 판에서 끝낸 뒤" && result "새 판에서 근무 끝내기 · 새로 시작|됨" || result "새 판에서 근무 끝내기 · 새로 시작|안 됨"
 act "quit" || result "새 판 종료 단추|안 됨"; gone 10 || kill -KILL "$(pid)"
 [ "$MODE" = brew ] && { brew list --cask --versions aing-check | tee -a "$OUT/brew.txt"; result "홈브루 기록|$(brew list --cask --versions aing-check)"; }
+fi
 
 # ── 3. 새로 받은 dmg 로 깔아 켜기 ──
-if [ "$MODE" = dmg ]; then
+if [ "$MODE" != brew ]; then
   defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false; qa reset > /dev/null
   from_dmg "$NEW" "https://github.com/$REPO/releases/latest/download/aing-check.dmg" mark; say "새로 깖: $(ver)"
   open -a "$APP" & sleep 2

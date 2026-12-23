@@ -17,7 +17,7 @@ import WebKit
 @MainActor
 @Suite(.serialized) struct V0412SantaEntryTests {
     /// 맥용 게임 파일(만드는 곳: .claude/xmas-game-1221/stick-1223/mk-mac.py). 폰용은 b8e1ef9d… 로 다르다.
-    static let macGameSHA256 = "be2e8a51e6b0de3af1a23d726bf49057819bd9f52379f037ac16086837b2bfca"
+    static let macGameSHA256 = "6241a0579f8b33b1f8c0999a1facf725a39521fb5c7081702c74259fa7e28319"
     static let macSpeed = 240.0
     static let plainLabels = ["미니게임", "콕 / 메시지", "상점", "미션", "팀 현황", "내 기록", "제보", "설정"]
     static let santaLabels = ["미니게임", "콕 / 메시지", "상점", "미션", "팀 현황", "내 기록", "제보", "산타", "설정"]

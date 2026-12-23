@@ -176,7 +176,20 @@ struct V03xxYutPanelRenderTests {
         var won = capture
         won.pieces = [[at(YutBoard.out), at(YutBoard.out), at(YutBoard.out), at(YutBoard.out)], [at(9), at(13), at(13), home]]
         won.winnerSide = 0
+        // 갈 곳이 서 있는 말과 겹치는 장면(대표 12-22): 새 말이 상대 말 칸으로 · 업힌 말 칸으로 · 갈 곳 셋. 첫 말이 고른 말이다.
+        func pick(_ me: [Int], _ them: [Int], _ pending: [YutThrow]) -> YutGameState {
+            var s = g
+            s.pieces = [me.map(at), them.map(at)]
+            s.pending = pending
+            s.lastThrow = pending.last
+            return s
+        }
+        let picks = GamesYutDemoFreeze(event: nil, elapsed: 0, picksFirst: true)
+        let h = YutBoard.home
         let scenes: [(String, YutGameState, GamesYutDemoFreeze?)] = [
+            ("pick-capture", pick([h, 2, 2, h], [3, h, h, h], [.geol]), picks),
+            ("pick-pile", pick([2, 4, 4, h], [13, h, h, h], [.gae]), picks),
+            ("pick-many", pick([1, 1, 4, h], [2, 9, h, h], [.mo, .geol, .do_]), picks),
             ("pick", g, GamesYutDemoFreeze(event: nil, elapsed: 0, picksFirst: true)),
             ("landed", g, GamesYutDemoFreeze(event: .thrown(.gae), elapsed: 1.75, picksFirst: false)),
             ("throw", g, GamesYutDemoFreeze(event: .thrown(.gae), elapsed: 0.62, picksFirst: false)),
@@ -207,11 +220,16 @@ struct V03xxYutPanelRenderTests {
         #expect(DailyMissionCopy.icon(game: "yut") != AchievementCopy.fallbackIcon)
     }
 
-    @Test("말 누르기는 폰과 같은 한 곳(GamesYutTapRule)을 따른다 — 맥 판 말 · 기다리는 말 둘 다")
-    func tapRuleIsShared() throws {
+    /// 규칙 값은 `V1030YutPickRuleTests` 가 잰다. 여기서는 맥 판의 배선(누름 → 규칙 → 스토어 · 움직임이 끝나야 누름을 받음)을 지킨다.
+    @Test("말 고르기는 폰과 같은 한 곳(GamesYutPickRule)을 따른다 — 말판 누름 → act → 옮기기 · 움직이는 동안은 안 받는다")
+    func pickRuleIsShared() throws {
         let src = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/checkTests/V03xxYutPanelRenderTests.swift",
                                                                               with: "Sources/check/YutPanel.swift"), encoding: .utf8)
-        #expect(src.components(separatedBy: "GamesYutTapRule.tap(").count - 1 == 2)
-        #expect(!src.contains("if picked == move"))
+            .split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined().filter { !$0.isWhitespace }
+        #expect(src.contains("legal:open,picked:shownPick,event:event,elapsed:elapsed,onAct:act)"))
+        #expect(src.contains("letopen=!ready||throwing||table.isFinished?[]:moves"))
+        #expect(src.contains("case.move(letmove):picked=nilTask{awaitstore.choose(move)}"))
+        #expect(src.contains("store.isWorking||throwing||!ready)"), "움직이는 동안 [윷 던지기]가 켜져 있다")
+        #expect(!src.contains("eventStart"), "화면이 움직임 시계를 따로 센다(재생기 한 곳이어야 한다)")
     }
 }

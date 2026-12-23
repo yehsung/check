@@ -104,8 +104,12 @@ package final class YutStore {
     @ObservationIgnored package weak var host: (any YutStoreHost)?
 
     package internal(set) var lobby: YutLobbyResponse?
-    package private(set) var match: YutMatchState?
-    package internal(set) var practice: YutPracticeSession?
+    package private(set) var match: YutMatchState? { didSet { syncMatchPlayback() } }
+    package internal(set) var practice: YutPracticeSession? { didSet { syncPracticePlayback() } }
+    /// 화면이 보여 주는 판과 움직임(한 번에 하나씩 — `YutPlayback`). 화면은 `table` · `playing` 만 읽는다.
+    package internal(set) var playback = YutPlayback()
+    /// 재생기에 이미 넣은 서버 사건 번호.
+    @ObservationIgnored private var playedSeq = 0
     package internal(set) var ranking: YutRankingResponse?
     package internal(set) var notice: String?
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
@@ -135,9 +139,14 @@ package final class YutStore {
     // 시험이 바꾸는 박자.
     @ObservationIgnored package var pollStepSeconds: Double = 2
     @ObservationIgnored package var lobbyPollSeconds: Double = 20
-    @ObservationIgnored package var practiceDelaySeconds: Double = 0.9
+    /// 컴퓨터가 앞 움직임이 **다 끝난 뒤** 쉬는 짧은 사이(움직임 시간은 여기 없다 — 재생기가 잰다).
+    @ObservationIgnored package var practiceDelaySeconds: Double = 0.35
     @ObservationIgnored package var practiceRoll: () -> Int = { Int.random(in: 0..<16) }
     @ObservationIgnored package var clock: () -> Date = { Date() }
+    /// 움직임 재생 시계 — 뒤로 가지 않는 단조 시계(초). 벽시계로 재면 기기 시각이 뒤로 바뀌거나 멈춘 동안 움직임이 안 끝나 판이 선다
+    /// (12-22 시뮬레이터 · 에뮬레이터 손가락 한 판에서 잡음 — 데모 · 계측 앱은 벽시계를 세워 둔다).
+    @ObservationIgnored package var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    package var playNow: Date { Date(timeIntervalSinceReferenceDate: uptime()) }
 
     @ObservationIgnored var resetGeneration = 0
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -169,8 +178,24 @@ package final class YutStore {
         return .lobby
     }
 
-    /// 지금 그릴 판(연습판이 있으면 연습판).
+    /// 지금 그릴 판 — 보이는 창이면 재생기가 보여 주는 판(움직임이 끝나야 다음 판으로 간다), 아니면 진짜 판.
     package var table: YutTable? {
+        guard let actual = actualTable else { return nil }
+        guard isWindowVisible, let shown = playback.shown, shown.matchID == actual.matchID else { return actual }
+        return shown
+    }
+
+    /// 지금 보여 주는 움직임(없으면 nil).
+    package var playing: YutPlaying? { isWindowVisible ? playback.playing : nil }
+
+    /// 결과 덮개를 띄워도 되나 — 마지막 말이 다 나간 뒤.
+    package var showsResult: Bool { table?.isFinished == true && (!isWindowVisible || playback.isIdle) }
+
+    /// 지금 누를 수 있나(줄 선 걸음이 없고 움직임이 멈췄다).
+    package var acceptsInput: Bool { !isWindowVisible || playback.acceptsInput(now: playNow) }
+
+    /// 진짜 판(연습판이 있으면 연습판) — 규칙 · 서버의 지금 값.
+    package var actualTable: YutTable? {
         if let practice { return Self.table(practice: practice) }
         guard let match, !match.isForming, !match.isClosedRoom, let game = match.gameState else { return nil }
         return Self.table(match: match, game: game)
@@ -285,15 +310,19 @@ package final class YutStore {
 
     /// 창 가림 통지(창 컨트롤러). 보이는 창에서만 뜻이 있다.
     package func windowOcclusionDidChange(visible: Bool) {
+        let was = isWindowOccluded
         isWindowOccluded = isWindowVisible && !visible
+        // 가려진 동안(폰: 앱을 나간 동안) 움직임은 멈춘다. 돌아오면 하던 것을 처음부터 — 못 본 채 지나가지 않게.
+        if isWindowOccluded { stopPlayback() } else if was { resumePlayback() }
     }
 
     package func windowDidShow() {
+        let wasPaused = !isWindowVisible || isWindowOccluded
         isWindowVisible = true
         isWindowOccluded = false
         startPolling()
         Task { await refreshAll() }
-        resumePracticeBotIfNeeded()
+        if wasPaused { resumePlayback() } else { startPlaybackIfNeeded() }
     }
 
     /// 최소화 — 폴링 · 컴퓨터만 멈춘다(판은 그대로).
@@ -523,7 +552,7 @@ package final class YutStore {
     /// 윷 던지기(연습판이면 로컬).
     package func throwSticks() async {
         if practice != nil { practiceThrow(); return }
-        guard let match, match.isMyTurn, match.phase == "throw" else { return }
+        guard acceptsInput, let match, match.isMyTurn, match.phase == "throw" else { return }
         let id = match.id, seq = match.seq
         await act { service, token in try await service.yutThrow(accessToken: token, matchID: id, seq: seq) }
     }
@@ -531,7 +560,7 @@ package final class YutStore {
     /// 움직임 하나(연습판이면 로컬).
     package func choose(_ move: YutMove) async {
         if practice != nil { practiceMove(move); return }
-        guard let match, match.isMyTurn, match.phase == "move" else { return }
+        guard acceptsInput, let match, match.isMyTurn, match.phase == "move" else { return }
         let id = match.id, seq = match.seq
         await act { service, token in
             try await service.yutMove(accessToken: token, matchID: id, seq: seq, result: move.result.rawValue, piece: move.piece)
@@ -593,6 +622,79 @@ package final class YutStore {
         }
     }
 
+    // MARK: 재생 — 한 번에 한 움직임
+
+    private func syncPracticePlayback() {
+        guard practice != nil else {
+            if playback.target?.isPractice == true { playback.reset(to: nil) }
+            return
+        }
+        if let table = actualTable { feed([table]) }
+    }
+
+    private func syncMatchPlayback() {
+        guard practice == nil else { return }
+        guard let match, let table = actualTable else { playback.reset(to: nil); playedSeq = 0; return }
+        if let base = playback.target, base.matchID == table.matchID {
+            feed(YutPlayback.steps(from: base, to: table, events: match.events ?? [], after: playedSeq))
+        } else {
+            playback.reset(to: table)
+        }
+        playedSeq = match.seq
+    }
+
+    private func feed(_ tables: [YutTable]) {
+        playback.push(tables, now: playNow)
+        startPlaybackIfNeeded()
+    }
+
+    private func resumePlayback() {
+        playback.restart(now: playNow)
+        startPlaybackIfNeeded()
+    }
+
+    /// 화면이 알려 주는 '움직임 줄이기' 설정.
+    package func setReducesMotion(_ on: Bool) {
+        if playback.reducesMotion != on { playback.reducesMotion = on }
+    }
+
+    /// 화면에서 말을 골랐다 — 깔린 윷가락을 바로 걷는다.
+    package func didPickPiece() { playback.finishReading(now: playNow) }
+
+    func stopPlayback() {
+        botTask?.cancel()
+        botTask = nil
+    }
+
+    /// 재생 박자 하나 — 움직임이 끝날 때까지 기다렸다 다음 것을, 다 보여 줬으면 컴퓨터의 다음 걸음을 시작한다(이미 돌고 있으면 그대로).
+    /// 안 보이는 창은 재생하지 않는다(`practiceDelaySeconds == 0` 은 시험의 빠른 판).
+    func startPlaybackIfNeeded() {
+        guard botTask == nil, (isWindowVisible && !isWindowOccluded) || practiceDelaySeconds == 0 else { return }
+        guard !playback.isIdle || practiceBotShouldPlay else { return }
+        let generation = resetGeneration
+        botTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, generation == self.resetGeneration else { return }
+                if self.isWindowVisible, let left = self.playback.secondsLeft(now: self.playNow) {
+                    if left > 0 {
+                        try? await Task.sleep(for: .seconds(max(left, 0.005)))
+                        guard !Task.isCancelled else { return }
+                    }
+                    self.playback.advance(now: self.playNow)
+                    continue
+                }
+                guard self.practiceBotShouldPlay else { break }
+                try? await Task.sleep(for: .seconds(self.practiceDelaySeconds))
+                guard !Task.isCancelled, generation == self.resetGeneration else { return }
+                // 쉬는 사이 새 움직임이 들어왔으면 그것부터.
+                if self.isWindowVisible, !self.playback.isIdle { continue }
+                self.practiceBotStep()
+            }
+            guard !Task.isCancelled else { return }
+            self?.botTask = nil
+        }
+    }
+
     // MARK: 초인종 · 폴링
 
     /// 실시간 'yut' 신호 — 조회 한 번(겹친 신호는 끝난 뒤 한 번 더).
@@ -650,6 +752,8 @@ package final class YutStore {
         isWorking = false
         updateRequired = false
         serverMissing = false
+        playback.reset(to: nil)
+        playedSeq = 0
         seenInviteIDs = []
         finishedSeen = []
         announcedMatchIDs = []

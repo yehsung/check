@@ -69,6 +69,8 @@ from_dmg() {   # 공개 dmg 를 받아 응용 프로그램 폴더에 넣는다(m
   spctl --assess --type execute -v "$APP" 2>&1 | tee -a "$OUT/gatekeeper.txt"; codesign -dv "$APP" 2>&1 | grep TeamIdentifier | tee -a "$OUT/gatekeeper.txt"
 }
 
+[ "$MODE" = brew ] && { bash "$HERE/reopen.sh" "$T/reopen" 2>&1 | tee "$OUT/reopen.txt"; }
+
 # ── 1. 옛 판 깔기 ── (fresh = 3번만)
 if [ "$MODE" != fresh ]; then
 if [ "$MODE" = brew ]; then
@@ -76,7 +78,7 @@ if [ "$MODE" = brew ]; then
   { brew --version | head -1; brew tap "$REPO"; } > "$OUT/brew.txt" 2>&1
   TAP="$(brew --repository "$REPO")"; at="$(git -C "$TAP" log --format=%H --fixed-strings --grep "aing-check $OLD" -1)"
   git -C "$TAP" reset -q --hard "$at"; git -C "$TAP" log --oneline -1 | tee -a "$OUT/brew.txt"
-  HOMEBREW_NO_AUTO_UPDATE=1 brew install --cask aing-check >> "$OUT/brew.txt" 2>&1; tail -n 5 "$OUT/brew.txt"
+  HOMEBREW_NO_AUTO_UPDATE=1 brew install yehsung/check/aing-check >> "$OUT/brew.txt" 2>&1 < /dev/null   # 홈페이지가 안내하는 명령; tail -n 5 "$OUT/brew.txt"
 else
   from_dmg "$OLD" "https://github.com/$REPO/releases/download/v$OLD/aing-check.dmg" plain
 fi
@@ -99,6 +101,15 @@ qa rows > "$OUT/rows-after.json"; say "바뀐 뒤 서버의 근무 $(cut -c1-500
 act "stop 업데이트 전에 시작한 근무;start 새 판;wait 5;stop 새 판;look 새 판에서 끝낸 뒤" && result "새 판에서 근무 끝내기 · 새로 시작|됨" || result "새 판에서 근무 끝내기 · 새로 시작|안 됨"
 act "quit" || result "새 판 종료 단추|안 됨"; gone 10 || kill -KILL "$(pid)"
 [ "$MODE" = brew ] && { brew list --cask --versions aing-check | tee -a "$OUT/brew.txt"; result "홈브루 기록|$(brew list --cask --versions aing-check)"; }
+if [ "$MODE" = brew ]; then   # 저장소를 믿는다고 한 적 없는 사람: 짧은 이름과 온전한 이름의 업데이트
+  { echo "── 믿음 목록"; brew trust; brew untrust --cask yehsung/check/aing-check; brew untrust yehsung/check
+    git -C "$TAP" reset -q --hard "$at"; export HOMEBREW_NO_AUTO_UPDATE=1; brew uninstall --cask yehsung/check/aing-check; brew install yehsung/check/aing-check; brew untrust --cask yehsung/check/aing-check; brew untrust yehsung/check
+    git -C "$TAP" pull -q --ff-only; } >> "$OUT/trust.txt" 2>&1 < /dev/null
+  sleep 3; [ -z "$(pid)" ] || kill -KILL "$(pid)"
+  echo "── 짧은 이름" >> "$OUT/trust.txt"; brew upgrade --cask aing-check >> "$OUT/trust.txt" 2>&1 < /dev/null; result "믿은 적 없음 · 짧은 이름 업데이트|rc $?|$(ver)"
+  echo "── 온전한 이름" >> "$OUT/trust.txt"; brew upgrade --cask yehsung/check/aing-check >> "$OUT/trust.txt" 2>&1 < /dev/null; result "믿은 적 없음 · 온전한 이름 업데이트|rc $?|$(ver)"
+  sleep 3; [ -z "$(pid)" ] || kill -KILL "$(pid)"; unset HOMEBREW_NO_AUTO_UPDATE
+fi
 fi
 
 # ── 3. 새로 받은 dmg 로 처음 켜기 ── 두 판 × 두 길(응용 프로그램 폴더로 옮겨서 · dmg 안에서 바로)을 같은 순서로 밟아 견준다
@@ -120,7 +131,6 @@ fresh() {   # fresh <판> <주소> <app|dmg>
 }
 if [ "$MODE" != brew ]; then
   for way in app dmg; do
-    fresh "$OLD" "https://github.com/$REPO/releases/download/v$OLD/aing-check.dmg" "$way"
     fresh "$NEW" "https://github.com/$REPO/releases/latest/download/aing-check.dmg" "$way"
   done
 fi

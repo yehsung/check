@@ -18,7 +18,7 @@ import WebKit
 // Esc · 빨간 닫기가 안 닫는다 · 다시 연 창이 옛 판 · 옛 도전 수를 보인다 · VICTORY [나가기] 가 안 닫는다 · 출시 판 창이 마우스를 통과시킨다.
 
 @MainActor
-private enum SBInput {
+enum SBInput {
     static func js(_ web: WKWebView, _ script: String) async -> Any? { try? await web.evaluateJavaScript(script) }
 
     static func look(_ web: WKWebView) async -> [String: Any] {
@@ -241,6 +241,26 @@ enum SantaBossWindowTurn {
         await SBInput.hover(web, gameX: 500, gameY: 300)
         #expect(abs(SBInput.ptr(await SBInput.look(web)) - 500) < 3, "단추를 벗어난 호버가 다시 안 따라간다")
 
+        // 3-2) 웹뷰가 마지막 이동을 안 넘겨도 커서가 멎은 자리로 간다(12-23 클라우드 실조작: 들어온 자리만 오고 멎은 자리가 안 왔다)
+        func screen(_ gameX: Double, _ gameY: Double) -> NSPoint {
+            let s = web.bounds.width / 800
+            let p = NSPoint(x: gameX * s, y: web.isFlipped ? gameY * s : web.bounds.height - gameY * s)
+            return window.convertPoint(toScreen: web.convert(p, to: nil))
+        }
+        controller.cursorSeen(at: screen(640, 440), keyAfterMouse: false)
+        controller.cursorSeen(at: screen(160, 330), keyAfterMouse: false)
+        #expect(abs(SBInput.ptr(await SBInput.look(web)) - 500) < 3, "아직 움직이는 커서를 미리 넣었다")
+        controller.cursorSeen(at: screen(160, 330), keyAfterMouse: false)
+        let settled = await SBInput.until(web, seconds: 3) { abs(SBInput.ptr($0) - 160) < 3 }
+        #expect(abs(SBInput.ptr(settled) - 160) < 3, "커서가 멎었는데 아잉이의 갈 곳이 안 바뀌었다 — \(SBInput.ptr(settled))")
+        // 멎은 [던지기] 단추 위 · 판 밖 · 키를 쓴 뒤에는 끌지 않는다
+        for (x, y, key) in [(skill[0].doubleValue, skill[1].doubleValue, false), (400.0, 460.0, false), (600.0, 300.0, true)] {
+            controller.cursorSeen(at: screen(x, y), keyAfterMouse: key)
+            controller.cursorSeen(at: screen(x, y), keyAfterMouse: key)
+        }
+        _ = await SBInput.js(web, "0")
+        #expect(abs(SBInput.ptr(await SBInput.look(web)) - 160) < 3, "단추 위 · 판 밖 · 키를 쓴 뒤의 커서가 아잉이를 끌었다")
+
         // 4) 창이 키를 잃으면 판이 멈추고(앱 → 웹 pause), 스페이스로 이어 한다(던지지 않음)
         _ = await SBInput.js(web, "__xg.step(0.3);0")
         let shots0 = SBInput.shots(await SBInput.look(web))
@@ -302,5 +322,21 @@ enum SantaBossWindowTurn {
         await SBInput.waitClosed(controller)
         #expect(!controller.isOpen && !window.isVisible, "VICTORY [나가기] 단추가 창을 안 닫았다")
         #expect(GomokuStubProtocol.count(host: host, rpc: "event_boss_clear") == 1, "잡기 호출이 한 번이 아니다")
+    }
+}
+
+@Suite struct SantaBossCursorSettleTests {
+    @Test("커서가 멎으면 한 번만 — 처음 본 자리 · 움직이는 중 · 이미 알린 자리는 안 알린다")
+    func settlesOnce() {
+        var s = SantaBossCursorSettle()
+        let a = CGPoint(x: 10, y: 10), b = CGPoint(x: 90, y: 10)
+        #expect(!s.sample(a, keyAfterMouse: false))
+        #expect(!s.sample(a, keyAfterMouse: false), "가만히 있던 커서를 알렸다")
+        #expect(!s.sample(b, keyAfterMouse: false), "움직이는 중에 알렸다")
+        #expect(s.sample(b, keyAfterMouse: false), "멎은 자리를 안 알렸다")
+        #expect(!s.sample(b, keyAfterMouse: false), "같은 자리를 두 번 알렸다")
+        #expect(!s.sample(a, keyAfterMouse: false))
+        #expect(!s.sample(a, keyAfterMouse: true), "키를 쓴 뒤인데 알렸다")
+        #expect(!s.sample(a, keyAfterMouse: false), "넘긴 자리를 나중에 다시 알렸다")
     }
 }

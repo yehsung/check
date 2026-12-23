@@ -6,7 +6,7 @@ import Foundation
 ///
 ///     simctl launch <기기> com.yehsung.aingcheck -AingCheckDemo YES -AingCheckDemoRoute now -AingCheckDemoGroups two|five|solo
 ///
-/// - two: 소마 15기(운영자 관리, 79명) · 주말 스터디(그룹장, 6명) — 주말 스터디를 고른 모습(그림 ①)
+/// - two: 호두 연구소(운영자 관리, 79명) · 주말 스터디(그룹장, 6명) — 주말 스터디를 고른 모습(그림 ①)
 /// - five: 그룹 다섯(칩 대신 펼침 메뉴 — 보완 (6))
 /// - solo: 그룹 0개(‘혼자서도 돼요’ 카드 — 보완 (2))
 /// two 에서 `-AingCheckDemoRankScope all` 이면 순위 탭이 [전체]로 열린다(그룹 리그 · 전체 순위 카드).
@@ -87,7 +87,7 @@ enum MobileDemoGroups {
                 case "OLDCODE1": return .preview(.expired)
                 // 사진 깃발일 때만: 소마 깃발이 꺼진 뒤의 초대 미리보기(계약 §8-4 — 비공개 · 사진).
                 case "SOMA2026" where !photos.isEmpty:
-                    return .preview(.found(GroupPublicRowState(id: "code:SOMA2026", name: "소마 15기", memberCount: 79, weeklyGoalHours: 30,
+                    return .preview(.found(GroupPublicRowState(id: "code:SOMA2026", name: "호두 연구소", memberCount: 79, weeklyGoalHours: 30,
                                                                isPublic: false, photoURL: photos["g-soma"])))
                 default: return .preview(.notFound)
                 }
@@ -123,18 +123,18 @@ enum MobileDemoGroups {
                 })
             }
         case "five":
-            let names = ["소마 15기", "주말 스터디", "새벽 커피단", "알고리즘 모각코", "독서실 메이트"]
+            let names = ["호두 연구소", "주말 스터디", "새벽 커피단", "알고리즘 모각코", "독서실 메이트"]
             let items = names.enumerated().map { GroupChipItem(id: "g\($0.offset)", name: $0.element, memberCount: [79, 6, 12, 31, 8][$0.offset]) }
             store.apply(items: items, cards: items.map { GroupCardState(groupID: $0.id, name: $0.name, memberCount: $0.memberCount ?? 0) })
             store.applyHomes(items.map { GroupHomeState(groupID: $0.id) })
             store.select("g1")
         default:
             let items = [
-                GroupChipItem(id: "g-soma", name: "소마 15기", memberCount: 79, chatUnread: 12, chatMuted: true, photoURL: photos["g-soma"]),
+                GroupChipItem(id: "g-soma", name: "호두 연구소", memberCount: 79, chatUnread: 12, chatMuted: true, photoURL: photos["g-soma"]),
                 GroupChipItem(id: "g-weekend", name: "주말 스터디", memberCount: 6, chatUnread: 3, pendingRequests: 2, photoURL: photos["g-weekend"]),
             ]
             let cards = [
-                GroupCardState(groupID: "g-soma", name: "소마 15기", isPublic: false, adminManaged: true, memberCount: 79,
+                GroupCardState(groupID: "g-soma", name: "호두 연구소", isPublic: false, adminManaged: true, memberCount: 79,
                                workingNames: ["다나", "하린", "민준"], averageSeconds: 22 * 3600 + 10 * 60, chatUnread: 12,
                                photoURL: photos["g-soma"]),
                 {
@@ -166,7 +166,7 @@ enum MobileDemoGroups {
             let base = MobileClock.demoInstant
             func at(_ minutesAgo: Double) -> Date { base.addingTimeInterval(-minutesAgo * 60) }
             store.applyChat(rows: [
-                GroupChatRowState(id: "g-soma", name: "소마 15기", memberCount: 79, lastLine: "다나: 금요일 리허설은 3시예요!",
+                GroupChatRowState(id: "g-soma", name: "호두 연구소", memberCount: 79, lastLine: "다나: 금요일 리허설은 3시예요!",
                                   lastAt: at(3), unread: 12, muted: true, photoURL: photos["g-soma"]),
                 GroupChatRowState(id: "g-weekend", name: "주말 스터디", memberCount: 6, lastLine: "민준: 사진", lastAt: at(9), unread: 3,
                                   photoURL: photos["g-weekend"]),
@@ -264,7 +264,7 @@ enum MobileDemoGroups {
                     GroupLeagueRowState(id: "g-weekend", name: "주말 스터디", visibleMembers: 6, workingCount: 3, averageSeconds: hm(15, 40), isMine: true,
                                         photoURL: photos["g-weekend"], weeklyGoalHours: 20),
                     GroupLeagueRowState(id: "g-library", name: "독서실 메이트", visibleMembers: 8, averageSeconds: hm(11, 30), weeklyGoalHours: 20),
-                    GroupLeagueRowState(id: "g-soma", name: "소마 15기", visibleMembers: 64, workingCount: 3, averageSeconds: hm(21, 10),
+                    GroupLeagueRowState(id: "g-soma", name: "호두 연구소", visibleMembers: 64, workingCount: 3, averageSeconds: hm(21, 10),
                                         isMine: true, lock: .privateGroup, photoURL: photos["g-soma"], weeklyGoalHours: 30),
                 ]],
                 people: [
@@ -350,9 +350,9 @@ enum MobileDemoGroups {
       {"user_id":"d0000000-0000-4000-8000-000000000105","display_name":"자두","role":"member","work":{"visible":false}}]}
     """
 
-    /// 소마 15기 현황 — 다나(서울 센터) · 하린(부산)은 주말 스터디와 같은 근무 칸(근무는 사람마다 하나다) · 정지된 보람.
+    /// 호두 연구소 현황 — 다나(서울 센터) · 하린(부산)은 주말 스터디와 같은 근무 칸(근무는 사람마다 하나다) · 정지된 보람.
     static let somaBoard = """
-    {"status":"ok","team":{"team_id":"g-soma","name":"소마 15기","weekly_goal_hours":30,"member_count":79,"my_role":"member"},
+    {"status":"ok","team":{"team_id":"g-soma","name":"호두 연구소","weekly_goal_hours":30,"member_count":79,"my_role":"member"},
      "now":"2026-09-17T05:05:00Z",
      "members":[
       {"user_id":"d-dana","display_name":"다나","role":"member","center":"seoul","character":"aing_rainbow","status_message":"오늘은 디자인 마감 🔥",

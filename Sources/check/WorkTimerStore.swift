@@ -171,7 +171,7 @@ final class WorkTimerStore {
 
     /// **서버에 그 행이 실재한다고 확인된** 진행 세션 ID. `currentSessionID` 는 "이 맥이 무슨 세션을 살고
     /// 있다고 믿는가"이고, 이 값은 "서버가 그 믿음을 확인해 줬는가"다. 둘은 다르다 — 2026-10-09 사고에서
-    /// 맥북은 `943df952` 를 살고 있다고 믿었지만 그 행은 서버에 **들어간 적이 없었다**(INSERT 가 23505 로
+    /// 맥북은 `94111111` 를 살고 있다고 믿었지만 그 행은 서버에 **들어간 적이 없었다**(INSERT 가 23505 로
     /// 거절됐다). 그런데도 하트비트가 30초마다 그 id 를 공유 행에 써넣었다.
     ///
     /// 확인은 **세 규칙뿐**이고, 전부 "그 행을 봤다"에서 나온다:
@@ -368,6 +368,8 @@ final class WorkTimerStore {
             // 닫힌 동안 자정(KST)을 넘겼으면 그 사실을 적는다(v0.3.64) — 시계는 관찰 밖이라 이것이 없으면 다시 연 화면에 어제
             // [받기] · 레일 배지가 남는다. 요청 0건(새 날의 사실은 다음 조회 박자가 가져온다).
             noteDailyMissionRollover()
+            // 오른쪽 줄 [산타] 칸이 끝난 행사에 남거나, 못 읽어 안 서는 일을 막는다(10분에 많아야 한 번 · 행사가 안 열린 때는 0건).
+            refreshSantaBossStateForMenu()
             // 개인 기록: 패널이 열려 있으면 재조회하고, 닫혀 있어도 아직 한 번도 못 받았으면 조용히 받아 온다
             // — 월요일 첫 팝오버의 지난주 회고 배너는 retro 가 계산돼 있어야 뜨기 때문이다(실행당 1회 수준).
             // 주가 바뀌었으면(insightsWeekKey 불일치) 반드시 다시 계산한다 — needsInsightsReload 참고.
@@ -1788,6 +1790,8 @@ final class WorkTimerStore {
     var santaBossState: SantaBossState?
     /// 떠 있는 상태 읽기(같은 때 둘을 띄우지 않는다).
     @ObservationIgnored var santaBossFetchTask: Task<Void, Never>?
+    /// 마지막으로 서버가 행사 상태를 답한 때(실패는 안 적는다 · 팝오버를 열 때의 10분 문 — `refreshSantaBossStateForMenu`).
+    @ObservationIgnored var lastSantaBossFetchAt: Date?
     /// 서버 시계 − 이 맥 시계(밀리초). 마지막 도전 미션 응답의 `server_now_ms` 로 잰다 — 일일 줄의 "하루가 끝났나"를 **서버 시각**으로
     /// 판정하려고(이 맥의 시계가 틀려도 어제 [받기]를 세우지 않게). 화면이 직접 읽지 않는다(`estimatedServerNowMs()`).
     @ObservationIgnored var achievementsServerClockOffsetMs = 0
@@ -4927,6 +4931,11 @@ extension WorkTimerStore {
         achievementsServerClockOffsetMs = 0
         dailyMissionRolloverNoted = nil
         achievementsRefetchAfterInFlight = false
+        // 산타 보스전 상태도 계정에 묶인다(0.4.12) — 남기면 새 계정에 앞 사람의 '이미 잡았어요'가 선다. 떠 있음 표시를 여기서 안 내리면
+        // (답은 세대 가드가 버리고 아무도 안 내린다) 앱을 껐다 켤 때까지 산타 상태를 다시 안 읽는다.
+        santaBossState = nil
+        santaBossFetchTask = nil
+        lastSantaBossFetchAt = nil
         // 갱신 조정자도 계정에 묶인다. 진행 중이던 갱신 결과가 새 세션에 적용되면 남의 토큰으로 근무를 기록한다.
         sessionRefreshCoordinator.invalidate()
         // 리얼타임 링도 함께 내린다. realtimeApply 가 소켓을 끊고 예약 타이머를 취소하며 realtimeState 를

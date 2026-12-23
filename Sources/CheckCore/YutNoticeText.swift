@@ -69,13 +69,17 @@ package nonisolated enum YutNoticeText {
     }
     package static let throwing = "던지는 중…"
     package static let lastThrowLabel = "던진 결과"
-    package static func pickPiece(_ t: YutThrow) -> String { "\(t.name)! 빛나는 말을 눌러 \(stepsWord(t)) 가요" }
-    package static let confirmMove = "도착 고리나 말을 한 번 더 누르면 가요"
+    package static let pickPiece = "옮길 말을 눌러요"
+    package static let pickTarget = "갈 곳을 눌러요"
+    /// 갈 곳 잔상을 읽어 주는 말(화면에는 안 보인다).
+    package static func targetLabel(_ move: YutMove) -> String {
+        "\(move.result.name)\(move.result == .yut ? "으" : "")\(move.exits ? "로 나가기" : "로 \(stepsWord(move.result)) 가기")"
+            + (move.captures.isEmpty ? "" : " · 잡기") + (move.stacksWith.isEmpty ? "" : " · 업기")
+    }
     package static let stacked = "내 말끼리 업혔어요 · 이제 둘이 함께 가요"
     package static let stackedBubble = "업었다!"
     package static let captureBanner = "잡았다!"
     package static let captureBannerSub = "한 번 더 던져요"
-    package static let canCapture = "잡을 수 있어요"
     package static let myTurnTag = "내 차례"
     package static let turnTag = "차례"
     package static let stackTag = "업힘"

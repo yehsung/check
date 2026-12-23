@@ -64,7 +64,7 @@ final class AingCheckPersonProfileTests: XCTestCase {
         XCTAssertTrue(element(app, "label BEGINSWITH %@", "오늘 근무").exists, "오늘 타일이 없다")
         XCTAssertTrue(element(app, "label BEGINSWITH %@", "이번 주 근무").exists, "이번 주 타일이 없다")
         XCTAssertTrue(element(app, "label CONTAINS %@", "이번 주 순위 1위").exists, "순위 타일이 그룹 화면과 다르다")
-        XCTAssertEqual(sharedGroups(app).label, "같이 있는 그룹 주말 스터디, 소마 15기", "같이 있는 그룹 — 연 그룹이 맨 앞이 아니다")
+        XCTAssertEqual(sharedGroups(app).label, "같이 있는 그룹 주말 스터디, 호두 연구소", "같이 있는 그룹 — 연 그룹이 맨 앞이 아니다")
         XCTAssertTrue(app.buttons["더 보기"].exists, "⋯(신고 · 차단)이 없다")
         XCTAssertFalse(element(app, "label CONTAINS %@", "대결").exists, "대결 신청이 들어왔다")
         snap(app, "01-다나-주말스터디-순위에서")
@@ -231,7 +231,7 @@ final class AingCheckPersonProfileTests: XCTestCase {
         XCTAssertTrue(face.waitForExistence(timeout: 20), "대화방 보낸 사람 사진 단추가 없다")
         face.tap()
         XCTAssertTrue(app.buttons["메시지 보내기"].waitForExistence(timeout: 10), "보낸 사람 사진을 눌러 프로필이 안 떴다")
-        XCTAssertEqual(sharedGroups(app).label, "같이 있는 그룹 소마 15기, 주말 스터디", "대화방 그룹이 맨 앞이 아니다")
+        XCTAssertEqual(sharedGroups(app).label, "같이 있는 그룹 호두 연구소, 주말 스터디", "대화방 그룹이 맨 앞이 아니다")
         snap(app, "14-대화방-보낸사람-다나")
     }
 

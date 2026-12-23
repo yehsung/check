@@ -222,13 +222,13 @@ struct V1022GroupChatTests {
 
     @Test("팝업 줄: 내 그룹(서버 순서 그대로 · 지금 고른 그룹에 체크) → 맨 아래 '+ 그룹' · 그룹이 하나여도 같은 팝업 · 0개면 팝업 없음")
     func pickerEntries() {
-        let items = [GroupChipItem(id: "g-soma", name: "소마 15기", memberCount: 79), GroupChipItem(id: "g-w", name: "주말 스터디", memberCount: 6)]
+        let items = [GroupChipItem(id: "g-soma", name: "호두 연구소", memberCount: 79), GroupChipItem(id: "g-w", name: "주말 스터디", memberCount: 6)]
         #expect(GroupsRules.pickerEntries(items: items, selectedID: "g-w") == [
-            .group(id: "g-soma", name: "소마 15기", isSelected: false),
+            .group(id: "g-soma", name: "호두 연구소", isSelected: false),
             .group(id: "g-w", name: "주말 스터디", isSelected: true),
             .addGroup,
         ])
-        #expect(GroupsRules.pickerEntries(items: [items[0]], selectedID: "g-soma") == [.group(id: "g-soma", name: "소마 15기", isSelected: true), .addGroup],
+        #expect(GroupsRules.pickerEntries(items: [items[0]], selectedID: "g-soma") == [.group(id: "g-soma", name: "호두 연구소", isSelected: true), .addGroup],
                 "그룹이 하나면 팝업이 달라졌다")
         #expect(GroupsRules.pickerEntries(items: [], selectedID: nil).isEmpty)
         #expect(GroupsRules.pickerEntries(items: items, selectedID: nil).filter { if case .group(_, _, true) = $0 { return true } else { return false } }.isEmpty)

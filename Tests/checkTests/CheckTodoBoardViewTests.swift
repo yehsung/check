@@ -2056,25 +2056,4 @@ func ux3TodoBoardShots() throws {
         }
     }
 }
-
-@Test("decl-18: 바탕화면 캐릭터 근무 시간 캡슐은 몸 위에 마우스가 있을 때만(시계 관찰은 늘) · 클릭 통과와 같은 판정")
-func ux3TimerCapsuleOnlyOnHover() throws {
-    #expect(CheckOverlayRootView.revealsTimer(showing: true, isPointerOverCharacter: true))
-    #expect(!CheckOverlayRootView.revealsTimer(showing: true, isPointerOverCharacter: false))
-    #expect(!CheckOverlayRootView.revealsTimer(showing: false, isPointerOverCharacter: true))
-    // 오버레이 창 소스는 여러 조각으로 쪼개져 있다 — 이어 읽는다(반쪽 읽기 금지).
-    let window = try CheckCoreSourceLayout.joinedSplitSource("CheckOverlayWindow.swift")
-    #expect(window.contains("engine.setPointerOverCharacter(over)") && window.contains("setIgnoresMouseEvents(!over)"),
-            "캡슐 판정이 클릭 통과 판정과 갈렸다")
-    if let dir = ProcessInfo.processInfo.environment["UX3_SHOTS_DIR"] {
-        let renderer = ImageRenderer(content: CheckOverlayTimerLabel(text: "02:14").padding(10)
-            .background(Color(red: 0.16, green: 0.18, blue: 0.24)))
-        renderer.scale = 2
-        _ = renderer.nsImage
-        if let png = renderer.nsImage?.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:]) {
-            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("decl-18-timer-capsule-hover-dark.png"))
-        }
-    }
-}
 }

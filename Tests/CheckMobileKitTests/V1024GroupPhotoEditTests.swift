@@ -40,7 +40,7 @@ struct V1024GroupPhotoEditTests {
 
     static let teamMine = """
     {"status":"ok","mode":"group","teams":[
-     {"team_id":"g-soma","name":"소마 15기","role":"owner","visibility":"private","admin_managed":true,"member_count":79,"photo_path":"\(path)"},
+     {"team_id":"g-soma","name":"호두 연구소","role":"owner","visibility":"private","admin_managed":true,"member_count":79,"photo_path":"\(path)"},
      {"team_id":"g-w","name":"주말 스터디","role":"deputy","visibility":"public","member_count":6,"photo_path":null,"photo_hidden":true},
      {"team_id":"g-x","name":"잠긴 그룹","role":"member","visibility":"public","member_count":3,"photo_path":"\(path2)","photo_locked":true}]}
     """
@@ -71,9 +71,9 @@ struct V1024GroupPhotoEditTests {
         store.setVisible(true)
         store.teamPhotoOpen = true
         store.apply(items: [GroupChipItem(id: "g-w", name: "주말 스터디", memberCount: 6, photoURL: url(path)),
-                            GroupChipItem(id: "g-soma", name: "소마 15기", memberCount: 79)],
+                            GroupChipItem(id: "g-soma", name: "호두 연구소", memberCount: 79)],
                     cards: [GroupCardState(groupID: "g-w", name: "주말 스터디", role: .owner, memberCount: 6, photoURL: url(path)),
-                            GroupCardState(groupID: "g-soma", name: "소마 15기", role: .deputy, adminManaged: true, memberCount: 79)])
+                            GroupCardState(groupID: "g-soma", name: "호두 연구소", role: .deputy, adminManaged: true, memberCount: 79)])
         store.applyChat(rows: [GroupChatRowState(id: "g-w", name: "주말 스터디", memberCount: 6, unread: 0, photoURL: url(path))])
         let recorder = Recorder()
         store.writeCall = { write in

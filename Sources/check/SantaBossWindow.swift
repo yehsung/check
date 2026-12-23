@@ -30,6 +30,8 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
     private(set) var isOpen = false
     /// 지금 읽힌 페이지가 ready 를 보냈나 — 다시 열 때 boot 를 새 값으로 다시 보낸다(닫을 때 미리 읽힌 페이지는 그때 값을 받았다 · 검토 C3).
     private var pageReady = false
+    private var settle = SantaBossCursorSettle()
+    private var settleTimer: Timer?
 
     func show(store: WorkTimerStore) {
         self.store = store
@@ -40,6 +42,36 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
         if let webView { window.makeFirstResponder(webView) }
         isOpen = true
         if pageReady { sendBoot() }
+        startCursorWatch()
+    }
+
+    // MARK: 커서가 멎은 자리(SantaBossCursorSettle)
+
+    /// 시험 실행은 대표님 맥의 진짜 커서를 읽지 않는다 — 시험은 `cursorSeen` 을 바로 부른다.
+    private func startCursorWatch() {
+        guard !CheckPanelVisibility.isRunningTests, settleTimer == nil else { return }
+        // 시험 문(산타)에서는 고침을 켜라고 할 때만 — 끄고 · 켜고를 견준다. 출시 코드에는 이 줄이 없다.
+        if CheckPlayProbe.isSanta, !CheckPlaySanta.cursorFix { return }
+        settle = SantaBossCursorSettle()
+        let timer = Timer(timeInterval: SantaBossCursorSettle.interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let window = self.window, NSEvent.pressedMouseButtons == 0 else { return }
+                let point = NSEvent.mouseLocation
+                // 창 밖에 있을 때도 자리는 외운다 — 그래야 창에 처음 들어온 것을 '움직였다'로 안다.
+                let onGame = window.isKeyWindow && NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == window.windowNumber
+                self.cursorSeen(at: point, onGame: onGame, keyAfterMouse: SantaBossCursorSettle.keyPressedAfterMouse())
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        settleTimer = timer
+    }
+
+    /// 커서를 한 번 봤다(화면 좌표). 움직이다 멎었고 판 위에 있으면 그 자리를 게임에 넣는다.
+    func cursorSeen(at screenPoint: NSPoint, onGame: Bool = true, keyAfterMouse: Bool) {
+        guard settle.sample(screenPoint, keyAfterMouse: keyAfterMouse), onGame, let window, let web = webView else { return }
+        let p = web.convert(window.convertPoint(fromScreen: screenPoint), from: nil)
+        guard web.bounds.contains(p) else { return }
+        web.evaluateJavaScript(SantaBossCursorSettle.script(x: p.x, y: web.isFlipped ? p.y : web.bounds.height - p.y), completionHandler: nil)
     }
 
     private func makeWindow() -> NSWindow {
@@ -47,6 +79,8 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
         config.userContentController.add(SantaBossScriptProxy(owner: self), name: SantaBoss.messageHandlerName)
         let web = WKWebView(frame: NSRect(origin: .zero, size: Self.contentSize), configuration: config)
         web.allowsMagnification = false
+        // 페이지가 뜨기 전 웹뷰는 제 바탕(어두운 모드 회색)을 칠한다 — 투명하게 두면 창의 남색이 보인다(느린 맥에서 회색 창이 2초 · 12-23).
+        web.setValue(false, forKey: "drawsBackground")
         web.allowsBackForwardNavigationGestures = false
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.contentSize),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
@@ -86,6 +120,8 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         isOpen = false
+        settleTimer?.invalidate()
+        settleTimer = nil
         // 닫은 판은 버린다 — 다음에 열면 처음 화면부터(표도 버린다). 줄의 '잡았어요'는 상태 다시 읽기가 맞춘다.
         load()
         store?.refreshSantaBossState()

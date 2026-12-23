@@ -124,14 +124,14 @@ private func fsLoadDirectory(_ store: WorkTimerStore) async {
 // MARK: - ①-2 서버 실출력 픽스처(하네스) — 스텁이 실어 준다는 가정이 아니라 서버가 내는 바이트
 
 /// 하네스에서 app_user_directory() 를 **실제로 부른 출력**(Fixtures/directory-rpc · 생성기 `_generate.sh.txt` · `_manifest.json`).
-/// 두 장은 같은 장면이다 — 예은(B)이 자기 행을 켰고 나머지는 끈 채, 호출자는 abto(A):
+/// 두 장은 같은 장면이다 — 다람(B)이 자기 행을 켰고 나머지는 끈 채, 호출자는 acorn(A):
 ///   · draft_8col   — 서버 초안 20261108120500(맨 끝 focus_mode — 떠 낼 때 번호는 120000, 다른 초안과 겹쳐 옮김)을 올린 서버. **11-03 운영 적용.**
 ///   · current_7col — 적용 전 운영 정본(20261014121000 §3, 7칸). B 가 켰는데도 칸이 없다.
 /// 위 ① 의 행은 시험이 손으로 만든 사전이다 — 서버 초안의 칸 이름·자리·타입이 그것과 어긋나도 ① 은 초록이다. 여기가 그 틈을 막는다.
 private let fsServerFixtureFolder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .appendingPathComponent("Fixtures/directory-rpc", isDirectory: true)
-/// 하네스 씨앗 B(예은) — 장면에서 집중을 켠 사람.
-private let fsServerFocusedPeer = "3e240c02-8972-478e-a674-014f498a641b"
+/// 하네스 씨앗 B(다람) — 장면에서 집중을 켠 사람.
+private let fsServerFocusedPeer = "3e111111-0000-4000-8000-0000000000b2"
 
 private func fsServerFixture(_ name: String) throws -> (body: String, rows: [[String: Any]]) {
     let body = try String(contentsOf: fsServerFixtureFolder.appendingPathComponent("\(name).json"), encoding: .utf8)

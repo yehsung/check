@@ -415,7 +415,7 @@ func todoContractRefusedResponsesKeepState() async throws {
         let transport = TodoSyncV0330Transport { _, _ in try TodoSyncResponse.decode(bytes) }
         let sync = TodoSync(list: list, transport: transport, scheduler: TodoSyncV0330Scheduler(),
                             clock: { TodoRules.date(milliseconds: todoContractClockMs) })
-        sync.activate(userID: "267a3495-643c-40cc-b1a7-14967166eae1")
+        sync.activate(userID: "26111111-0000-4000-8000-0000000000a1")
         await todoSyncV0330Idle(sync)
         #expect(transport.requests.count == 1, "\(name)")
         #expect(sync.lastOutcome == .refused(status), "\(name)")

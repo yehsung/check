@@ -2,15 +2,15 @@
   "match": {
     "id": "0a7c0000-0000-4000-8000-00000000a7c1",
     "turn": null,
-    "black": "267a3495-643c-40cc-b1a7-14967166eae1",
+    "black": "26111111-0000-4000-8000-0000000000a1",
     "board": "................................................................................................................b..............wb................................................................................................",
     "stake": 5,
-    "white": "3e240c02-8972-478e-a674-014f498a641b",
+    "white": "3e111111-0000-4000-8000-0000000000b2",
     "result": "black_win",
     "status": "finished",
-    "winner": "267a3495-643c-40cc-b1a7-14967166eae1",
-    "opponent": "3e240c02-8972-478e-a674-014f498a641b",
-    "challenger": "267a3495-643c-40cc-b1a7-14967166eae1",
+    "winner": "26111111-0000-4000-8000-0000000000a1",
+    "opponent": "3e111111-0000-4000-8000-0000000000b2",
+    "challenger": "26111111-0000-4000-8000-0000000000a1",
     "end_reason": "five",
     "move_count": 3,
     "started_ms": 1790770282383,
@@ -22,17 +22,17 @@
   "status": "ok",
   "black_user": {
     "center": "seoul",
-    "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+    "user_id": "26111111-0000-4000-8000-0000000000a1",
     "character": "aing",
     "avatar_url": null,
-    "display_name": "abto.app"
+    "display_name": "acorn-01"
   },
   "white_user": {
     "center": "busan",
-    "user_id": "3e240c02-8972-478e-a674-014f498a641b",
+    "user_id": "3e111111-0000-4000-8000-0000000000b2",
     "character": "jellyfish",
     "avatar_url": "https://example.invalid/avatar-b.png",
-    "display_name": "코덱스토큰도둑예은"
+    "display_name": "코코넛나무밑다람쥐"
   },
   "server_now_ms": 1790770352577,
   "black_auto_streak": 0,

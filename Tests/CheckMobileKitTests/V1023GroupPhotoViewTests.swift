@@ -27,7 +27,7 @@ struct V1023GroupPhotoViewTests {
 
     static let teamMine = """
     {"status":"ok","mode":"group","teams":[
-     {"team_id":"g-soma","name":"소마 15기","role":"member","visibility":"private","admin_managed":true,"member_count":79,
+     {"team_id":"g-soma","name":"호두 연구소","role":"member","visibility":"private","admin_managed":true,"member_count":79,
       "photo_path":"\(path)","is_soma":true},
      {"team_id":"g-w","name":"주말 스터디","role":"owner","visibility":"public","member_count":6,"photo_path":"ABC/../x.jpg"},
      {"team_id":"g-x","name":"사진 없음","role":"member","visibility":"public","member_count":3,"photo_path":null}],
@@ -75,7 +75,7 @@ struct V1023GroupPhotoViewTests {
         {"status":"ok","rows":[
           {"team_id":"g-dawn","name":"새벽 커피단","visible_members":12,"photo_path":"\(Self.path2)"},
           {"team_id":"g-hidden","name":null,"name_hidden":true,"visible_members":9,"photo_path":"\(Self.path)"},
-          {"team_id":"g-soma","name":"소마 15기","visible_members":64,"is_mine":true},
+          {"team_id":"g-soma","name":"호두 연구소","visible_members":64,"is_mine":true},
           {"team_id":"g-w","name":"주말 스터디","visible_members":6,"is_mine":true,"name_hidden":true}]}
         """)
         let rows = GroupsServerMapping.league(page, summaries: list.groups, projectURL: Self.project)

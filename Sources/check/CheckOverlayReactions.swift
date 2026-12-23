@@ -211,11 +211,6 @@ final class ReactionEngine {
     /// 금액이 응답에서 오는 루비 보상(`.rubyReward` — 주간 누적 근무)의 말풍선. 랩 말풍선과 **같은 모양**이고 숫자만 다르다.
     static func rubyRewardBubble(amount: Int) -> String { "루비 +\(max(0, amount))!" }
 
-    /// 커서가 캐릭터 몸 위인지를 적는다(값이 바뀔 때만 — `isPointerOverCharacter` 주석).
-    func setPointerOverCharacter(_ over: Bool) {
-        if isPointerOverCharacter != over { isPointerOverCharacter = over }
-    }
-
     /// 말풍선 텍스트(SwiftUI 관찰용). nil 이면 숨김. 각 리액션이 자기 텍스트/지속시간으로 교체한다.
     /// (팀원 인사·시작 화이팅·때리기 아얏·종료 수고·깨우기 등 모두 이 한 채널을 자체 타이머로 공유.)
     var greetingText: String?
@@ -231,11 +226,6 @@ final class ReactionEngine {
     /// 으로 갈아탄다. 컨트롤러의 패널 프레임 확대와 반드시 짝을 이룬다 — 프레임만 키우면 SCNView 가
     /// 화면 비율(가로로 긴 사각형)이 되어 카메라 FOV 가 어느 축에 걸리는지에 크기가 좌우된다.
     var isUltraActive = false
-    /// 커서가 지금 캐릭터 몸 위에 있는가(SwiftUI 관찰용 — 맥 셋째 판 decl-18). 근무 시간 캡슐은 이 값이 참일 때만 보인다
-    /// (같은 시:분이 메뉴바에 늘 있다). 쓰는 사람은 `CheckOverlayController` 의 히트-스루 기계 하나뿐이다
-    /// (`updateHitThrough` · `restorePassThroughAfterExit` · 모니터 해제). 마우스가 움직일 때마다 불리므로
-    /// 값이 실제로 바뀔 때만 쓴다(`setPointerOverCharacter`) — 같은 값을 다시 써도 관찰자가 깨어난다.
-    private(set) var isPointerOverCharacter = false
     /// SCNView 렌더 루프 활성 여부(SwiftUI 관찰용). 패널 표시~근무종료 인사까지 true 로 유지해
     /// 근무종료 꾸벅 인사가 렌더되게 하고, 숨김 시 false 로 내려 렌더를 멈춘다(전력 배려).
     var renderActive = false

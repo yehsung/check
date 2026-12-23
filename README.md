@@ -207,6 +207,7 @@ swift test                  # 전체 테스트
 
 - [설치·처음 쓰기 안내](docs/team-install.md)
 - [지원](https://yehsung.github.io/check/) · [이용약관](https://yehsung.github.io/check/terms) · [개인정보 처리방침](https://yehsung.github.io/check/privacy) · [계정 삭제](https://aing-check.com/delete-account)
+- [시험 자료 쓰는 법](docs/test-data.md) — 지어낸 이름·번호 규칙
 - [배포·운영 가이드](docs/release.md) — 빌드, 공증, brew 릴리즈(운영자용)
 - 서버 계약 기록(운영자용 · 그룹 개편 전 기준) — [자리비움 자동 마감·복원](docs/away-close.md), [울트라 재화·미션·초인종](docs/ultra-economy.md), [근무 틱 통합 RPC](docs/work-tick.md)
 - [변경 이력](CHANGELOG.md)

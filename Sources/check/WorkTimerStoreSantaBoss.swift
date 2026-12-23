@@ -36,7 +36,6 @@ extension WorkTimerStore {
         guard session != nil, santaBossFetchTask == nil else { return nil }
         let generation = sessionGeneration
         let protocolNumber = shopProtocolVersion
-        lastSantaBossFetchAt = clock()
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
             defer { if generation == self.sessionGeneration { self.santaBossFetchTask = nil } }
@@ -45,11 +44,13 @@ extension WorkTimerStore {
                     try await self.service.santaBossState(accessToken: activeSession.accessToken, protocolNumber: protocolNumber)
                 }
                 guard generation == self.sessionGeneration else { return }
+                self.lastSantaBossFetchAt = self.clock()
                 self.applySantaBoss(response.state)
             } catch {
                 guard generation == self.sessionGeneration else { return }
                 // 함수가 없는 서버(바탕을 넣기 전) — 줄을 접는다. 망 오류는 마지막 값을 그대로 둔다(다음 박자가 다시 읽는다).
                 if let known = error as? SupabaseWorkServiceError, BlockReportRules.isMissingFunction(known) {
+                    self.lastSantaBossFetchAt = self.clock()
                     self.applySantaBoss(nil)
                 }
             }
@@ -59,9 +60,10 @@ extension WorkTimerStore {
     }
 
     /// 팝오버를 연 순간(12-23 — 오른쪽 줄 [산타] 칸이 홈에 서면서 생긴 길). 도전 미션 박자는 근무 밖에서 안 돌아, 로그인 때 못 읽었거나
-    /// 행사가 끝난 뒤에도 칸이 굳을 수 있다. 상태를 모르거나 칸이 서 있을 때만 묻고, 마지막 읽기에서 10분이 안 지났으면 요청 0건이다.
+    /// 행사가 끝난 뒤에도 칸이 굳을 수 있다. 상태를 모르거나 행사 기간 중(서버가 잠깐 꺼 둔 때 포함)일 때만 묻고, 마지막 답에서 10분이 안
+    /// 지났으면 요청 0건이다. 실패한 읽기는 세지 않는다(다음에 열 때 바로 다시 묻는다).
     func refreshSantaBossStateForMenu() {
-        guard santaBossState == nil || santaBossRow != nil else { return }
+        if let state = santaBossState, state.phase != .open { return }
         if let last = lastSantaBossFetchAt, clock().timeIntervalSince(last) < Self.santaBossMenuRefreshSeconds { return }
         refreshSantaBossState()
     }

@@ -197,6 +197,42 @@ import WebKit
         #expect(GomokuStubProtocol.count(host: host, rpc: "event_boss_state") == 2, "전제: 실패할 요청이 나갔다")
         #expect(store.santaBossRow != nil, "한 번 실패했다고 칸이 사라졌다")
         store.setMenuPresented(false)
+        store.setMenuPresented(true)
+        await store.santaBossFetchTask?.value
+        #expect(GomokuStubProtocol.count(host: host, rpc: "event_boss_state") == 3, "실패한 읽기를 답으로 세어 다음에 열 때 안 묻는다")
+        store.setMenuPresented(false)
+    }
+
+    @Test("읽는 중에 로그인이 풀려도 — 앞 사람 상태를 지우고 · 다시 로그인하면 다시 물어 칸이 서고 · 늦게 온 앞 답은 버린다")
+    func signOutWhileReading() async throws {
+        let host = V0355WeeklyStoreTests.host("v0412-signout")
+        GomokuStubProtocol.register(host: host) { rpc, _, index in
+            guard rpc == "event_boss_state" else { return nil }
+            switch index {
+            case 0: return .init(body: SBFixture.state(owned: true, extra: #","status":"ok""#))
+            case 1: return .init(body: SBFixture.state(owned: true, extra: #","status":"ok""#), delay: 0.6)
+            default: return .init(body: SBFixture.stateOK)
+            }
+        }
+        let store = V0355WeeklyStoreTests.store(host: host, label: "v0412-signout", clock: V0355Clock(V0355WeeklyStoreTests.t0))
+        let session = store.session
+        await store.refreshSantaBossState()?.value
+        #expect(store.santaBossRow?.owned == true, "전제: 앞 사람은 이미 잡았다")
+        let stale = try #require(store.refreshSantaBossState(), "전제: 읽기가 떠 있다")
+        // 요청이 실제로 나간 뒤에 로그아웃한다(그 전이면 이 시험은 아무것도 안 잰다).
+        let sent = Date().addingTimeInterval(5)
+        while GomokuStubProtocol.count(host: host, rpc: "event_boss_state") < 2, Date() < sent { try? await Task.sleep(for: .milliseconds(10)) }
+        try #require(GomokuStubProtocol.count(host: host, rpc: "event_boss_state") == 2, "전제: 둘째 읽기가 나갔다")
+        store.clearPersistedSession()
+        #expect(store.santaBossState == nil, "로그아웃했는데 앞 사람의 산타 상태가 남았다")
+
+        store.session = session
+        let fresh = try #require(store.refreshSantaBossState(), "다시 로그인했는데 산타 상태를 안 묻는다 — 떠 있음 표시가 남았다")
+        await fresh.value
+        await stale.value
+        #expect(GomokuStubProtocol.count(host: host, rpc: "event_boss_state") == 3)
+        #expect(store.santaBossRow != nil, "다시 로그인했는데 [산타] 칸이 안 선다")
+        #expect(store.santaBossRow?.owned == false, "늦게 온 앞 사람의 답이 새 상태를 덮었다")
     }
 
     @Test("앱에 든 게임 파일은 맥용이다 — 내용 지문")

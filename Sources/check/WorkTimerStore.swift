@@ -1790,7 +1790,7 @@ final class WorkTimerStore {
     var santaBossState: SantaBossState?
     /// 떠 있는 상태 읽기(같은 때 둘을 띄우지 않는다).
     @ObservationIgnored var santaBossFetchTask: Task<Void, Never>?
-    /// 마지막으로 행사 상태를 물은 때(팝오버를 열 때의 10분 문 — `refreshSantaBossStateForMenu`).
+    /// 마지막으로 서버가 행사 상태를 답한 때(실패는 안 적는다 · 팝오버를 열 때의 10분 문 — `refreshSantaBossStateForMenu`).
     @ObservationIgnored var lastSantaBossFetchAt: Date?
     /// 서버 시계 − 이 맥 시계(밀리초). 마지막 도전 미션 응답의 `server_now_ms` 로 잰다 — 일일 줄의 "하루가 끝났나"를 **서버 시각**으로
     /// 판정하려고(이 맥의 시계가 틀려도 어제 [받기]를 세우지 않게). 화면이 직접 읽지 않는다(`estimatedServerNowMs()`).
@@ -4931,6 +4931,11 @@ extension WorkTimerStore {
         achievementsServerClockOffsetMs = 0
         dailyMissionRolloverNoted = nil
         achievementsRefetchAfterInFlight = false
+        // 산타 보스전 상태도 계정에 묶인다(0.4.12) — 남기면 새 계정에 앞 사람의 '이미 잡았어요'가 선다. 떠 있음 표시를 여기서 안 내리면
+        // (답은 세대 가드가 버리고 아무도 안 내린다) 앱을 껐다 켤 때까지 산타 상태를 다시 안 읽는다.
+        santaBossState = nil
+        santaBossFetchTask = nil
+        lastSantaBossFetchAt = nil
         // 갱신 조정자도 계정에 묶인다. 진행 중이던 갱신 결과가 새 세션에 적용되면 남의 토큰으로 근무를 기록한다.
         sessionRefreshCoordinator.invalidate()
         // 리얼타임 링도 함께 내린다. realtimeApply 가 소켓을 끊고 예약 타이머를 취소하며 realtimeState 를

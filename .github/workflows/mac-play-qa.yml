@@ -133,7 +133,7 @@ jobs:
           xcrun xcresulttool export attachments --path "$D/play.xcresult" --output-path "$D/attachments" > /dev/null 2>&1 || echo "윷 첨부 꺼내기 실패"
           grep -E '^PLAY .*(됨\]|실패)|error:|Executed' "$D/uitest.log" | tail -n 40
       - name: ⑤ 산타 — 커서를 창에 넣고 멈추기만 되풀이(고침 끄고 · 켜고)
-        if: contains(github.ref_name, 'hover')
+        if: contains(github.ref_name, 'hover') && !contains(github.ref_name, 'start')
         run: |
           set +e
           HOVER_BAD=0
@@ -159,6 +159,27 @@ jobs:
             [ "$FIX" = 1 ] && { [ "$A" = 0 ] && [ "$B" = 0 ] || HOVER_BAD=1; }
           done
           echo "HOVER_BAD=$HOVER_BAD" >> "$GITHUB_ENV"
+      - name: ⑥ 산타 — 앱을 새로 띄워 첫 화면과 처음 시작의 멎음 재기(미리 그리기 끄고 · 켜고 번갈아)
+        if: contains(github.ref_name, 'start')
+        run: |
+          set +e
+          D="$OUT/start"; mkdir -p "$D"; START_BAD=0
+          date +%s > "$D/rec-start.txt"
+          screencapture -v -k -V 480 "$D/screen.mov" > "$D/screencapture.log" 2>&1 < /dev/null & REC=$!
+          sleep 3
+          # 끔 · 켬 · 켬 · 끔 을 여덟 번(32번). 맥이 점점 빨라지거나 느려져도 두 쪽에 고르게 간다.
+          for i in $(seq 1 32); do
+            case $(( i % 4 )) in 1|0) W=0; FLAG=--check-play-no-warm;; *) W=1; FLAG=;; esac
+            L="$D/run-$(printf %02d "$i")-warm$W.jsonl"
+            echo "$i warm$W $(date +%s)" >> "$D/order.txt"
+            "$PWD/dist/aing-check.app/Contents/MacOS/check" --check-play-probe santa --check-play-god --check-play-cursor-fix --check-play-start $FLAG --check-play-log "$L" > /dev/null 2>&1 &
+            APP=$!
+            "$RUNNER_TEMP/macplayer" start --log "$L" >> "$D/player.log" 2>&1 || START_BAD=$((START_BAD+1))
+            kill "$APP" 2>/dev/null; wait "$APP" 2>/dev/null; sleep 1
+          done
+          wait "$REC"
+          echo "못 잰 것 $START_BAD / 32" | tee "$OUT/start-result.txt"
+          echo "START_BAD=$START_BAD" >> "$GITHUB_ENV"
       - name: ① 진짜 키보드 · 마우스로 한 판(XCUITest) + 화면 녹화
         if: ${{ !contains(github.ref_name, 'hover') }}
         run: |
@@ -288,6 +309,7 @@ jobs:
           echo "윷놀이: ${YUT_RC:-해당 없음}"
           cat "$OUT/fair-result.txt" 2>/dev/null || true
           # 하나라도 안 됐으면 빨강. `a && b` 는 a 가 실패해도 bash -e 가 멈추지 않아 실패가 '성공'으로 끝난 적이 있다(12-23).
+          case "$GITHUB_REF_NAME" in *start*) cat "$OUT/start-result.txt"; exit "${START_BAD:-1}";; esac
           case "$GITHUB_REF_NAME" in *hover*) cat "$OUT/hover-result.txt"; exit "${HOVER_BAD:-1}";; esac
           BAD=0
           [ "${UITEST_RC:-1}" = 0 ] || BAD=1

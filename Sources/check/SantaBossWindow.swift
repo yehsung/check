@@ -113,7 +113,7 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
         pageReady = false
         guard let url = CheckResources.bundle.url(forResource: SantaBoss.resourceName, withExtension: "html"),
               let html = try? String(contentsOf: url, encoding: .utf8) else { return }
-        webView?.loadHTMLString(html, baseURL: nil)
+        webView?.loadHTMLString(CheckPlaySanta.page(html), baseURL: nil)
     }
 
     func close() {

@@ -575,6 +575,28 @@ func santaHover(log: String, out: String, trials: Int, seconds: Double) -> Int32
     return total == 0 ? 1 : misses == 0 ? 0 : 2
 }
 
+// MARK: 산타 — 앱을 새로 띄운 뒤 첫 화면과 처음 시작의 멎음 재기(12-24)
+//
+// 첫 화면이 뜨면 1.5초 뒤 [도전 시작]을 진짜로 누르고, 앱이 장면 시각(timing)을 적을 때까지 기다린다. 셈은 받은 기록으로 나중에 한다.
+func santaStart(log: String) -> Int32 {
+    let end = Date().addingTimeInterval(40)
+    var clicked = false
+    while Date() < end {
+        if let r = lastReading(log), let rect = r.board {
+            if !clicked, r.phase == "ready", let p = Reading.pair(r.state["start"]) {
+                usleep(1_500_000)
+                print("click \(Date().timeIntervalSince1970)")
+                click(CGPoint(x: rect.minX + p.x, y: rect.minY + p.y))
+                clicked = true
+            }
+            if clicked, let text = try? String(contentsOfFile: log, encoding: .utf8), text.contains("\"event\":\"timing\"") { return 0 }
+        }
+        usleep(50_000)
+    }
+    print(clicked ? "장면 시각이 안 옴" : "첫 화면이 안 뜸")
+    return 1
+}
+
 // MARK: 진입
 
 let args = Array(CommandLine.arguments.dropFirst())
@@ -596,6 +618,9 @@ case "santa":
 case "fair":
     guard let log = flag("--log", args), let out = flag("--out", args) else { exit(64) }
     exit(santaFair(log: log, out: out, rounds: Int(flag("--rounds", args) ?? "") ?? 3, seconds: Double(flag("--seconds", args) ?? "") ?? 320))
+case "start":
+    guard let log = flag("--log", args) else { exit(64) }
+    exit(santaStart(log: log))
 case "hover":
     guard let log = flag("--log", args), let out = flag("--out", args) else { exit(64) }
     exit(santaHover(log: log, out: out, trials: Int(flag("--trials", args) ?? "") ?? 15, seconds: Double(flag("--seconds", args) ?? "") ?? 600))

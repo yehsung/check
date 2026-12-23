@@ -318,7 +318,8 @@ document.addEventListener('pointercancel',e=>{upT(e);if(e.pointerId===skP)skP=nu
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hold();});
 window.addEventListener('resize',fit);
 let last=0;function frame(ts){const now=ts/1000;const dt=last?Math.min(0.05,Math.max(0,now-last)):0;last=now;if(phase!=='loading'){refit();step(dt);draw();}requestAnimationFrame(frame);}
-function showUp(){if(phase!=='loading')return;phase='ready';draw();}
+// 맥: 처음 [도전 시작]을 누를 때 처음 그리는 것(기다림 글 · 이름판 · 던지기 단추)을 첫 화면 바로 앞에 한 번 그려 둔다 — 느린 맥은 처음 그릴 때 1초쯤 멎는다(12-24). 같은 턴이라 화면에는 첫 화면만 보인다.
+function showUp(){if(phase!=='loading')return;if(!cfg.touch)try{for(const p of ['starting','play']){phase=p;draw();}}catch(_){}phase='ready';draw();}
 window.SantaBoss={onHost(m){try{if(typeof m==='string')m=JSON.parse(m);}catch(_){return;}if(!m||typeof m!=='object')return;
  if(m.t==='boot'){for(const k of ['platform','touch','owned','until'])if(k in m)cfg[k]=m[k];if(typeof m.tries==='number')tries=m.tries;fitX();fit();if(cfg.touch)ptrX=null;return;}
  if(m.t==='started'){if(m.req!==req||phase!=='starting')return;if(m.ok){if(typeof m.tries==='number')tries=m.tries;else tries++;if(typeof m.owned==='boolean')cfg.owned=m.owned;start();if(holdS)paused=true;holdS=false;}else block(m.status);return;}

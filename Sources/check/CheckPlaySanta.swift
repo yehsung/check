@@ -28,6 +28,28 @@ enum CheckPlaySanta {
     static let hover = ProcessInfo.processInfo.arguments.contains(hoverArgument)
     /// 멎은 자리를 한 번 더 넣는 고침을 켠다(끄고 · 켜고를 같은 앱으로 견준다).
     static let cursorFix = ProcessInfo.processInfo.arguments.contains("--check-play-cursor-fix")
+    /// 앱을 새로 띄워 첫 화면과 처음 시작의 멎음을 재는 시험(12-24) — 페이지에 장면 시각을 적는 글을 넣고, 판이 2초 돈 뒤 한 번 꺼낸다.
+    static let startTiming = ProcessInfo.processInfo.arguments.contains("--check-play-start")
+    static let noWarm = ProcessInfo.processInfo.arguments.contains("--check-play-no-warm")
+    private static var timingSent = false
+    private static let warmText = "if(!cfg.touch)try{for(const p of ['starting','play']){phase=p;draw();}}catch(_){}"
+    private static let recorder = """
+    <script>(()=>{const r=window.__rt={load:Date.now(),f:[],p:[],down:[]};let last='';\
+    window.addEventListener('pointerdown',()=>{r.down.push(Date.now());},true);\
+    const loop=()=>{const now=Date.now();if(r.f.length<3000)r.f.push(now);let q='none';try{q=window.__xg?__xg.st().phase:'none';}catch(_){}\
+    if(q!==last){last=q;r.p.push([q,now]);}requestAnimationFrame(loop);};requestAnimationFrame(loop);})();</script>
+    """
+
+    /// 재는 시험에서만 페이지를 손본다. 고침을 끄라고 하면 미리 그리는 줄을 뺀다(뺀 수를 적어 정말 빠졌는지 본다).
+    static func page(_ html: String) -> String {
+        guard CheckPlayProbe.isSanta, startTiming else { return html }
+        let found = html.components(separatedBy: warmText).count - 1
+        CheckPlayProbe.write(["event": "page", "warmFound": found, "warm": !noWarm, "at": Date().timeIntervalSince1970])
+        let body = noWarm ? html.replacingOccurrences(of: warmText, with: "") : html
+        guard let cut = body.range(of: "<script>") else { return body }
+        return body.replacingCharacters(in: cut.lowerBound..<cut.lowerBound, with: recorder)
+    }
+
     private static var appMoves = 0
     private static var appLast = CGPoint.zero
     private static var moveMonitor: Any?
@@ -93,6 +115,7 @@ enum CheckPlaySanta {
 
     private static func open(store: WorkTimerStore) {
         let controller = SantaBossWindowController.shared
+        CheckPlayProbe.write(["event": "opening", "at": Date().timeIntervalSince1970])
         controller.show(store: store)
         opens += 1
         NSApp.activate(ignoringOtherApps: true)
@@ -254,6 +277,10 @@ enum CheckPlaySanta {
                 + " warn=\((o["warn"] as? [NSNumber] ?? []).map { $0.stringValue }.joined(separator: ",")) ebs=\(shots.joined(separator: ";"))"
         }
         if hover { state += await hoverFields(web: web, window: window) }
+        if startTiming, !timingSent, phase == "play", n("ft") > 2 {
+            timingSent = true
+            if let text = try? await web.evaluateJavaScript("JSON.stringify(window.__rt||{})") as? String { CheckPlayProbe.write(["event": "timing", "rt": text]) }
+        }
         stateView?.setAccessibilityLabel(state)
         stateView?.setAccessibilityValue(state)
         var line: [String: Any] = ["t": Date().timeIntervalSince1970, "state": state]

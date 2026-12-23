@@ -11,12 +11,13 @@ import Testing
 // 지키는 줄: `act` 의 말 고르기 · 자리 카드의 새 말 누르기 · 움직임 줄이기 전달. 셋 다 끊어도 옛 시험은 초록이었다.
 // 창은 키가 될 수 없는 프로브 창이다(까닭: `V0348ChessDragWindowTests` 머리말 — 키가 아닌 '키 가능' 창에서는 제스처가 무시된다). 알파 0 · 전역 이벤트 없음.
 
-private final class YMCWindow: NSWindow {
+final class YMCWindow: NSWindow {
     override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
 }
 
 @MainActor
-private func ymcSettle(until done: @MainActor () -> Bool = { false }) async {
+func ymcSettle(until done: @MainActor () -> Bool = { false }) async {
     for _ in 0..<40 {
         if done() { return }
         try? await Task.sleep(for: .milliseconds(10))
@@ -42,6 +43,7 @@ private func ymcOpen(_ store: YutStore) async -> NSWindow {
                            styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.alphaValue = CheckPanelVisibility.panelAlpha
+    window.ignoresMouseEvents = true   // 사용자의 진짜 클릭은 아래 앱으로 지나간다(시험의 누름은 sendEvent 로 이 창에만 넣는다).
     window.contentView = NSHostingView(rootView: YutPanel(store: store, fixedNow: Date(timeIntervalSince1970: 1_800_000_000)))
     window.orderFrontRegardless()
     store.windowDidShow()
@@ -51,7 +53,7 @@ private func ymcOpen(_ store: YutStore) async -> NSWindow {
 }
 
 @MainActor
-private func ymcClose(_ window: NSWindow, _ store: YutStore) {
+func ymcClose(_ window: NSWindow, _ store: YutStore) {
     store.windowDidClose(byUser: false)
     window.orderOut(nil)
     window.contentView = nil
@@ -60,7 +62,7 @@ private func ymcClose(_ window: NSWindow, _ store: YutStore) {
 
 /// 창 내용 왼쪽 위에서 잰 점을 누른다.
 @MainActor
-private func ymcClick(_ window: NSWindow, _ p: CGPoint) async throws {
+func ymcClick(_ window: NSWindow, _ p: CGPoint) async throws {
     let height = window.contentView?.bounds.height ?? YutWindowLayout.contentSize.height
     for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         window.sendEvent(try #require(NSEvent.mouseEvent(
@@ -72,13 +74,13 @@ private func ymcClick(_ window: NSWindow, _ p: CGPoint) async throws {
 
 /// 말판 안 발 자리 → 창 내용 점(말판은 머리 28 · 사이 14 아래).
 @MainActor
-private func ymcBoard(_ foot: CGPoint) -> CGPoint {
+func ymcBoard(_ foot: CGPoint) -> CGPoint {
     let c = GamesYutGeometry(side: YutWindowLayout.boardSide).pieceCenter(foot)
     return CGPoint(x: YutWindowLayout.padding + c.x, y: YutWindowLayout.padding + 28 + 14 + c.y)
 }
 
 @MainActor
-private func ymcSpot(_ pos: Int) -> CGPoint { ymcBoard(GamesYutGeometry(side: YutWindowLayout.boardSide).point(pos)) }
+func ymcSpot(_ pos: Int) -> CGPoint { ymcBoard(GamesYutGeometry(side: YutWindowLayout.boardSide).point(pos)) }
 
 extension ChessWindowLifecycleTests {
     @Test("맥 윷 — 말을 눌러 고르고 바꾸고 취소한 뒤, 갈 곳을 누르면 그 말이 그 결과로 간다")
@@ -191,5 +193,78 @@ extension ChessWindowLifecycleTests {
         defer { ymcClose(window, store) }
         await ymcSettle { store.playback.reducesMotion == system }
         #expect(store.playback.reducesMotion == system, "화면이 '움직임 줄이기'를 재생기에 안 넘긴다")
+    }
+
+    /// 이모지 줄(아래 왼쪽부터 32 폭 · 사이 8)의 `index` 번째 한가운데.
+    private func ymcReactionButton(_ index: Int) -> CGPoint {
+        CGPoint(x: YutWindowLayout.padding * 2 + YutWindowLayout.boardSide + 16 + CGFloat(index) * 40,
+                y: YutWindowLayout.contentSize.height - YutWindowLayout.padding - 16)
+    }
+
+    @Test("맥 윷 1:1 — 이모지를 누르면 내 화면과 상대 화면의 내 자리 카드에 뜨고, 말판은 안 가린다(두 모드 같은 자리)")
+    func yutMacReactionClickReachesTheOpponentScreen() async throws {
+        let server = try YutReactionServer()
+        let me = await server.join(seat: 0).store, other = await server.join(seat: 1).store
+        me.reactionShowSeconds = 60; other.reactionShowSeconds = 60
+        let schemes: [ColorScheme] = [.dark, .light]
+        let mine = await ymcOpen(me), theirs = await ymcOpen(other)
+        defer { ymcClose(mine, me); ymcClose(theirs, other) }
+        try await ymcClick(mine, ymcReactionButton(1))
+        await ymcSettle { server.keys.count == 1 }
+        #expect(server.keys == ["heart"], "이모지를 눌렀는데 서버로 안 갔다")
+        #expect(yutBubble(me, seat: 0) == "❤️", "누른 화면에 안 떴다")
+        #expect(yutBubble(other, seat: 0) == nil)
+        let before = try schemes.map { try ymcPicture(other, $0) }
+        other.handleSignal()
+        await ymcSettle { yutBubble(other, seat: 0) != nil }
+        #expect(yutBubble(other, seat: 0) == "❤️", "상대 화면에 안 떴다")
+        // 상대 화면을 그려 바뀐 곳을 잰다 — 자리 카드 안 오른쪽 끝의 작은 동그라미뿐이어야 한다.
+        var boxes: [CGRect] = []
+        for (scheme, old) in zip(schemes, before) {
+            let new = try ymcPicture(other, scheme)
+            let box = try #require(ymcChanged(old, new), "상대 화면 그림이 그대로다")
+            #expect(box.minX > YutWindowLayout.contentSize.width - YutWindowLayout.padding - 58 && box.width <= 52 && box.height <= 46
+                    && box.width >= 36, "말풍선이 자리 카드 오른쪽 끝을 벗어났다: \(box)")
+            // 두 모드의 자리는 하트의 짙은 빨강으로 견준다 — 흰 판의 그림자는 밝은 바탕에서만 바뀐 점으로 잡힌다.
+            boxes.append(try #require(ymcChanged(old, new, vividOnly: true)))
+            ymcSave(new, "react-other-\(scheme == .dark ? "dark" : "light")")
+            ymcSave(try ymcPicture(me, scheme), "react-me-\(scheme == .dark ? "dark" : "light")")
+        }
+        #expect(abs(boxes[0].minX - boxes[1].minX) <= 1 && abs(boxes[0].minY - boxes[1].minY) <= 1, "두 모드의 자리가 다르다: \(boxes)")
+    }
+
+    private func ymcPicture(_ store: YutStore, _ scheme: ColorScheme) throws -> NSBitmapImageRep {
+        try #require(CheckRenderSettle.bitmap(
+            YutPanel(store: store, fixedNow: Date(timeIntervalSince1970: 1_800_000_000), clipsForRender: true).fixedSize()
+                .environment(\.colorScheme, scheme), scale: 2))
+    }
+
+    /// 두 그림에서 색이 뚜렷이 다른 점을 모두 담는 네모(포인트).
+    private func ymcChanged(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, vividOnly: Bool = false) -> CGRect? {
+        guard let p = a.bitmapData, let q = b.bitmapData, a.bytesPerRow == b.bytesPerRow, a.pixelsHigh == b.pixelsHigh,
+              a.bitsPerPixel == b.bitsPerPixel, a.bitsPerSample == 8 else { return nil }
+        let step = a.bitsPerPixel / 8, color = b.bitmapFormat.contains(.alphaFirst) ? 1 : 0
+        var minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
+        for y in 0..<a.pixelsHigh {
+            for x in 0..<a.pixelsWide {
+                let i = y * a.bytesPerRow + x * step
+                var d = 0
+                for c in 0..<min(step, 4) { d += abs(Int(p[i + c]) - Int(q[i + c])) }
+                if vividOnly {
+                    let rgb = (0..<3).map { Int(q[i + color + $0]) }
+                    if (rgb.max() ?? 0) - (rgb.min() ?? 0) < 150 { continue }
+                }
+                if d > 30 { minX = min(minX, x); minY = min(minY, y); maxX = max(maxX, x); maxY = max(maxY, y) }
+            }
+        }
+        guard maxX >= 0 else { return nil }
+        return CGRect(x: CGFloat(minX) / 2, y: CGFloat(minY) / 2, width: CGFloat(maxX - minX + 1) / 2, height: CGFloat(maxY - minY + 1) / 2)
+    }
+
+    private func ymcSave(_ bitmap: NSBitmapImageRep, _ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["CHECK_SNAPSHOT_DIR"] else { return }
+        let folder = URL(fileURLWithPath: dir).appendingPathComponent("yut")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? bitmap.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(name).png"))
     }
 }

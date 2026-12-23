@@ -22,7 +22,7 @@ func v0412VersionAndChangelog() throws {
     let section = try #require(changelog.components(separatedBy: "\n## ").first { $0.hasPrefix("0.4.12\n") })
     let items = section.components(separatedBy: "\n").filter { $0.hasPrefix("- ") }
     #expect(items == ["- 메뉴에 산타 버튼이 생기고 움직임을 다시 맞췄어요",
-                      "- 윷놀이에서 갈 곳을 보고 골라요",
+                      "- 윷놀이에서 갈 곳을 보고 고르고, 이모지도 보여요",
                       "- 캐릭터 근무 시간이 늘 보여요"], "항목 \(items)")
     let font = NSFont.preferredFont(forTextStyle: .caption2)
     for item in items {

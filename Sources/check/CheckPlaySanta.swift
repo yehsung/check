@@ -20,6 +20,9 @@ enum CheckPlaySanta {
     static let godArgument = "--check-play-god"
     static let entryArgument = "--check-play-entry"
     static let isEntry = CheckPlayProbe.isSanta && ProcessInfo.processInfo.arguments.contains(entryArgument)
+    /// 하트가 줄어드는 판을 고리 도구가 피하며 두게 날아오는 것까지 자주(0.05초) 적는다 — 보기만 한다(조작은 진짜 키).
+    static let watchArgument = "--check-play-watch"
+    static let watch = ProcessInfo.processInfo.arguments.contains(watchArgument)
     static let god = ProcessInfo.processInfo.arguments.contains(godArgument)
     /// 게임 논리 크기(santa-boss.html W×H).
     static let gameWidth: CGFloat = 800
@@ -36,7 +39,7 @@ enum CheckPlaySanta {
 
     static func start(store: WorkTimerStore) {
         if isEntry { prepareEntry(store: store) } else { open(store: store) }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+        timer = Timer.scheduledTimer(withTimeInterval: watch ? 0.05 : 0.2, repeats: true) { _ in
             MainActor.assumeIsolated { tick(store: store) }
         }
     }
@@ -54,9 +57,12 @@ enum CheckPlaySanta {
             ShopCharacterRow(id: SantaBoss.characterID, price: 2007, owned: false, gachaOnly: true, giftOnly: true),
         ]
         store.shopLoaded = true
-        store.applySantaBoss(SantaBossState(phase: .open, startsAt: Date().addingTimeInterval(-86_400), endsAt: Date().addingTimeInterval(86_400 * 7)))
+        store.applySantaBoss(SantaBossState(phase: .open, startsAt: Date().addingTimeInterval(-86_400), endsAt: max(realEnd, Date().addingTimeInterval(86_400))))
         CheckPlayProbe.write(["event": "entry-ready", "row": store.santaBossRow != nil, "state": "phase=waiting open=0 opens=0 round=0"])
     }
+
+    /// 진짜 행사가 끝나는 때(1월 6일 밤 12시) — 첫 화면의 날짜 글이 진짜와 같게.
+    private static let realEnd = Date(timeIntervalSince1970: 1_799_247_600)
 
     // MARK: 가짜 서버 답(시험 때만)
 
@@ -107,7 +113,7 @@ enum CheckPlaySanta {
     private static let script = """
     JSON.stringify((function(){if(!window.__xg)return {phase:'loading'};var s=__xg.st(),u=__xg.ui(),c=__xg.clr(),n=__xg.stats();\
     return {phase:s.phase,clk:s.clk,hp:s.hp,max:s.max,ph:s.ph,hearts:s.hearts,ft:s.ft,bx:s.bx,plx:s.plx,shield:s.shield,rage:s.rage,v:__xg.touch().vx,\
-    paused:__xg.paused(),shots:n.shots,hits:n.hits,clr:(c&&c.status)||'',tries:__xg.tries(),scr:u.scr||'',geo:u.geo||{},skill:u.skill};})())
+    paused:__xg.paused(),shots:n.shots,hits:n.hits,clr:(c&&c.status)||'',tries:__xg.tries(),scr:u.scr||'',geo:u.geo||{},skill:u.skill,ebs:s.ebs,warn:s.warn};})())
     """
 
     private static func tick(store: WorkTimerStore) {
@@ -175,7 +181,16 @@ enum CheckPlaySanta {
             "start=\(center("start"))", "again=\(center("again"))", "exit=\(center("exit"))", "skill=\(skill)",
             "bw=\(Int(web.bounds.width))", "bh=\(Int(web.bounds.height))", "god=\(god ? 1 : 0)",
         ]
-        let state = parts.joined(separator: " ")
+        var state = parts.joined(separator: " ")
+        if watch {
+            let shots = (o["ebs"] as? [[Any]] ?? []).compactMap { e -> String? in
+                guard e.count >= 7, let kind = e[5] as? String else { return nil }
+                let v = [0, 1, 2, 3, 4, 6].map { String(format: "%.1f", (e[$0] as? NSNumber)?.doubleValue ?? 0) }
+                return (v + [kind]).joined(separator: ":")
+            }
+            state += " gb=\(String(format: "%.1f", n("bx"))) gx=\(String(format: "%.1f", n("plx")))"
+                + " warn=\((o["warn"] as? [NSNumber] ?? []).map { $0.stringValue }.joined(separator: ",")) ebs=\(shots.joined(separator: ";"))"
+        }
         stateView?.setAccessibilityLabel(state)
         stateView?.setAccessibilityValue(state)
         var line: [String: Any] = ["t": Date().timeIntervalSince1970, "state": state]

@@ -95,7 +95,7 @@ jobs:
         run: |
           set +e
           echo "게임: $PLAY_GAME"
-          if [ "$PLAY_GAME" = santa ]; then ONLY=CheckPlayUITests/SantaPlayUITests; CAP=480; else ONLY=CheckPlayUITests/TankPlayUITests; CAP=600; fi
+          if [ "$PLAY_GAME" = santa ]; then ONLY=CheckPlayUITests/SantaPlayUITests; CAP=150; else ONLY=CheckPlayUITests/TankPlayUITests; CAP=600; fi
           # 녹화는 '글자 하나'로 멈춘다(screencapture -v). 백그라운드 셸은 SIGINT 를 무시시켜 kill -INT 로는 안 멈췄다(12-22 넷 번 다 25분).
           # 표준 입력을 FIFO 로 주고 끝나면 글자를 보낸다. 안 멈추면 -V 한도(CAP 초)에서 저절로 끝난다.
           FIFO="$RUNNER_TEMP/rec-play.fifo"; mkfifo "$FIFO"; exec 3<>"$FIFO"
@@ -126,12 +126,12 @@ jobs:
           if [ "$PLAY_GAME" = santa ]; then
             # 이기는 판: 맞아도 하트가 안 주게(--check-play-god) 두고 ← → 누르고 있기 · 스페이스로 잡는다. 이 판도 녹화한다.
             FIFO="$RUNNER_TEMP/rec-loop.fifo"; mkfifo "$FIFO"; exec 4<>"$FIFO"
-            screencapture -v -k -V 300 "$OUT/loop-screen.mov" <&4 > "$OUT/screencapture-loop.log" 2>&1 &
+            screencapture -v -k -V 200 "$OUT/loop-screen.mov" <&4 > "$OUT/screencapture-loop.log" 2>&1 &
             REC=$!
             sleep 2
             "$APPBIN" --check-play-probe santa --check-play-god --check-play-log "$OUT/loop-state.jsonl" > "$OUT/loop-app.log" 2>&1 &
             APP=$!
-            "$RUNNER_TEMP/macplayer" santa --log "$OUT/loop-state.jsonl" --out "$OUT/loop" --seconds 240 > "$OUT/loop.log" 2>&1
+            "$RUNNER_TEMP/macplayer" santa --log "$OUT/loop-state.jsonl" --out "$OUT/loop" --seconds 160 > "$OUT/loop.log" 2>&1
             echo "LOOP_RC=$?" >> "$GITHUB_ENV"
             sleep 2
             kill "$APP" 2>/dev/null
@@ -146,6 +146,24 @@ jobs:
             kill "$APP" 2>/dev/null
           fi
           tail -n 5 "$OUT/loop.log"
+      - name: ③-2 보통 판(하트가 줄어든다) — 피하며 이기기, 세 판까지. 못 이기면 못 이긴 대로 적는다
+        if: always()
+        run: |
+          set +e
+          [ "$PLAY_GAME" = santa ] || exit 0
+          pkill -x check 2>/dev/null; sleep 2
+          D="$OUT/fair"; mkdir -p "$D"
+          FIFO="$RUNNER_TEMP/rec-fair.fifo"; mkfifo "$FIFO"; exec 5<>"$FIFO"
+          screencapture -v -k -V 340 "$D/screen.mov" <&5 > "$D/screencapture.log" 2>&1 & REC=$!
+          sleep 2
+          "$PWD/dist/aing-check.app/Contents/MacOS/check" --check-play-probe santa --check-play-watch --check-play-log "$D/state.jsonl" > "$D/app.log" 2>&1 &
+          APP=$!
+          "$RUNNER_TEMP/macplayer" fair --log "$D/state.jsonl" --out "$D" --rounds 3 --seconds 320 > "$D/fair.log" 2>&1
+          echo "보통 판: $? (0 이김 · 2 끝까지 뒀지만 못 이김 · 1 못 둠)" | tee "$OUT/fair-result.txt"
+          sleep 1
+          kill "$APP" 2>/dev/null
+          wait "$REC"
+          tail -n 1 "$D/fair.log"
       - name: ④ 메뉴 막대부터 진짜 클릭으로 들어가 한 판씩(오른쪽 줄 [산타] · 상점 [도전])
         if: always()
         run: |
@@ -156,6 +174,10 @@ jobs:
           for ENTRY in rail shop; do
             pkill -x check 2>/dev/null; sleep 2
             D="$OUT/entry-$ENTRY"; mkdir -p "$D"
+            # [산타] 는 밝은 모드 맥에서, 상점 [도전] 은 어두운 모드 맥에서.
+            if [ "$ENTRY" = rail ]; then defaults delete -g AppleInterfaceStyle 2>/dev/null; else defaults write -g AppleInterfaceStyle Dark; fi
+            sleep 1
+            echo "$ENTRY 맥 모드: $(defaults read -g AppleInterfaceStyle 2>/dev/null || echo Light)" | tee -a "$OUT/entry-result.txt"
             screencapture -v -k -V 170 "$D/screen.mov" > "$D/screencapture.log" 2>&1 < /dev/null & REC=$!
             sleep 2
             "$APPBIN" --check-play-probe santa --check-play-entry --check-play-god --check-play-log "$D/state.jsonl" > "$D/app.log" 2>&1 &
@@ -195,4 +217,5 @@ jobs:
           echo "UI 시험: ${UITEST_RC:-없음} · 고리: ${LOOP_RC:-없음}"
           echo "들어가기(메뉴 막대부터): ${ENTRY_RC:-해당 없음}"
           test "${UITEST_RC:-1}" = 0 && test "${LOOP_RC:-1}" = 0
-          if [ "$PLAY_GAME" = santa ]; then test "${ENTRY_RC:-1}" = 0; fi
+          cat "$OUT/fair-result.txt" 2>/dev/null || true
+          if [ "$PLAY_GAME" = santa ]; then test "${ENTRY_RC:-1}" = 0; grep -q '^보통 판: [02] ' "$OUT/fair-result.txt"; fi

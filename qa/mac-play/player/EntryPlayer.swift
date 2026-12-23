@@ -153,9 +153,17 @@ default:
 
 // 3) 게임 창이 떴나 · 시작 화면인가 · 팝오버는 닫혔나
 guard let game = wait(10, gameWindow) else { giveUp("눌러도 게임 창이 안 떴다") }
-guard wait(20, { lastState().contains("phase=ready") ? true : nil }) != nil else { giveUp("게임 시작 화면이 안 떴다") }
+// 첫 화면이 서기 전의 누름은 버려져야 한다 — 창이 뜨자마자 판 한가운데 클릭 · 스페이스.
+let early = lastState()
+if !early.contains("phase=ready") {
+    click(CGPoint(x: game.bounds.midX, y: game.bounds.midY + 14))
+    for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 49, keyDown: down)?.post(tap: .cghidEventTap) }
+    write(["event": "early-press", "before": early, "after": lastState()])
+}
+guard wait(20, { let s = lastState(); return s.contains("phase=ready") || s.contains("phase=play") ? true : nil }) != nil else { giveUp("게임 시작 화면이 안 떴다") }
 let closed = wait(5) { popover() == nil ? true : nil } ?? false
 sleep(1)
+guard lastState().contains("phase=ready") else { giveUp("첫 화면이 서기 전의 누름이 판을 시작했다") }
 shot("game")
 write(["event": "end", "ok": closed, "entry": entry, "popoverClosed": closed,
        "game": [Int(game.bounds.minX), Int(game.bounds.minY), Int(game.bounds.width), Int(game.bounds.height)], "state": lastState()])

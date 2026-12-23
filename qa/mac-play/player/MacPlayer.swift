@@ -6,6 +6,8 @@
 //       이 과정의 권한(손쉬운 사용 · 이벤트 보내기 · 이벤트 듣기 · 화면 기록)과 화면 크기를 찍는다.
 //   macplayer santa --log <앱 기록 jsonl> --out <폴더> [--seconds 240]
 //       산타 보스전 이기는 판(← → 누르고 있기 · 스페이스 던지기 · 잡은 화면 [나가기]) — 아래 santaLoop 주석.
+//   macplayer fair --log <앱 기록 jsonl> --out <폴더> [--rounds 3] [--seconds 320]
+//       산타 보스전 보통 판(하트가 줄어든다) — 아래 santaFair 주석.
 //   macplayer loop --log <앱 기록 jsonl> --out <폴더> [--seconds 120]
 //       앱(`--check-play-probe tank --check-play-log <같은 경로>`)이 남기는 판 자리 · 상태를 읽고,
 //       한 걸음마다 ① 판 화면을 찍고(screencapture → frame-NNN.png) ② 상태로 다음 수를 정하고
@@ -42,6 +44,8 @@ func permissions() {
 struct Reading {
     let state: [String: String]
     let board: CGRect?
+    /// 앱이 이 줄을 적은 때(1970 초).
+    let at: Double
 
     var phase: String { state["phase"] ?? "?" }
     func int(_ key: String) -> Int { Int(state[key] ?? "") ?? -1 }
@@ -60,7 +64,12 @@ struct Reading {
 }
 
 func lastReading(_ path: String) -> Reading? {
-    guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+    // 끝 64KB 만 읽는다 — 자주 적는 기록(--check-play-watch)은 몇 MB 까지 큰다.
+    guard let file = FileHandle(forReadingAtPath: path), let size = try? file.seekToEnd() else { return nil }
+    defer { try? file.close() }
+    try? file.seek(toOffset: size > 65_536 ? size - 65_536 : 0)
+    guard let data = try? file.readToEnd() else { return nil }
+    let text = String(decoding: data, as: UTF8.self)
     for line in text.split(separator: "\n").reversed() {
         guard let data = line.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -72,7 +81,7 @@ func lastReading(_ path: String) -> Reading? {
         }
         var board: CGRect?
         if let b = object["board"] as? [Double], b.count == 4 { board = CGRect(x: b[0], y: b[1], width: b[2], height: b[3]) }
-        return Reading(state: fields, board: board)
+        return Reading(state: fields, board: board, at: object["t"] as? Double ?? 0)
     }
     return nil
 }
@@ -345,6 +354,115 @@ func santaLoop(log: String, out: String, seconds: Double) -> Int32 {
     return ok ? 0 : 1
 }
 
+// MARK: 산타 보스전 보통 판(하트가 줄어든다 — 앱은 `--check-play-probe santa --check-play-watch`, god 없음)
+//
+// 날아오는 것과 기둥 경고를 보고 피하면서 산타 밑으로 가 던진다(사람처럼 ← → 누르고 있기 · 스페이스). 지면 [다시 도전]을 눌러 `rounds` 판까지.
+// 못 이기면 못 이긴 대로 적는다(끝 값 2) — 난이도 판정이 아니라 '보통 판도 이길 수 있고 하트가 줄어드나'를 본다.
+
+struct Flying { let x, y, vx, vy, g, half: Double, cane: Bool }
+
+/// 게임 칸(800×450) 위에서 1.2초 앞까지 덜 맞는 자리(.claude 의 play-mac.js plan 과 같은 셈).
+func safeSpot(px: Double, boss: Double, shield: Bool, warn: [Int], flying: [Flying], lag: Double) -> Double {
+    var best = px, least = Double.infinity
+    for x in stride(from: 30.0, through: 770, by: 20) {
+        var cost = abs(x - px) * 0.02 + (shield ? 0 : abs(x - boss) * 0.12)
+        for lane in warn where abs(Double(lane) * 80 + 40 - x) < 64 { cost += 300 }
+        for f in flying {
+            for t in stride(from: 0.0, through: 1.2, by: 0.05) {
+                let T = t + lag, y = f.y + f.vy * T + f.g * T * T / 2
+                let me = px + (x > px ? 1 : x < px ? -1 : 0) * min(abs(x - px), 240 * t)
+                let low = f.cane ? y + 30 : y, high = f.cane ? y - 30 : y
+                if low > 328 && high < 404 {
+                    if abs(f.x + f.vx * T - me) < f.half + 5 { cost += (f.cane ? 300 : 200) * (1.4 - t); break }
+                } else if f.vy > 0 && high >= 404 { break }
+            }
+        }
+        if cost < least { least = cost; best = x }
+    }
+    return best
+}
+
+func santaFair(log: String, out: String, rounds: Int, seconds: Double) -> Int32 {
+    try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: out + "/fair.jsonl", contents: nil)
+    guard let journal = FileHandle(forWritingAtPath: out + "/fair.jsonl") else { return 1 }
+    func write(_ object: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return }
+        journal.write(data + Data([0x0A]))
+        print(String(decoding: data, as: UTF8.self))
+    }
+    let left: CGKeyCode = 123, right: CGKeyCode = 124, space: CGKeyCode = 49
+    let source = CGEventSource(stateID: .hidSystemState)
+    func key(_ code: CGKeyCode, _ down: Bool) { post(CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)) }
+    func num(_ r: Reading, _ k: String) -> Double { Double(r.state[k] ?? "") ?? -1 }
+    let start = Date(), deadline = start.addingTimeInterval(seconds)
+    func now() -> Double { (Date().timeIntervalSince(start) * 100).rounded() / 100 }
+    var holding: CGKeyCode?, lastThrow = Date.distantPast, lastClick = Date.distantPast
+    var round = 1, hearts = -1, lows: [Int] = [], results: [[String: Any]] = [], ages: [Double] = [], ended = false
+    func hold(_ code: CGKeyCode?) {
+        guard code != holding else { return }
+        if let h = holding { key(h, false) }
+        if let code { key(code, true) }
+        holding = code
+    }
+    loop: while Date() < deadline {
+        guard let r = lastReading(log), let rect = r.board else { usleep(30_000); continue }
+        switch r.phase {
+        case "ready":
+            if Date().timeIntervalSince(lastClick) > 2, let p = Reading.pair(r.state["start"]) {
+                click(CGPoint(x: rect.minX + p.x, y: rect.minY + p.y)); lastClick = Date()
+                write(["t": now(), "action": "[도전 시작] 클릭", "round": round])
+            }
+        case "play":
+            ended = false
+            if r.state["god"] != "0" { write(["event": "fail", "why": "하트가 안 줄어드는 설정이다"]); break loop }
+            let h = r.int("hearts")
+            if h != hearts { write(["t": now(), "round": round, "hearts": h, "hp": r.int("hp"), "ft": num(r, "ft")]); hearts = h }
+            if r.state["paused"] == "1" { hold(nil); key(space, true); key(space, false); usleep(200_000); continue }
+            let age = max(0, Date().timeIntervalSince1970 - r.at)
+            ages.append(age)
+            let flying = (r.state["ebs"] ?? "").split(separator: ";").compactMap { part -> Flying? in
+                let f = part.split(separator: ":"); let v = f.prefix(6).compactMap { Double($0) }
+                return f.count == 7 && v.count == 6 ? Flying(x: v[0], y: v[1], vx: v[2], vy: v[3], g: v[4], half: v[5], cane: f[6] == "cane") : nil
+            }
+            let px = num(r, "gx") + num(r, "v") * min(age, 0.2), boss = num(r, "gb"), shield = num(r, "shield") > 0
+            let warn = (r.state["warn"] ?? "").split(separator: ",").compactMap { Int($0) }
+            let spot = safeSpot(px: px, boss: boss, shield: shield, warn: warn, flying: flying, lag: age)
+            hold(abs(spot - px) < 10 ? nil : spot > px ? right : left)
+            if !shield, abs(boss - px) < 70, Date().timeIntervalSince(lastThrow) > 0.17 {
+                key(space, true); key(space, false); lastThrow = Date()
+            }
+        case "capture":
+            hold(nil)
+        case "won", "lost":
+            hold(nil)
+            if !ended {
+                ended = true
+                lows.append(r.int("hearts"))
+                results.append(["round": round, "result": r.phase, "hearts": r.int("hearts"), "hp": r.int("hp"), "ft": num(r, "ft"), "hits": r.int("hits"), "shots": r.int("shots")])
+                write(["t": now(), "event": r.phase, "round": round, "state": r.state])
+                sleep(2)
+                _ = capture(rect, to: "\(out)/fair-\(round)-\(r.phase).png")
+                if r.phase == "won" || round >= rounds { break loop }
+                continue
+            }
+            if Date().timeIntervalSince(lastClick) > 2, let p = Reading.pair(r.state["again"]) {
+                click(CGPoint(x: rect.minX + p.x, y: rect.minY + p.y)); lastClick = Date(); round += 1; hearts = -1
+                write(["t": now(), "action": "[다시 도전] 클릭", "round": round])
+                usleep(600_000)
+            }
+        default:
+            hold(nil)
+        }
+        usleep(20_000)
+    }
+    hold(nil)
+    let won = results.contains { $0["result"] as? String == "won" }, sorted = ages.sorted()
+    write(["event": "end", "won": won, "rounds": results, "seenAgeMedian": sorted.isEmpty ? -1 : sorted[sorted.count / 2],
+           "seenAge95": sorted.isEmpty ? -1 : sorted[sorted.count * 95 / 100]])
+    return won ? 0 : results.isEmpty ? 1 : 2
+}
+
 // MARK: 진입
 
 let args = Array(CommandLine.arguments.dropFirst())
@@ -363,6 +481,9 @@ case "santa":
         exit(64)
     }
     exit(santaLoop(log: log, out: out, seconds: Double(flag("--seconds", args) ?? "") ?? 240))
+case "fair":
+    guard let log = flag("--log", args), let out = flag("--out", args) else { exit(64) }
+    exit(santaFair(log: log, out: out, rounds: Int(flag("--rounds", args) ?? "") ?? 3, seconds: Double(flag("--seconds", args) ?? "") ?? 320))
 default:
     print("usage: macplayer perm | loop --log <jsonl> --out <dir> [--seconds N] | santa --log <jsonl> --out <dir> [--seconds N]")
     exit(64)

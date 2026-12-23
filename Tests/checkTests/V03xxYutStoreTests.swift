@@ -74,7 +74,7 @@ struct V03xxYutWireTests {
         let lobby = try ysDecode(YutLobbyResponse.self, "lobby")
         #expect(lobby.status == .ok)
         let invite = try #require(lobby.invites?.first)
-        #expect(invite.host?.displayName == "abto.app" && invite.seatsMax == 2 && invite.isPublic == false)
+        #expect(invite.host?.displayName == "acorn-01" && invite.seatsMax == 2 && invite.isPublic == false)
         #expect(invite.members?.contains { $0.state == "invited" } == true)
         let room = try #require(lobby.publicRooms?.first)
         #expect(room.isPublic == true && room.seatsMax == 2 && room.teams == false && room.joinedCount == 1)
@@ -194,7 +194,7 @@ struct V03xxYutStoreTests {
     @Test("방 만들기 → 방 화면 · 시작 → 판 화면 · 서버 판 id 로 연습판이 덮이지 않는다")
     func serverRoomToMatch() async throws {
         let create = try ysText("create"), start = try ysText("start"), lobby = try ysText("lobby")
-        let me = "267a3495-643c-40cc-b1a7-14967166eae1"
+        let me = "26111111-0000-4000-8000-0000000000a1"
         let (store, host) = ysMake("room", userID: me, replies: [
             "yut_create": create, "yut_lobby": lobby, "yut_start": start,
             "yut_state": try ysText("state_forming"), "yut_ranking": try ysText("ranking"),
@@ -238,7 +238,7 @@ struct V03xxYutStoreTests {
 
     @Test("초인종: 조회 전에 겹친 신호는 한 번으로 · 조회 도중 온 신호는 끝난 뒤 정확히 한 번 더")
     func signalsCoalesce() async throws {
-        let (store, host) = ysMake("signal", userID: "267a3495-643c-40cc-b1a7-14967166eae1",
+        let (store, host) = ysMake("signal", userID: "26111111-0000-4000-8000-0000000000a1",
                                    replies: ["yut_lobby": try ysText("lobby")], delay: 0.2)
         func lobbyCalls() -> Int { GomokuStubProtocol.calls(host: host, rpc: "yut_lobby").count }
         // ① 조회가 아직 안 나갔을 때 셋 → 한 번.

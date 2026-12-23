@@ -8,7 +8,7 @@ import Testing
 //
 // 결함: `MeStoreRecords` 가 `TokenDailyMerge.serverTotals` 를 **비율 인자 없이** 불러, 서버 계정 버킷
 // (= 공유 그룹 **전체**의 하루 사용량)이 그대로 '내 잔디'가 됐다. 맥은 같은 함수를 `WorkTimerStoreInsights` 에서
-// `accountShareRatio:` 와 함께 부른다 — 폰에만 빠져 있었다(2026-09-22 조사 기준 공유 11명 오차 1.05~19.15배).
+// `accountShareRatio:` 와 함께 부른다 — 폰에만 빠져 있었다(오차가 몇 배까지 난다).
 //
 // 폰은 맥과 **분모가 다르다**: 폰에는 로컬 스캐너가 없어 `CodexAccountUsage` 가 아예 없다. 그래서 분모를
 // 서버 일별 계정 버킷의 이번 달 합(`TokenDailyMerge.accountBucketSum`)으로 만든다.
@@ -332,10 +332,10 @@ struct MeTokenShareTests {
 
     // MARK: - ⓔ 클램프된 1.0 은 '비공유'가 아니다 (v0.3.36 리뷰 1)
 
-    @Test("몫 > 분모: 클램프 1.0 을 채택하지 않는다 — 캐시가 있으면 지킨다(안 그러면 최대 19.15배로 되부푼다)")
+    @Test("몫 > 분모: 클램프 1.0 을 채택하지 않는다 — 캐시가 있으면 지킨다(안 그러면 몇 배로 되부푼다)")
     func clampedRatioNeverOverwritesTheCache() async throws {
         // 분자는 그룹에서 **가장 최신인 남의 스냅샷**(`group_account_month = max(m.account_month)`)에서 나오고 분모는
-        // 내 기기만 관측한 버킷 합이라 몫 > 분모가 실제로 난다(2026-09-22 실측 '수 빈' 1.74). 그때 클램프가 주는 1.0 은
+        // 내 기기만 관측한 버킷 합이라 몫 > 분모가 실제로 난다(예: 비율 1.69). 그때 클램프가 주는 1.0 은
         // '비공유'가 아니라 '분모가 모자라다'는 뜻이다 — 채택하면 정확하던 0.25 가 계정 전체로 되돌아간다.
         let harness = await RankMeHarness(label: "share-clamp-cached",
                                           responder: Self.responder(daily: Self.sharedDaily, board: Self.board(share: "5000")))

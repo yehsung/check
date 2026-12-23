@@ -10,7 +10,7 @@
   "users": [
     {
       "capable": true,
-      "user_id": "f46dc1d0-4dff-416e-81f0-91d4fb413def",
+      "user_id": "f4111111-0000-4000-8000-0000000000d4",
       "in_match": true,
       "character": null,
       "avatar_url": null,
@@ -19,21 +19,21 @@
     },
     {
       "capable": true,
-      "user_id": "3e240c02-8972-478e-a674-014f498a641b",
+      "user_id": "3e111111-0000-4000-8000-0000000000b2",
       "in_match": false,
       "character": "jellyfish",
       "avatar_url": "https://example.invalid/avatar-b.png",
       "is_working": true,
-      "display_name": "코덱스토큰도둑예은"
+      "display_name": "코코넛나무밑다람쥐"
     },
     {
       "capable": true,
-      "user_id": "544e3837-f01c-4560-b82f-4d44c269f044",
+      "user_id": "54111111-0000-4000-8000-0000000000c3",
       "in_match": true,
       "character": "fox",
       "avatar_url": null,
       "is_working": true,
-      "display_name": "코덱스토큰도둑지유"
+      "display_name": "코코넛나무밑호랑이"
     },
     {
       "capable": false,
@@ -46,7 +46,7 @@
     },
     {
       "capable": true,
-      "user_id": "785b5732-75fe-4a71-931a-2e3f06e63505",
+      "user_id": "78111111-0000-4000-8000-0000000000e5",
       "in_match": false,
       "character": null,
       "avatar_url": null,
@@ -63,13 +63,13 @@
   "matches": [
     {
       "a": {
-        "user_id": "544e3837-f01c-4560-b82f-4d44c269f044",
+        "user_id": "54111111-0000-4000-8000-0000000000c3",
         "character": "fox",
         "avatar_url": null,
-        "display_name": "코덱스토큰도둑지유"
+        "display_name": "코코넛나무밑호랑이"
       },
       "b": {
-        "user_id": "f46dc1d0-4dff-416e-81f0-91d4fb413def",
+        "user_id": "f4111111-0000-4000-8000-0000000000d4",
         "character": null,
         "avatar_url": null,
         "display_name": "거부목록사용자"

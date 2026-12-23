@@ -199,7 +199,7 @@ struct V0343ChessStoreTests {
         #expect(abs(deadline.timeIntervalSince(turnStarted) - 300) < 0.001)
 
         #expect(store.rubyBalance == 95)
-        #expect(match.opponent.displayName == "체스지유")
+        #expect(match.opponent.displayName == "체스호랑")
         #expect(match.opponent.characterID == "shiba")
         #expect(store.selection == nil)
         #expect(store.promotion == nil)
@@ -722,7 +722,7 @@ struct V0343ChessStoreTests {
         // 사람 목록: 호출자(A)와 숨김 계정은 없고, capable 이 **양쪽 다** 있다.
         #expect(store.users.count == 9)
         #expect(!store.users.contains { $0.id == (try! csCaller(name)) }, "호출자 자신이 목록에 있다")
-        #expect(!store.users.contains { $0.id == "785b5732-75fe-4a71-931a-2e3f06e63505" }, "숨김 계정이 샜다")
+        #expect(!store.users.contains { $0.id == "78111111-0000-4000-8000-0000000000e5" }, "숨김 계정이 샜다")
         #expect(store.users.contains { $0.isCapable })
         #expect(store.users.contains { !$0.isCapable })
         #expect(store.users.first { $0.id == "ee000000-0000-4000-8000-0000000000e5" }?.isCapable == false)
@@ -931,7 +931,7 @@ struct V0343ChessStoreTests {
         #expect(invite.id == matchID)
         #expect(invite.stake == 5)
         #expect(invite.peer.id == "aa000000-0000-4000-8000-0000000000a1")
-        #expect(invite.peer.displayName == "체스예은")
+        #expect(invite.peer.displayName == "체스다람")
         #expect(invite.expiresAt > store.clock())
         #expect(store.outgoing == nil, "받은 신청이 보낸 신청 자리에 섰다")
         #expect(arrived.map(\.id) == [matchID])

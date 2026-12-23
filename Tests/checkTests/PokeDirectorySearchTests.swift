@@ -14,12 +14,12 @@ private func psEntry(_ id: String, _ name: String, working: Bool = false) -> Pok
 
 private let psPeople: [PokeDirectoryEntry] = [
     psEntry("a", "영식", working: true),
-    psEntry("b", "부잉아잉", working: true),
+    psEntry("b", "구잉아잉", working: true),
     psEntry("c", "타팀 김서연"),
-    psEntry("d", "아잉부잉"),
-    psEntry("e", "dupoy"),
+    psEntry("d", "아잉구잉"),
+    psEntry("e", "dupin"),
     psEntry("f", "닭강정"),
-    psEntry("g", "봐요"),
+    psEntry("g", "과요"),
 ]
 
 @Suite struct PokeDirectorySearchRuleTests {
@@ -32,44 +32,44 @@ private let psPeople: [PokeDirectoryEntry] = [
 
     @Test("이름 일부로 거르고, 남은 사람은 원래 순서 그대로(빼기만 한다)")
     func partialNameKeepsOrder() {
-        #expect(PokeDirectorySearch.filter(psPeople, query: "부잉").map(\.userID) == ["b", "d"])
+        #expect(PokeDirectorySearch.filter(psPeople, query: "구잉").map(\.userID) == ["b", "d"])
         #expect(PokeDirectorySearch.filter(psPeople, query: "아잉").map(\.userID) == ["b", "d"])
         // 역순 목록을 넣으면 역순으로 나온다 — 거르기가 자기 순서를 만들지 않는다.
-        #expect(PokeDirectorySearch.filter(psPeople.reversed(), query: "부잉").map(\.userID) == ["d", "b"])
+        #expect(PokeDirectorySearch.filter(psPeople.reversed(), query: "구잉").map(\.userID) == ["d", "b"])
         // 기준선: 안 맞는 이름은 빠진다.
-        #expect(!PokeDirectorySearch.matches(name: "영식", query: "부잉"))
+        #expect(!PokeDirectorySearch.matches(name: "영식", query: "구잉"))
         #expect(PokeDirectorySearch.filter(psPeople, query: "없는이름").isEmpty)
     }
 
-    @Test("한글을 치는 동안 지나가는 모든 꼴(ㅂ → 부 → 붕 → 부이 → 부잉 …)에서 목록이 비지 않는다")
+    @Test("한글을 치는 동안 지나가는 모든 꼴(ㄱ → 구 → 궁 → 구이 → 구잉 …)에서 목록이 비지 않는다")
     func everyCompositionStepStillMatches() {
-        // 2벌식으로 "부잉아잉"을 칠 때 입력기가 칸에 띄우는 글자 차례(마지막 음절은 표시 글자).
-        let steps = ["ㅂ", "부", "붕", "부이", "부잉", "부잉ㅇ", "부잉아", "부잉앙", "부잉아이", "부잉아잉"]
+        // 2벌식으로 "구잉아잉"을 칠 때 입력기가 칸에 띄우는 글자 차례(마지막 음절은 표시 글자).
+        let steps = ["ㄱ", "구", "궁", "구이", "구잉", "구잉ㅇ", "구잉아", "구잉앙", "구잉아이", "구잉아잉"]
         for step in steps {
-            #expect(PokeDirectorySearch.matches(name: "부잉아잉", query: step), "'\(step)' 에서 부잉아잉이 빠졌다(목록이 깜빡인다)")
+            #expect(PokeDirectorySearch.matches(name: "구잉아잉", query: step), "'\(step)' 에서 구잉아잉이 빠졌다(목록이 깜빡인다)")
         }
-        // 겹모음 · 겹받침도 치는 중간 꼴이 걸린다: "보" → "봐", "달" → "닭".
-        #expect(PokeDirectorySearch.matches(name: "봐요", query: "보"))
+        // 겹모음 · 겹받침도 치는 중간 꼴이 걸린다: "고" → "과", "달" → "닭".
+        #expect(PokeDirectorySearch.matches(name: "과요", query: "고"))
         #expect(PokeDirectorySearch.matches(name: "닭강정", query: "달"))
         #expect(PokeDirectorySearch.matches(name: "닭강정", query: "ㄺ"))
-        // 기준선: 음절로만 비교하면 "붕"·"부이"는 "부잉아잉"에 없다 — 자모로 풀어야 맞는다.
-        #expect(!"부잉아잉".contains("붕") && !"부잉아잉".contains("부이"))
+        // 기준선: 음절로만 비교하면 "궁"·"구이"는 "구잉아잉"에 없다 — 자모로 풀어야 맞는다.
+        #expect(!"구잉아잉".contains("궁") && !"구잉아잉".contains("구이"))
     }
 
-    @Test("자음만 치면 첫소리로도 찾는다(ㅂㅇ → 부잉아잉) · 영문은 대소문자 · 띄어쓰기 무시")
+    @Test("자음만 치면 첫소리로도 찾는다(ㄱㅇ → 구잉아잉) · 영문은 대소문자 · 띄어쓰기 무시")
     func initialsCaseAndSpaces() {
-        // 봐요(ㅂㅇ)도 첫소리가 같아 걸린다 — 자음만 친 사람은 그 첫소리 이름을 다 보고 싶은 것이다.
-        #expect(PokeDirectorySearch.filter(psPeople, query: "ㅂㅇ").map(\.userID) == ["b", "d", "g"])
+        // 과요(ㄱㅇ)도 첫소리가 같아 걸린다 — 자음만 친 사람은 그 첫소리 이름을 다 보고 싶은 것이다.
+        #expect(PokeDirectorySearch.filter(psPeople, query: "ㄱㅇ").map(\.userID) == ["b", "d", "g"])
         #expect(PokeDirectorySearch.matches(name: "타팀 김서연", query: "ㄱㅅㅇ"))
-        #expect(!PokeDirectorySearch.matches(name: "영식", query: "ㅂㅇ"))
-        #expect(PokeDirectorySearch.matches(name: "dupoy", query: "DUP"))
-        #expect(PokeDirectorySearch.matches(name: "dupoy", query: " du poy "))
+        #expect(!PokeDirectorySearch.matches(name: "영식", query: "ㄱㅇ"))
+        #expect(PokeDirectorySearch.matches(name: "dupin", query: "DUP"))
+        #expect(PokeDirectorySearch.matches(name: "dupin", query: " du pin "))
         #expect(PokeDirectorySearch.matches(name: "타팀 김서연", query: "팀김"))
         #expect(PokeDirectorySearch.matches(name: "타팀 김서연", query: "김 서"))
         // NFD 로 온 이름(분해형 한글)도 같은 이름이다.
-        let nfd = "부잉아잉".decomposedStringWithCanonicalMapping
+        let nfd = "구잉아잉".decomposedStringWithCanonicalMapping
         #expect(nfd.unicodeScalars.count > 4, "전제: 분해형이 아니다")
-        #expect(PokeDirectorySearch.matches(name: nfd, query: "부잉"))
+        #expect(PokeDirectorySearch.matches(name: nfd, query: "구잉"))
     }
 
     @Test("찾는 동안 목록 높이는 찾기 전 높이(상한 이하)로 붙든다 · 안 찾을 때는 손대지 않는다")
@@ -106,22 +106,22 @@ private final class PSDelegateDraft: NSObject, NSTextViewDelegate {
         view.onRenderedTextChange = { reports.append($0) }
 
         let none = NSRange(location: NSNotFound, length: 0)
-        view.setMarkedText("ㅂ", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
+        view.setMarkedText("ㄱ", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
         #expect(view.hasMarkedText(), "표시 글자를 못 심었다 — 이 시험이 재는 것이 없다")
-        view.setMarkedText("부", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: 0, length: 1))
-        #expect(reports == ["ㅂ", "부"], "치는 중 음절이 안 나왔다: \(reports)")
+        view.setMarkedText("구", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: 0, length: 1))
+        #expect(reports == ["ㄱ", "구"], "치는 중 음절이 안 나왔다: \(reports)")
         // 기준선: 표시 글자 구간에는 바인딩(textDidChange)이 안 온다 — 그래서 이 통로가 필요하다.
         #expect(delegate.draft == "", "바인딩이 조합 중 글자를 받았다 — 전제가 바뀌었다: \(delegate.draft)")
 
         #expect(view.commitComposition())
-        #expect(delegate.draft == "부")
+        #expect(delegate.draft == "구")
         // 확정은 같은 글자라 다시 알리지 않는다(SwiftUI 상태를 흔들지 않는다).
-        #expect(reports == ["ㅂ", "부"], "같은 글자를 또 알렸다: \(reports)")
+        #expect(reports == ["ㄱ", "구"], "같은 글자를 또 알렸다: \(reports)")
 
         // 통로를 안 붙인 칸(대화 · 제보 · 오목)은 아무 일도 없다.
         view.onRenderedTextChange = nil
         view.insertText("잉", replacementRange: none)
-        #expect(reports == ["ㅂ", "부"])
+        #expect(reports == ["ㄱ", "구"])
     }
 
     @Test("검색 칸 배선: 패널이 칸을 목록 위에 세우고, 그려진 글자로 거른다 · 높이 예산에 칸을 넣는다")

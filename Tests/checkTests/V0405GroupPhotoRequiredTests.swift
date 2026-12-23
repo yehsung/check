@@ -334,7 +334,7 @@ struct V0405GroupPhotoRequiredTests {
         #expect(store.groupPhotoBandDetail?.text == GroupPhotoCopy.rateLimited && store.groupPhotoBandDetail?.isError == true)
         #expect(!GPR.calls(host).contains("upload"))
         // 그 글은 그 그룹 띠에만 — 다른 그룹(사진 없음 ①)으로 바꾸면 그 그룹 자기 글.
-        groupScreenSeed(store, mine: F.mineJSON([GPR.row(role: "owner"), GPR.row(F.teamB, "별마루", role: "owner")]))
+        groupScreenSeed(store, mine: F.mineJSON([GPR.row(role: "owner"), GPR.row(F.teamB, "달마루", role: "owner")]))
         store.currentTeamID = F.teamB
         #expect(store.groupPhotoBand == .prompt && store.groupPhotoBandDetail?.text == GroupPhotoCopy.bandPromptDetail, "\(String(describing: store.groupPhotoBandDetail))")
         // 다른 그룹도 실패 ② 여도 그 그룹 자기 글(앞 그룹의 '오늘은…'이 따라오지 않는다).
@@ -596,7 +596,7 @@ struct V0405GroupPhotoRequiredTests {
         let picker = try #require(CheckRenderSettle.bitmap(GroupPickerList(entries: entries, onPick: { _ in }, onAdd: {}).fixedSize(), scale: 2))
         try GPR.save(picker, "mac-picker-list")
         let now = Date()
-        let line = GroupChatRoomLine(row: GroupChatRoomRow(teamID: F.teamB, name: "별마루", memberCount: 1, lastLine: "민지: 7시요!",
+        let line = GroupChatRoomLine(row: GroupChatRoomRow(teamID: F.teamB, name: "달마루", memberCount: 1, lastLine: "민지: 7시요!",
                                                            lastAt: now.addingTimeInterval(-180), unread: 2, muted: false, photoURL: nil),
                                      now: now, onOpen: {})
         let room = try #require(CheckRenderSettle.bitmap(line.frame(width: 300).padding(8).background(CheckTheme.background).fixedSize(), scale: 2))

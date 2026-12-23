@@ -72,14 +72,14 @@ import Testing
     /// 아울러 요청 본문이 이미 정규화돼 나간다는 것도 함께 못 박는다(헛왕복 방지 사전 검증).
     @Test func updateDisplayNameUsesServerAppliedValueForLocalMirror() async throws {
         let host = "display-name-store-mirror-test"
-        TokenBoardURLProtocol.setResponse(#"{"status":"ok","display_name":"울어라 눈물아"}"#, forHost: host)
+        TokenBoardURLProtocol.setResponse(#"{"status":"ok","display_name":"달려라 토끼야"}"#, forHost: host)
         let store = makeStore(host: host, session: TokenBoardURLProtocol.session())
 
-        let changed = await store.updateDisplayName("  울어라   눈물아  ")
+        let changed = await store.updateDisplayName("  달려라   토끼야  ")
 
         #expect(changed)
-        #expect(store.displayName == "울어라 눈물아")
-        #expect(store.defaults.string(forKey: WorkTimerStore.displayNameKey) == "울어라 눈물아")
+        #expect(store.displayName == "달려라 토끼야")
+        #expect(store.defaults.string(forKey: WorkTimerStore.displayNameKey) == "달려라 토끼야")
         // 쿨타임 시계는 이때 비로소 시작된다(성공만이 쿨타임을 태운다).
         #expect(store.displayNameChangedAt != nil)
         #expect(store.isDisplayNameLocked)
@@ -260,14 +260,14 @@ import Testing
     /// 서버 normalize_display_name() 의 거울. 눈금은 그래핌이 아니라 **NFC 코드포인트**다 —
     /// 서버가 char_length 로 세므로 NFD 로 들어온 한글을 합성하지 않으면 서버에선 3배로 세진다.
     @Test func normalizedDisplayNameCollapsesWhitespaceAndKeepsZWJ() {
-        #expect(WorkTimerStore.normalizedDisplayName("  울어라   눈물아 ") == "울어라 눈물아")
+        #expect(WorkTimerStore.normalizedDisplayName("  달려라   토끼야 ") == "달려라 토끼야")
         // 제어문자는 **공백으로 바뀌는 게 아니라 지워진다** — 서버 normalize_display_name 이
         // `[[:cntrl:]]` 제거를 `[[:space:]]+ → ' '` 접기보다 **먼저** 돌리고, 개행은 두 클래스에 모두
         // 속하기 때문이다(그래서 서버도 "ab" 를 만든다). 여기서 "a b" 를 기대하면 클라만 서버와 갈라져,
         // 클라가 통과시킨 이름을 서버가 다른 이름으로 저장하는 무증상 어긋남이 된다.
         #expect(WorkTimerStore.normalizedDisplayName("a\nb") == "ab")
-        // 보이지 않는 서식문자(U+200B)는 지운다 — 이게 남으면 "eunho" 와 다른 이름인 척 도용할 수 있다.
-        #expect(WorkTimerStore.normalizedDisplayName("eun\u{200B}ho") == "eunho")
+        // 보이지 않는 서식문자(U+200B)는 지운다 — 이게 남으면 "daram" 와 다른 이름인 척 도용할 수 있다.
+        #expect(WorkTimerStore.normalizedDisplayName("dar\u{200B}am") == "daram")
         // NFD 로 들어온 "한글"은 NFC 로 합성돼 코드포인트 2개가 된다(서버 눈금과 일치).
         let decomposed = "\u{1112}\u{1161}\u{11AB}\u{1100}\u{1173}\u{11AF}"
         let normalized = WorkTimerStore.normalizedDisplayName(decomposed)

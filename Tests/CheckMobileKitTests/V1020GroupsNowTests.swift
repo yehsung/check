@@ -13,7 +13,7 @@ import Testing
     }
 
     private static let two = [
-        GroupChipItem(id: "a", name: "소마 15기", memberCount: 79, chatUnread: 12, chatMuted: true),
+        GroupChipItem(id: "a", name: "호두 연구소", memberCount: 79, chatUnread: 12, chatMuted: true),
         GroupChipItem(id: "b", name: "주말 스터디", memberCount: 6, chatUnread: 3),
     ]
 
@@ -55,7 +55,7 @@ import Testing
         let defaults = Self.suite("reset")
         let store = GroupsStore(defaults: defaults)
         store.setVisible(true)
-        store.apply(items: Self.two, cards: [GroupCardState(groupID: "a", name: "소마 15기", memberCount: 79)])
+        store.apply(items: Self.two, cards: [GroupCardState(groupID: "a", name: "호두 연구소", memberCount: 79)])
         store.reset()
         #expect(!store.isVisible && store.items.isEmpty && store.cards.isEmpty && store.selectedID == nil)
         #expect(defaults.string(forKey: GroupsStore.selectedKey) == nil)
@@ -77,7 +77,7 @@ import Testing
         #expect(GroupsRules.workingLine(owner) == "4명 근무 중 · 다나 · 민준 · 나")
         #expect(GroupsRules.roleBadge(owner.role) == "그룹장")
         #expect(owner.canInvite)
-        let soma = GroupCardState(groupID: "a", name: "소마 15기", adminManaged: true, memberCount: 79)
+        let soma = GroupCardState(groupID: "a", name: "호두 연구소", adminManaged: true, memberCount: 79)
         #expect(GroupsRules.cardSubtitle(soma) == "79명 · 운영자 관리")
         #expect(GroupsRules.workingLine(soma) == "지금 근무 중인 사람이 없어요")
         #expect(GroupsRules.roleBadge(soma.role) == nil)
@@ -111,7 +111,7 @@ import Testing
         let store = GroupsStore(defaults: Self.suite("chat"))
         store.setVisible(true)
         store.apply(items: [
-            GroupChipItem(id: "a", name: "소마 15기", chatUnread: 12),
+            GroupChipItem(id: "a", name: "호두 연구소", chatUnread: 12),
             GroupChipItem(id: "b", name: "주말 스터디", chatUnread: 3),
             GroupChipItem(id: "c", name: "가나다", chatUnread: 0),
         ], cards: [])
@@ -119,7 +119,7 @@ import Testing
         store.applyChat(rows: [
             GroupChatRowState(id: "c", name: "가나다", memberCount: 2),
             GroupChatRowState(id: "b", name: "주말 스터디", memberCount: 6, lastAt: t0.addingTimeInterval(-600), unread: 3),
-            GroupChatRowState(id: "a", name: "소마 15기", memberCount: 79, lastAt: t0.addingTimeInterval(-60), unread: 12),
+            GroupChatRowState(id: "a", name: "호두 연구소", memberCount: 79, lastAt: t0.addingTimeInterval(-60), unread: 12),
         ])
         #expect(store.chatRows.map(\.id) == ["a", "b", "c"])
         #expect(store.chatBadge == 15)
@@ -143,10 +143,10 @@ import Testing
     func subtitleCountAndMarkAll() {
         let store = GroupsStore(defaults: Self.suite("subtitle"))
         store.apply(items: Self.two, cards: [
-            GroupCardState(groupID: "a", name: "소마 15기", role: .member, isPublic: false, adminManaged: true, memberCount: 79, chatUnread: 12),
+            GroupCardState(groupID: "a", name: "호두 연구소", role: .member, isPublic: false, adminManaged: true, memberCount: 79, chatUnread: 12),
         ])
         store.applyChat(rows: [
-            GroupChatRowState(id: "a", name: "소마 15기", memberCount: 79, unread: 12, muted: true),
+            GroupChatRowState(id: "a", name: "호두 연구소", memberCount: 79, unread: 12, muted: true),
             GroupChatRowState(id: "b", name: "주말 스터디", memberCount: 6, unread: 3),
         ])
         #expect(store.chatUnreadAll == 0 && !store.showsChatSection, "숨김인데 부제에 섞이거나 묶음이 선다")

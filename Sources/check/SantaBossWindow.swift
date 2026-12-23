@@ -47,6 +47,8 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
         config.userContentController.add(SantaBossScriptProxy(owner: self), name: SantaBoss.messageHandlerName)
         let web = WKWebView(frame: NSRect(origin: .zero, size: Self.contentSize), configuration: config)
         web.allowsMagnification = false
+        // 페이지가 뜨기 전 웹뷰는 제 바탕(어두운 모드 회색)을 칠한다 — 투명하게 두면 창의 남색이 보인다(느린 맥에서 회색 창이 2초 · 12-23).
+        web.setValue(false, forKey: "drawsBackground")
         web.allowsBackForwardNavigationGestures = false
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.contentSize),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)

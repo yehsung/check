@@ -11,7 +11,7 @@ import Testing
 struct V1025GroupGameBlocksSettingsTests {
     static let teamMine = """
     {"status":"ok","mode":"group","teams":[
-     {"team_id":"g-soma","name":"소마 15기","role":"deputy","admin_managed":true,"member_count":79,"game_blocks":["all"]},
+     {"team_id":"g-soma","name":"호두 연구소","role":"deputy","admin_managed":true,"member_count":79,"game_blocks":["all"]},
      {"team_id":"g-w","name":"주말 스터디","role":"owner","admin_managed":false,"member_count":6,"game_blocks":["gomoku","chess"]},
      {"team_id":"g-d","name":"둘째","role":"deputy","admin_managed":false,"member_count":4,"game_blocks":[]},
      {"team_id":"g-m","name":"셋째","role":"member","admin_managed":false,"member_count":9,"game_blocks":["tetris","zzz"]}],

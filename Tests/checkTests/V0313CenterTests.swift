@@ -84,9 +84,9 @@ func 배지는_아바타의_레이아웃_크기를_1pt_도_바꾸지_않는다()
     // 가장 작은 증명부터: 아바타 **자체**의 자연 크기가 같아야 한다. overlay 는 자식의 크기를 제안받을 뿐
     // 부모의 크기에 기여하지 않는다 — 이 성질이 깨지면(예: overlay 를 HStack 으로 바꾸면) 여기서 먼저 빨개진다.
     for size in [CGFloat(22), 26, 30] {
-        let bare = try v0313Bitmap(CheckAvatarView(name: "조현준", userID: nil, size: size).fixedSize(), scale: 2)
+        let bare = try v0313Bitmap(CheckAvatarView(name: "이시험", userID: nil, size: size).fixedSize(), scale: 2)
         let badged = try v0313Bitmap(
-            CheckAvatarView(name: "조현준", userID: nil, size: size, center: "부산").fixedSize(), scale: 2)
+            CheckAvatarView(name: "이시험", userID: nil, size: size, center: "부산").fixedSize(), scale: 2)
         // 배지는 아바타 **밖으로** 넘쳐 그려지므로(offset x:4 y:2) 그림의 픽셀 크기는 커질 수 있다.
         // 레이아웃이 안 바뀌었다는 증거는 그림 크기가 아니라 아래 행 렌더의 '이름 띠 동일'이다.
         // 여기서 잡는 것은 **폭발적 변화**다: 배지가 아바타 자리를 밀면 폭이 배지 폭(≈24pt)만큼 늘어난다.
@@ -174,14 +174,14 @@ func 구버전_RPC_응답에_center_키가_없어도_네_모델이_전부_디코
     decoder.keyDecodingStrategy = .convertFromSnakeCase
 
     // 콕찌르기 디렉토리 — 이 디코드가 throw 되면 목록이 전원 사라지고 찔림까지 같이 죽는다.
-    let pokeOld = #"[{"user_id":"u1","display_name":"조현준","avatar_url":null,"is_working":true}]"#
+    let pokeOld = #"[{"user_id":"u1","display_name":"이시험","avatar_url":null,"is_working":true}]"#
     let pokeRows = try decoder.decode([PokeDirectoryRow].self, from: Data(pokeOld.utf8))
     #expect(pokeRows.first?.center == nil)
     #expect(pokeRows.toPokeDirectoryEntries().first?.center == nil, "키가 없으면 배지도 없다")
 
     // 토큰 순위판.
     let tokenOld = """
-    [{"user_id":"u1","display_name":"조현준","avatar_url":null,"claude_input":1,"claude_output":2,
+    [{"user_id":"u1","display_name":"이시험","avatar_url":null,"claude_input":1,"claude_output":2,
       "claude_cache_read":3,"claude_cache_creation":4,"codex_input":5,"codex_output":6,"total":21}]
     """
     let tokenRows = try decoder.decode([TokenBoardRow].self, from: Data(tokenOld.utf8))
@@ -190,15 +190,15 @@ func 구버전_RPC_응답에_center_키가_없어도_네_모델이_전부_디코
 
     // 팀 리그.
     let leagueOld = """
-    [{"team_id":"t1","team_name":"AIng","weekly_goal_hours":40,"total_seconds":100,"working_count":1,"member_count":3}]
+    [{"team_id":"t1","team_name":"Moim","weekly_goal_hours":40,"total_seconds":100,"working_count":1,"member_count":3}]
     """
     let leagueRows = try decoder.decode([TeamLeaderboardRow].self, from: Data(leagueOld.utf8))
     #expect(leagueRows.first?.center == nil)
 
     // 미니게임 순위 · 어제 1등.
-    let boardOld = #"[{"user_id":"u1","display_name":"윤","avatar_url":null,"best_score":980,"best_at":null,"plays":3}]"#
+    let boardOld = #"[{"user_id":"u1","display_name":"솔","avatar_url":null,"best_score":980,"best_at":null,"plays":3}]"#
     #expect(try decoder.decode([MiniGameBoardRow].self, from: Data(boardOld.utf8)).first?.center == nil)
-    let winnerOld = #"[{"day":"2026-09-11","user_id":"u1","display_name":"윤","avatar_url":null,"score":980,"awarded":true}]"#
+    let winnerOld = #"[{"day":"2026-09-11","user_id":"u1","display_name":"솔","avatar_url":null,"score":980,"awarded":true}]"#
     #expect(try decoder.decode([MiniGameWinnerRow].self, from: Data(winnerOld.utf8)).first?.center == nil)
 
     // 내 센터 1컬럼 응답도 빈 배열·null 을 견딘다(컬럼은 있는데 아직 안 고른 사람).
@@ -212,9 +212,9 @@ func 새_RPC_응답의_center_는_화면_글자로_접혀_들어온다() throws 
     decoder.keyDecodingStrategy = .convertFromSnakeCase
 
     let poke = #"""
-    [{"user_id":"u1","display_name":"조현준","avatar_url":null,"is_working":true,"center":"busan"},
-     {"user_id":"u2","display_name":"윤","avatar_url":null,"is_working":false,"center":"seoul"},
-     {"user_id":"u3","display_name":"킹예성","avatar_url":null,"is_working":false,"center":null},
+    [{"user_id":"u1","display_name":"이시험","avatar_url":null,"is_working":true,"center":"busan"},
+     {"user_id":"u2","display_name":"솔","avatar_url":null,"is_working":false,"center":"seoul"},
+     {"user_id":"u3","display_name":"킹도넛","avatar_url":null,"is_working":false,"center":null},
      {"user_id":"u4","display_name":"영식","avatar_url":null,"is_working":false,"center":"daejeon"}]
     """#
     let entries = try decoder.decode([PokeDirectoryRow].self, from: Data(poke.utf8))
@@ -224,7 +224,7 @@ func 새_RPC_응답의_center_는_화면_글자로_접혀_들어온다() throws 
             "모르는 값(daejeon)은 nil 이어야 한다 — 서울로 접으면 틀린 사실을 단정한다")
 
     let token = """
-    [{"user_id":"u1","display_name":"조현준","avatar_url":null,"claude_input":1,"claude_output":0,
+    [{"user_id":"u1","display_name":"이시험","avatar_url":null,"claude_input":1,"claude_output":0,
       "claude_cache_read":0,"claude_cache_creation":0,"codex_input":0,"codex_output":0,"total":1,"center":"seoul"}]
     """
     #expect(try decoder.decode([TokenBoardRow].self, from: Data(token.utf8)).toTokenBoardEntries().first?.center == "서울")
@@ -263,7 +263,7 @@ func Enter_제출_경로도_센터_없이는_가입을_시작하지_않는다() 
     // 버튼은 비활성이어도 **Enter 제출 경로가 따로 있다.** 그 길로 새면 서버가 center 없이 계정을 만들어
     // 영영 미지정인 사람이 생긴다 — 그리고 설정 창에는 고칠 길이 없다(변경 UI 는 걷어냈다).
     let store = v0313Store()
-    store.displayName = "조현준"
+    store.displayName = "이시험"
     store.email = "member@example.com"
     store.password = "team-password"
     store.isCreateTeamMode = true
@@ -315,9 +315,9 @@ func 가입_요청의_메타데이터에_센터가_실린다() async throws {
         session: URLSession(configuration: .stubbed)
     )
     _ = try await service.signUp(
-        email: "member@example.com", password: "team-password", displayName: "조현준", center: "busan")
+        email: "member@example.com", password: "team-password", displayName: "이시험", center: "busan")
     let body = URLProtocolStub.bodyText(forHost: host)
-    #expect(body.contains("\"display_name\":\"조현준\""))
+    #expect(body.contains("\"display_name\":\"이시험\""))
     #expect(body.contains("\"center\":\"busan\""))
 
     // nil 이면 **키를 아예 싣지 않는다** — 이 변경 전과 바이트가 같아야 가입 경로에 회귀가 없다.
@@ -328,7 +328,7 @@ func 가입_요청의_메타데이터에_센터가_실린다() async throws {
         session: URLSession(configuration: .stubbed)
     )
     _ = try await bareService.signUp(
-        email: "member@example.com", password: "team-password", displayName: "조현준")
+        email: "member@example.com", password: "team-password", displayName: "이시험")
     #expect(!URLProtocolStub.bodyText(forHost: bareHost).contains("center"))
 }
 
@@ -572,9 +572,9 @@ func 센터는_순위를_가르지_않는다() {
             workingCount: 1, memberCount: 2, center: center)
     }
     let mixed = [
-        team("t1", "AIng", seconds: 7200, center: "부산"),
-        team("t2", "낭만러너 김유정", seconds: 36000, center: "서울"),
-        team("t3", "일단 돌아는 감", seconds: 18000, center: nil)
+        team("t1", "Moim", seconds: 7200, center: "부산"),
+        team("t2", "시험모임 가나다", seconds: 36000, center: "서울"),
+        team("t3", "시험 모임은 넷", seconds: 18000, center: nil)
     ]
     let flat = mixed.map { team($0.id, $0.name, seconds: $0.totalSeconds, center: nil) }
     #expect(mixed.sortedByAverageDescending().map(\.id) == flat.sortedByAverageDescending().map(\.id))
@@ -585,9 +585,9 @@ func 센터는_순위를_가르지_않는다() {
         PokeDirectoryEntry(userID: id, name: name, avatarURL: nil, isWorking: working, center: center)
     }
     let people = [
-        person("u1", "조현준", working: false, center: "부산"),
-        person("u2", "윤", working: true, center: nil),
-        person("u3", "킹예성", working: true, center: "서울")
+        person("u1", "이시험", working: false, center: "부산"),
+        person("u2", "솔", working: true, center: nil),
+        person("u3", "킹도넛", working: true, center: "서울")
     ]
     let plain = people.map { person($0.userID, $0.name, working: $0.isWorking, center: nil) }
     #expect(people.sortedForPokeDisplay(unreadPeerIDs: [], workKnown: true).map(\.userID)
@@ -605,7 +605,7 @@ func 가입_화면의_센터_칸이_실제로_그려진다() throws {
     // 쓰는 곳은 이제 **가입 화면 하나뿐**이다 — 설정 창의 센터 변경 UI 는 사장님 지시로 걷어냈고
     // (2026-09-12), 그 자리는 읽기 전용 한 줄이다(설정에서_센터를_바꾸는_길이_클라에_하나도_없다).
     let store = v0313Store()
-    store.displayName = "조현준"
+    store.displayName = "이시험"
     store.email = "member@example.com"
     store.isCreateTeamMode = true
     store.createTeamName = "새벽 러너스"
@@ -812,7 +812,7 @@ private func v0313Quantized(_ color: NSColor) -> [Int] {
 private func v0313PokeRow(center: String?) -> some View {
     PokeDirectoryRowView(
         entry: PokeDirectoryEntry(
-            userID: "v0313-u0", name: "천만번더들어도기분좋은말사랑해", avatarURL: nil, isWorking: false),
+            userID: "v0313-u0", name: "가나다라마바사아자차카타파하거", avatarURL: nil, isWorking: false),
         cooldownRemaining: { 0 },
         canPoke: true,
         ultraBalance: 3,
@@ -829,7 +829,7 @@ private func v0313TokenRow(center: String?) -> some View {
     TokenBoardRowView(
         entry: TokenBoardEntry(
             userID: "v0313-u0",
-            name: "천만번더들어도기분좋은말사랑해",
+            name: "가나다라마바사아자차카타파하거",
             avatarURL: nil,
             total: 19_662_540_000,
             claudeInput: 19_660_000_000,
@@ -853,7 +853,7 @@ private func v0313TokenRow(center: String?) -> some View {
 private func v0313LeagueRow(center: String?) -> some View {
     LeaderboardRow(
         entry: TeamLeaderboardEntry(
-            id: "v0313-t0", name: "Alpha Everyday", weeklyGoalHours: 45,
+            id: "v0313-t0", name: "Gamma Weekdays", weeklyGoalHours: 45,
             totalSeconds: 26 * 3600 * 7, workingCount: 4, memberCount: 7),
         center: center,
         isMyTeam: true
@@ -865,7 +865,7 @@ private func v0313MiniGameRow(center: String?) -> some View {
     MiniGameRankRow(
         rank: 1,
         entry: MiniGameBoardEntry(
-            userID: "v0313-u0", name: "천만번더들어도기분좋은말사랑해", avatarURL: nil,
+            userID: "v0313-u0", name: "가나다라마바사아자차카타파하거", avatarURL: nil,
             bestScore: 980, bestAt: Date(timeIntervalSince1970: 1_789_000_000), plays: 12),
         center: center,
         isMe: true

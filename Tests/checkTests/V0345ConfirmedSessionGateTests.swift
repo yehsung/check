@@ -11,8 +11,8 @@ import Testing
 // 그런데 하트비트는 큐를 안 지나가서 30초마다 그 클라 생성 UUID 를 공유 행에 써넣었고, 서버는
 // 이렇게 보였다(실측):
 //
-//   work_statuses      : status=working, active_session_id=943df952…  ← work_sessions 에 없는 id
-//   work_status_devices: 맥북 → 943df952…(유령) · 아이맥 → af5db2ec…(실재)  ← 둘 다 opened_session=true
+//   work_statuses      : status=working, active_session_id=94111111…  ← work_sessions 에 없는 id
+//   work_status_devices: 맥북 → 94111111…(유령) · 아이맥 → af111111…(실재)  ← 둘 다 opened_session=true
 //
 // 이 스위트가 재는 것은 **음성**이다: 확인되지 않은 세션은 공유 행에 한 건도 못 올라간다.
 // 양성(정상 근무는 신호가 나간다)은 AdoptedSessionSyncTests.ownSessionStillHeartbeats 가 대조군으로 지킨다.
@@ -69,7 +69,7 @@ struct V0345ConfirmedSessionGate {
         defer { store.tickerTask?.cancel(); store.refreshTask?.cancel() }
 
         store.startedAt = Date().addingTimeInterval(-600)
-        store.currentSessionID = "943df952-292e-4d8e-8486-309f54b85f55"
+        store.currentSessionID = "94111111-0000-4000-8000-0000000000f1"
         store.confirmedServerSessionID = nil          // 서버가 확인해 준 적 없다
         store.adoptedRemoteSession = false
 

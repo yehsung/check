@@ -332,15 +332,18 @@ enum ShopCharacterBar: Equatable {
     case toGacha
     /// 미션 보상 잠긴 칸: [미션 ›].
     case toMission
+    /// 잠긴 산타 칸이고 산타 보스전이 열려 있을 때: [도전] → 게임 창(12-23 · 대표 #d_oZNAjiajH8Vz). 닫혀 있으면 `.toMission` 그대로.
+    case playSantaBoss
 
     static func of(id: String, owned: Bool, worn: Bool, justBought: Bool, rows: [ShopCharacterRow],
-                   giftArrived: Bool, gachaAvailable: Bool, price: Int?, balance: Int?) -> ShopCharacterBar {
+                   giftArrived: Bool, gachaAvailable: Bool, price: Int?, balance: Int?,
+                   santaBossOpen: Bool = false) -> ShopCharacterBar {
         if owned {
             if worn { return .worn }
             return justBought ? .bought : .wear
         }
         switch ShopCardLine.of(id: id, owned: false, rows: rows) {
-        case .missionLocked: return .toMission
+        case .missionLocked: return santaBossOpen && id == SantaBoss.characterID ? .playSantaBoss : .toMission
         case .giftLocked: return giftArrived ? .openGift : .say(ShopText.giftWord(WorkTimerStore.giftCopy(for: id)))
         case .gachaOnly:
             if gachaAvailable { return .toGacha }
@@ -566,7 +569,8 @@ struct CheckShopPanel: View {
                                         justBought: store.shopJustBoughtID == entry.id, rows: store.shopCharacters,
                                         giftArrived: store.cakeGiftOffer?.options.contains(entry.id) == true,
                                         gachaAvailable: store.isGachaAvailable && store.gachaOffers(entry.id),
-                                        price: entry.price, balance: store.rubyBalance)
+                                        price: entry.price, balance: store.rubyBalance,
+                                        santaBossOpen: store.santaBossRow != nil)
         barFrame {
             switch state {
             case .buy(let price, let shortfall):
@@ -601,6 +605,10 @@ struct CheckShopPanel: View {
             case .toMission:
                 barTitle(name)
                 ShopNavButton(title: ShopText.toMission) { store.toggleMissionPanel() }
+            case .playSantaBoss:
+                barTitle(name)
+                ShopNavButton(title: SantaBossCopy.play) { store.openSantaBoss() }
+                    .accessibilityLabel("\(SantaBossCopy.title) \(SantaBossCopy.play)")
             }
         }
     }

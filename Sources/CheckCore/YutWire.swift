@@ -30,6 +30,9 @@ package nonisolated enum YutWire {
     package static let broadcastEvent = "yut"
     /// 반응 글쇠(서버 yut_reaction_keys 와 같은 순서).
     package static let reactionKeys = ["joy", "heart", "sad", "angry", "sleepy", "surprised"]
+    /// 글쇠마다 보이는 이모지(단추 · 말풍선이 같은 것을 쓴다). 단추는 앞의 넷만 낸다.
+    package static let reactionFaces = ["joy": "😄", "heart": "❤️", "sad": "😢", "angry": "😠", "sleepy": "😴", "surprised": "😮"]
+    package static let reactionButtons: [(key: String, face: String)] = reactionKeys.prefix(4).map { ($0, reactionFaces[$0] ?? "") }
 }
 
 /// 서버 상태값. 모르는 값은 `.unknown`(서버가 값을 더해도 디코드가 통째로 실패하지 않게).

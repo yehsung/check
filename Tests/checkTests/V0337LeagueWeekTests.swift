@@ -964,7 +964,7 @@ private let v0337OrdinaryLastWeekRows: [TeamLeaderboardEntry] = {
             center: nil, weekStart: weekStart, participantCount: 2
         ),
         TeamLeaderboardEntry(
-            id: "40000000-0000-0000-0000-000000000004", name: "낭만러너", weeklyGoalHours: 40,
+            id: "40000000-0000-0000-0000-000000000004", name: "시험모임", weeklyGoalHours: 40,
             totalSeconds: 54_000, workingCount: 0, memberCount: 4,
             center: nil, weekStart: weekStart, participantCount: 1
         )

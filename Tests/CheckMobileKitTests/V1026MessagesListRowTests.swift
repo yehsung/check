@@ -48,8 +48,8 @@ struct V1026MessagesListRowValueTests {
     func groupRowSpokenTextUnchanged() {
         let weekend = GroupChatRowState(id: "g-weekend", name: "주말 스터디", memberCount: 6, lastLine: "민준: 사진", unread: 3)
         #expect(GroupsRules.chatRowAccessibilityText(weekend, timeText: "13:56") == "주말 스터디, 6명, 13:56, 민준: 사진, 3")
-        let soma = GroupChatRowState(id: "g-soma", name: "소마 15기", memberCount: 79, lastLine: "다나: 금요일 리허설은 3시예요!", unread: 12, muted: true)
-        #expect(GroupsRules.chatRowAccessibilityText(soma, timeText: "14:02") == "소마 15기, 79명, 알림 끔, 14:02, 다나: 금요일 리허설은 3시예요!, 12")
+        let soma = GroupChatRowState(id: "g-soma", name: "호두 연구소", memberCount: 79, lastLine: "다나: 금요일 리허설은 3시예요!", unread: 12, muted: true)
+        #expect(GroupsRules.chatRowAccessibilityText(soma, timeText: "14:02") == "호두 연구소, 79명, 알림 끔, 14:02, 다나: 금요일 리허설은 3시예요!, 12")
         // 글이 없는 방 — 시각 · 배지 없이 빈 방 글.
         let empty = GroupChatRowState(id: "g-new", name: "새 방", memberCount: 2)
         #expect(GroupsRules.chatRowAccessibilityText(empty, timeText: nil) == "새 방, 2명, \(GroupsText.roomEmpty)")

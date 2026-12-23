@@ -8,7 +8,7 @@ HARNESS=$R/integ/tools/replay-harness-v2
 OUT="$1"; mkdir -p "$OUT"
 export HARNESS_PORT=55470 HARNESS_PGBIN=/opt/homebrew/opt/postgresql@17/bin MIG_DIR=$R/integ/wt/supabase/migrations CRON_SHIM=1
 . "$HARNESS/lib.sh"
-A=267a3495-643c-40cc-b1a7-14967166eae1; B=3e240c02-8972-478e-a674-014f498a641b
+A=26111111-0000-4000-8000-0000000000a1; B=3e111111-0000-4000-8000-0000000000b2
 K=00000000-0000-4000-8000-0000000000e1
 KEEP_CLUSTER=1 bash "$HARNESS/replay_all.sh" >/dev/null
 trap 'cluster_stop' EXIT

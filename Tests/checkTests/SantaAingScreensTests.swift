@@ -49,7 +49,7 @@ private func stOffer(note: String? = nil) -> CharacterGiftOffer {
 }
 
 @MainActor
-private func stShopStore(owned: Set<String>, function: String = #function, line: Int = #line) -> WorkTimerStore {
+func stShopStore(owned: Set<String>, function: String = #function, line: Int = #line) -> WorkTimerStore {
     let store = V0317ShopTests.plainStore(function: function, line: line)
     let rows = [ShopCharacterRow(id: "fox", price: 60, owned: owned.contains("fox"), gachaOnly: false, giftOnly: false),
                 ShopCharacterRow(id: CharacterCatalog.goldAingID, price: 1000, owned: false, gachaOnly: true, giftOnly: false),

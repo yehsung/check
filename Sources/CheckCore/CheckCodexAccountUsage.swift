@@ -911,8 +911,8 @@ package final class CodexAccountUsageStore {
 /// Codex 유효값은 계정 우선 규칙(`CodexEffectiveRule.month`)이다.
 ///
 /// ⚠️ 이 산식은 **이 맥이 아는 것만으로** 계산한 값이라 지분 개념이 없다. 공유 Codex 계정 사용자에게는 계정 원본
-/// (`account.monthTotal`)을 그대로 써서 순위판의 내 몫보다 크게 나온다(2026-09-22 실측: 맥주밤거리엠버서더 개인
-/// 11,154,164,635 vs 순위 4,614,662,772 — 약 2.4배). 서버 `codex_effective` 에는 분배(`codex_account_share`)·
+/// (`account.monthTotal`)을 그대로 써서 순위판의 내 몫보다 크게 나온다(지어낸 예: 개인
+/// 10,900,222,333 vs 순위 4,400,111,222 — 약 2.5배). 서버 `codex_effective` 에는 분배(`codex_account_share`)·
 /// 축소율(`tail_factor`)·미로그인 기기 몫(`offline_local`)·그룹 버킷 화해가 들어가는데, 셋 다 남의 기기를 봐야 아는 값이라
 /// 이 함수가 따라잡을 방법이 없다.
 ///

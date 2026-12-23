@@ -19,24 +19,6 @@ struct V1026YutScreenTests {
         return g
     }
 
-    @Test("말 누르기 규칙 한 곳: 두 번 누르기면 첫 누름은 길만 · 같은 말 다시 = 옮김 · 한 번 누르기면 바로 옮김 · 폰 판이 이 규칙만 쓴다")
-    func tapRuleLivesInOnePlace() throws {
-        let moves = state([3, -1, -1, -1], [5, 13, 13, -1]).legalMoves()
-        let a = try #require(moves.first)
-        let b = try #require(moves.last)
-        #expect(a != b)
-        #expect(GamesYutTapRule.tap(a, picked: nil, secondTap: true) == .show(a))
-        #expect(GamesYutTapRule.tap(a, picked: a, secondTap: true) == .move(a))
-        #expect(GamesYutTapRule.tap(b, picked: a, secondTap: true) == .show(b), "다른 말을 누르면 그 말의 길로 바뀐다")
-        #expect(GamesYutTapRule.tap(a, picked: nil, secondTap: false) == .move(a))
-        #expect(GamesYutTapRule.tap(a, picked: nil) == (GamesYutTapRule.confirmsWithSecondTap ? .show(a) : .move(a)))
-        let src = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesYutMatch.swift")
-        // 〔12-22〕 판 위 말 누름은 `GamesYutTapRule.stackTap`(도착 고리 자리 판정 → 그 밖은 `tap`)을, 기다리는 말은 `tap` 을 거친다(값 시험 V1029YutStackTapRuleTests).
-        #expect(src.components(separatedBy: "GamesYutTapRule.stackTap(").count - 1 == 1, "판 말 누름이 stackTap 규칙을 거친다")
-        #expect(src.components(separatedBy: "GamesYutTapRule.tap(").count - 1 == 1, "기다리는 말이 규칙을 거친다")
-        #expect(!src.contains("if picked == move"), "규칙을 건너뛴 누르기가 남았다")
-    }
-
     @Test("지나는 길: 마지막 값이 늘 도착 자리 · 모서리 지름길 · 대기 말은 1부터 · 나가면 끝이 out · 빽도 한 칸")
     func paths() {
         #expect(YutBoard.path(from: 3, prev: -1, throw: .gae) == [4, 5])
@@ -128,14 +110,13 @@ struct V1026YutScreenTests {
         #expect(g.board(0, 0) == CGPoint(x: 500, y: 500) && g.board(0.4, -0.4) == g.point(YutBoard.start))
     }
 
-    @Test("판 화면 · 문구: 탭 막대 숨김 · 공통 결과 덮개 · 그림 받기 · 두 번 눌러 옮기기 · 확인 창은 아래 시트")
+    @Test("판 화면 · 문구: 탭 막대 숨김 · 공통 결과 덮개 · 그림 받기 · 갈 곳 눌러 옮기기 · 확인 창은 아래 시트")
     func screenSource() throws {
         #expect(TabBarPolicy.hidesTabBar(on: .yutMatch))
         let src = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesYutMatch.swift")
         #expect(src.contains(".hidesTabBar(for: .yutMatch)") && src.contains("GamesResultOverlay(") && src.contains("GamesResultActions("))
         #expect(src.contains("GamesYutTugArt.shared.refreshIfNeeded") && src.contains("AingConfirmSheet("))
-        #expect(src.contains("handle(GamesYutTapRule.tap(move, picked: picked))"), "누르기는 한 곳의 규칙(한 번 / 두 번)을 따른다")
-        #expect(YutNoticeText.pickPiece(.gae) == "개! 빛나는 말을 눌러 두 칸 가요" && YutNoticeText.throwDetail(.gae) == "배 두 개 · 두 칸 가요")
+        #expect(YutNoticeText.pickPiece == "옮길 말을 눌러요" && YutNoticeText.pickTarget == "갈 곳을 눌러요" && YutNoticeText.throwDetail(.gae) == "배 두 개 · 두 칸 가요")
         #expect(YutNoticeText.seatCounts(home: 3, board: 1, out: 0) == "기다림 3 · 판 위 1 · 남 0")
     }
 

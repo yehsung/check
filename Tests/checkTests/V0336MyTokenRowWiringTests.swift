@@ -110,28 +110,28 @@ private let myRowBoardPath = "/rest/v1/rpc/token_usage_board"
 
 // MARK: - 픽스처
 
-private let myRowUserID = "d5fd403e-b857-4792-9b3b-269f84d47de1"
-private let myRowOtherUserID = "b9af636b-123d-4dee-ac58-bbd147ff7910"
-/// 서버 total = claude 1,081,155,290 + codex_effective 1,288,774,633 + 안티그래비티 474,733,497.
-/// `codex_account_month` 1,191,490,526 은 **이미 나눈 내 몫**(2026-09-22 프로덕션 읽기 그대로 — V0336 골든 벡터와 같은 행).
-private let myRowTotal = 2_844_663_420
-private let myRowAccountShare = 1_191_490_526
+private let myRowUserID = "d5111111-0000-4000-8000-0000000000a8"
+private let myRowOtherUserID = "b9111111-0000-4000-8000-0000000000a7"
+/// 서버 total = claude 1,086,007,250 + codex_effective 1,290,456,789 + 안티그래비티 470,123,456.
+/// `codex_account_month` 1,200,345,678 은 **이미 나눈 내 몫**(지어낸 값 — V0336 골든 벡터와 같은 행).
+private let myRowTotal = 2_846_587_495
+private let myRowAccountShare = 1_200_345_678
 
 /// 보드 응답. 달은 호출 시점의 이번 달로 맞춘다(행 자체엔 달이 없다 — 달은 요청 인자가 정한다).
 private func myRowBoardJSON(includingMe: Bool = true) -> String {
     let mine = """
-    {"user_id":"\(myRowUserID)","display_name":"ㅂ보예성","avatar_url":null,
-     "claude_input":7966,"claude_output":4062560,"claude_cache_read":1054514044,"claude_cache_creation":22570720,
-     "codex_input":1294176063,"codex_output":5798903,"total":\(myRowTotal),
-     "today_total":46102503,"today_date":"2026-09-22","codex_cache_read":1249377024,
-     "codex_account_month":\(myRowAccountShare),"codex_effective":1288774633,"center":"seoul"}
+    {"user_id":"\(myRowUserID)","display_name":"ㄱ가나다","avatar_url":null,
+     "claude_input":8123,"claude_output":4150230,"claude_cache_read":1060408120,"claude_cache_creation":21440777,
+     "codex_input":1300511222,"codex_output":5600444,"total":\(myRowTotal),
+     "today_total":45111222,"today_date":"2026-09-22","codex_cache_read":1250255666,
+     "codex_account_month":\(myRowAccountShare),"codex_effective":1290456789,"center":"seoul"}
     """
     let other = """
-    {"user_id":"\(myRowOtherUserID)","display_name":"향룡","avatar_url":null,
-     "claude_input":644,"claude_output":237106,"claude_cache_read":71486887,"claude_cache_creation":3175361,
-     "codex_input":1940374290,"codex_output":9572544,"total":3132426288,
-     "today_total":0,"today_date":"2026-09-22","codex_cache_read":1887328128,
-     "codex_account_month":2454958224,"codex_effective":3057526290,"center":"seoul"}
+    {"user_id":"\(myRowOtherUserID)","display_name":"가온","avatar_url":null,
+     "claude_input":655,"claude_output":240110,"claude_cache_read":71500222,"claude_cache_creation":3210345,
+     "codex_input":1950111222,"codex_output":9600333,"total":3130729220,
+     "today_total":0,"today_date":"2026-09-22","codex_cache_read":1890222333,
+     "codex_account_month":2450333333,"codex_effective":3055777888,"center":"seoul"}
     """
     // 순서가 계약이다: **남의 행이 0번째**다. 내 행을 앞에 두면 행 고르기(`first(where:)` → `first`)를
     // 망가뜨려도 이 파일 전체가 초록이다(2026-09-22 변종 실험으로 확인 — 1,266건 전부 통과했다).
@@ -276,14 +276,14 @@ func v0336TheFetchedRowIsTheNumberTheMenuRowDraws() async throws {
 
     // 이 맥의 로컬 산식은 **분배 전 계정 원본**을 그린다(수리 전 화면). 거울과 달라야 기준선이 성립한다.
     var bloated = TokenUsageMonthly(month: TokenUsageMonthKey.current())
-    bloated.claudeInput = 7_966
-    bloated.claudeOutput = 4_062_560
-    bloated.claudeCacheRead = 1_054_514_044
-    bloated.claudeCacheCreation = 22_570_720
-    bloated.codexInput = 1_294_176_063
-    bloated.codexOutput = 5_798_903
-    bloated.codexCacheRead = 1_249_377_024
-    bloated.antigravityInput = 474_733_497
+    bloated.claudeInput = 8_123
+    bloated.claudeOutput = 4_150_230
+    bloated.claudeCacheRead = 1_060_408_120
+    bloated.claudeCacheCreation = 21_440_777
+    bloated.codexInput = 1_300_511_222
+    bloated.codexOutput = 5_600_444
+    bloated.codexCacheRead = 1_250_255_666
+    bloated.antigravityInput = 470_123_456
     let tokenStore = myRowInertTokenStore(suite, usage: bloated)
 
     var mirrorUsage = TokenUsageMonthly(month: TokenUsageMonthKey.current())
@@ -467,7 +467,7 @@ func v0336MissingRowClearsWhileAFailedFetchKeeps() throws {
     legacyDecoder.keyDecodingStrategy = .convertFromSnakeCase
     let legacy = try legacyDecoder.decode(
         [TokenBoardRow].self,
-        from: Data(myRowBoardJSON().replacingOccurrences(of: "\"codex_effective\":1288774633,", with: "").utf8)
+        from: Data(myRowBoardJSON().replacingOccurrences(of: "\"codex_effective\":1290456789,", with: "").utf8)
     ).toTokenBoardEntries()
     #expect(legacy.first { $0.userID == myRowUserID }?.hasServerCodexEffective == false, "전제: 구버전 응답이 맞다")
     #expect(TokenRowDisplayRule.outcomeForMyRow(entries: legacy, userID: myRowUserID, month: month, fetchedAt: now) == .keep)

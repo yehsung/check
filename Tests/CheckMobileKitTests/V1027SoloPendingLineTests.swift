@@ -15,7 +15,7 @@ struct V1027SoloPendingLineTests {
     func rule() {
         #expect(GroupsRules.soloPendingLine(hasGroups: true, requests: [request("소마")]) == nil, "그룹이 있으면 줄이 없다")
         #expect(GroupsRules.soloPendingLine(hasGroups: false, requests: []) == nil, "요청이 없으면 줄이 없다")
-        #expect(GroupsRules.soloPendingLine(hasGroups: false, requests: [request("소마 15기")]) == "소마 15기 그룹 승인 기다리는 중")
+        #expect(GroupsRules.soloPendingLine(hasGroups: false, requests: [request("호두 연구소")]) == "호두 연구소 그룹 승인 기다리는 중")
         // 여럿이면 가장 최근 요청 + 나머지 수 — 목록 차례와 상관없이 시각으로 고른다.
         let two = [request("소마", id: "r1", minutesAgo: 30), request("주말 스터디", id: "r2")]
         #expect(GroupsRules.soloPendingLine(hasGroups: false, requests: two) == "주말 스터디 그룹 외 1곳 승인 기다리는 중")

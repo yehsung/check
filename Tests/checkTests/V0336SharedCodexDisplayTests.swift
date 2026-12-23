@@ -5,18 +5,18 @@ import Testing
 
 // v0.3.36 — 공유 Codex 계정 사용자의 **개인 표시 == 순위표**.
 //
-// 결함(2026-09-22 프로덕션 실측): 팝오버의 "N월 AI 토큰 소모량" 은 `TokenUsageDisplay.effectiveTotal` 로 계산해
+// 결함: 팝오버의 "N월 AI 토큰 소모량" 은 `TokenUsageDisplay.effectiveTotal` 로 계산해
 // **계정 원본**을 그대로 띄웠다(분배 계수가 한 번도 안 곱해진 값). 순위판은 서버가 나눈 내 몫을 띄운다.
 // 같은 사람의 두 숫자가 갈렸고, 어느 쪽이 맞는지 사용자가 가릴 방법이 없었다.
-//   · ㅂ보예성   개인 5,784,713,585 vs 순위 2,844,663,420
-//   · 맥주밤거리엠버서더 개인 11,154,164,635 vs 순위 4,614,662,772 (약 2.4배)
-//   · 수 빈      개인 6,455,604,017 vs 순위 6,952,033,183 (**올라가는 사람도 있다**)
+//   · ㄱ가나다   개인 5,766,575,372 vs 순위 2,846,587,495
+//   · 보리차한잔마시는곰 개인 10,900,222,333 vs 순위 4,400,111,222 (약 2.5배)
+//   · 나 무      개인 6,400,222,333 vs 순위 6,900,333,444 (**올라가는 사람도 있다**)
 //
 // 왜 기존 패리티 테스트가 이걸 8일간 놓쳤나: `v0312DisplayTotalIsTheTwinOfTheServerBoardFormula` 가 좌우 양변을
 // **같은 픽스처·같은 Swift 함수**로 계산했다. 분배 계수가 0.275 여도 영원히 초록인 동어반복이다
-// (메모리 '비교 기준선이 달라야 한다'). 그래서 이 파일의 기준선은 **서버가 실제로 내려준 고정 JSON** 이다 —
-// 아래 두 골든 벡터는 2026-09-22 KST 에 프로덕션 `token_usage_board('2026-09')` 를 읽기 전용으로 호출해 받은
-// 응답 그대로이고, 클라 쪽 값은 같은 시각의 `token_usage_device_monthly` 행에서 왔다.
+// (메모리 '비교 기준선이 달라야 한다'). 그래서 이 파일의 기준선은 **서버 응답 꼴의 고정 JSON** 이다 —
+// 아래 두 골든 벡터는 `token_usage_board` 응답 꼴에 맞춰 지어낸 값이다. 합과 비율의 관계만 서버 산식과 같게
+// 맞췄다(클라 쪽 값도 같다).
 //
 // 여기서 고정하는 것:
 //  ⓐ 공유 사용자: 로컬 산식 ≠ 서버 total 임을 **먼저** 못 박고(두 기준선이 실제로 다르다), resolve 가 서버 total 로 붙인다.
@@ -26,7 +26,7 @@ import Testing
 //  ⓔ/ⓕ 달 가드·userID 가드.
 //  ⓖ SQL 계약(보드 14번 칸이 '내 몫'이라는 사실).
 
-// MARK: - 골든 벡터 (2026-09-22 KST 프로덕션 읽기)
+// MARK: - 골든 벡터(지어낸 값)
 
 /// 서비스가 쓰는 것과 **같은 디코더 규약**(convertFromSnakeCase). 서버 응답 JSON 을 그대로 통과시킨다.
 private func scdDecodeBoard(_ json: String) throws -> [TokenBoardRow] {
@@ -35,70 +35,70 @@ private func scdDecodeBoard(_ json: String) throws -> [TokenBoardRow] {
     return try decoder.decode([TokenBoardRow].self, from: Data(json.utf8))
 }
 
-private let scdSharedUserID = "d5fd403e-b857-4792-9b3b-269f84d47de1"
+private let scdSharedUserID = "d5111111-0000-4000-8000-0000000000a8"
 private let scdMonth = "2026-09"
 private let scdNow = Date(timeIntervalSince1970: 1_790_000_000)
 
-/// 공유 계정 사용자 'ㅂ보예성' 의 실제 보드 행(2026-09-22 KST).
-/// total 2,844,663,420 = claude 1,081,155,290 + codex_effective 1,288,774,633 + 안티그래비티 474,733,497.
-/// `codex_account_month` 1,191,490,526 은 **이미 나눈 내 몫**이다(SQL `e.codex_account_share as codex_account`).
+/// 공유 계정 사용자 'ㄱ가나다' 의 보드 행(지어낸 값).
+/// total 2,846,587,495 = claude 1,086,007,250 + codex_effective 1,290,456,789 + 안티그래비티 470,123,456.
+/// `codex_account_month` 1,200,345,678 은 **이미 나눈 내 몫**이다(SQL `e.codex_account_share as codex_account`).
 private let scdSharedBoardJSON = """
-[{"user_id":"d5fd403e-b857-4792-9b3b-269f84d47de1","display_name":"ㅂ보예성","avatar_url":null,
-  "claude_input":7966,"claude_output":4062560,"claude_cache_read":1054514044,"claude_cache_creation":22570720,
-  "codex_input":1294176063,"codex_output":5798903,"total":2844663420,
-  "today_total":46102503,"today_date":"2026-09-22","codex_cache_read":1249377024,
-  "codex_account_month":1191490526,"codex_effective":1288774633,"center":"seoul"}]
+[{"user_id":"d5111111-0000-4000-8000-0000000000a8","display_name":"ㄱ가나다","avatar_url":null,
+  "claude_input":8123,"claude_output":4150230,"claude_cache_read":1060408120,"claude_cache_creation":21440777,
+  "codex_input":1300511222,"codex_output":5600444,"total":2846587495,
+  "today_total":45111222,"today_date":"2026-09-22","codex_cache_read":1250255666,
+  "codex_account_month":1200345678,"codex_effective":1290456789,"center":"seoul"}]
 """
 
-/// 비공유 계정 사용자 '향룡' 의 실제 보드 행(같은 시각). `codex_account_month` 2,454,958,224 == 이 맥이 본 계정 월합이라
+/// 비공유 계정 사용자 '가온' 의 보드 행(지어낸 값). `codex_account_month` 2,450,333,333 == 이 맥이 본 계정 월합이라
 /// 비율이 **정확히 1.0** 이고, 개인 산식과 보드 total 이 이미 같다(차 0).
 private let scdSoloBoardJSON = """
-[{"user_id":"b9af636b-123d-4dee-ac58-bbd147ff7910","display_name":"향룡","avatar_url":null,
-  "claude_input":644,"claude_output":237106,"claude_cache_read":71486887,"claude_cache_creation":3175361,
-  "codex_input":1940374290,"codex_output":9572544,"total":3132426288,
-  "today_total":0,"today_date":"2026-09-22","codex_cache_read":1887328128,
-  "codex_account_month":2454958224,"codex_effective":3057526290,"center":"seoul"}]
+[{"user_id":"b9111111-0000-4000-8000-0000000000a7","display_name":"가온","avatar_url":null,
+  "claude_input":655,"claude_output":240110,"claude_cache_read":71500222,"claude_cache_creation":3210345,
+  "codex_input":1950111222,"codex_output":9600333,"total":3130729220,
+  "today_total":0,"today_date":"2026-09-22","codex_cache_read":1890222333,
+  "codex_account_month":2450333333,"codex_effective":3055777888,"center":"seoul"}]
 """
 
-/// 'ㅂ보예성' 의 맥이 그 시각에 들고 있던 값(token_usage_device_monthly + 일별 행에서 재구성).
-/// 이 맥의 계정 월합 4,228,824,798 · 마지막 버킷 2026-09-21(209,866,413) · 그 날 로컬은 버킷보다 작아 꼬리가 0 이다
+/// 'ㄱ가나다' 의 맥이 그 시각에 들고 있던 값(token_usage_device_monthly + 일별 행에서 재구성).
+/// 이 맥의 계정 월합 4,210,444,666 · 마지막 버킷 2026-09-21(210,333,444) · 그 날 로컬은 버킷보다 작아 꼬리가 0 이다
 /// → `CodexEffectiveRule.month` 가 계정 월합을 **그대로** 돌려준다(= 분배가 한 번도 안 곱해진 값).
 private func scdSharedLocal() -> (TokenUsageMonthly, CodexAccountUsage) {
     var usage = TokenUsageMonthly(month: scdMonth)
-    // Claude 1,081,155,290 — 보드의 네 칸 합과 같다(서버·클라가 같은 값을 본다).
-    usage.claudeInput = 7_966
-    usage.claudeOutput = 4_062_560
-    usage.claudeCacheRead = 1_054_514_044
-    usage.claudeCacheCreation = 22_570_720
-    usage.codexInput = 1_294_176_063
-    usage.codexOutput = 5_798_903
-    usage.codexCacheRead = 1_249_377_024
-    // 안티그래비티 474,733,497(보드 잔차와 같다).
-    usage.antigravityInput = 474_733_497
+    // Claude 1,086,007,250 — 보드의 네 칸 합과 같다(서버·클라가 같은 값을 본다).
+    usage.claudeInput = 8_123
+    usage.claudeOutput = 4_150_230
+    usage.claudeCacheRead = 1_060_408_120
+    usage.claudeCacheCreation = 21_440_777
+    usage.codexInput = 1_300_511_222
+    usage.codexOutput = 5_600_444
+    usage.codexCacheRead = 1_250_255_666
+    // 안티그래비티 470,123,456(보드 잔차와 같다).
+    usage.antigravityInput = 470_123_456
     usage.codexDailyUTC = ["2026-09-21": 150_000_000]   // 마지막 버킷 날의 로컬 < 버킷 → 꼬리 0
     let account = CodexAccountUsage(
         fetchedAt: scdNow,
         lifetimeTokens: nil,
-        buckets: ["2026-09-01": 4_018_958_385, "2026-09-21": 209_866_413]   // 합 4,228,824,798
+        buckets: ["2026-09-01": 4_000_111_222, "2026-09-21": 210_333_444]   // 합 4,210,444,666
     )
     return (usage, account)
 }
 
-/// '향룡' 의 맥. 계정 월합 2,454,958,224 + 마지막 버킷 뒤 꼬리 602,568,066 = 3,057,526,290(보드 codex_effective 와 같다).
+/// '가온' 의 맥. 계정 월합 2,450,333,333 + 마지막 버킷 뒤 꼬리 605,444,555 = 3,055,777,888(보드 codex_effective 와 같다).
 private func scdSoloLocal() -> (TokenUsageMonthly, CodexAccountUsage) {
     var usage = TokenUsageMonthly(month: scdMonth)
-    usage.claudeInput = 644
-    usage.claudeOutput = 237_106
-    usage.claudeCacheRead = 71_486_887
-    usage.claudeCacheCreation = 3_175_361
-    usage.codexInput = 1_940_374_290
-    usage.codexOutput = 9_572_544
-    usage.codexCacheRead = 1_887_328_128
-    usage.codexDailyUTC = ["2026-09-17": 602_568_066]   // 마지막 버킷(09-16) 뒤 = 미반영 꼬리, 그대로 더해진다
+    usage.claudeInput = 655
+    usage.claudeOutput = 240_110
+    usage.claudeCacheRead = 71_500_222
+    usage.claudeCacheCreation = 3_210_345
+    usage.codexInput = 1_950_111_222
+    usage.codexOutput = 9_600_333
+    usage.codexCacheRead = 1_890_222_333
+    usage.codexDailyUTC = ["2026-09-17": 605_444_555]   // 마지막 버킷(09-16) 뒤 = 미반영 꼬리, 그대로 더해진다
     let account = CodexAccountUsage(
         fetchedAt: scdNow,
         lifetimeTokens: nil,
-        buckets: ["2026-09-01": 2_054_113_698, "2026-09-16": 400_844_526]   // 합 2,454,958,224
+        buckets: ["2026-09-01": 2_050_111_000, "2026-09-16": 400_222_333]   // 합 2,450,333,333
     )
     return (usage, account)
 }
@@ -111,16 +111,16 @@ func v0336SharedAccountLocalFormulaDisagreesWithTheServerAndResolveFixesIt() thr
     let (usage, account) = scdSharedLocal()
 
     // ① 두 기준선이 **실제로 다르다**(이 줄이 없으면 아래 단언이 동어반복인지 알 수 없다).
-    //    로컬 산식은 계정 원본을 그대로 쓴다: 1,081,155,290 + 4,228,824,798 + 474,733,497.
-    #expect(usage.displayTotal(account: account) == 5_784_713_585)
-    #expect(entry.total == 2_844_663_420)
+    //    로컬 산식은 계정 원본을 그대로 쓴다: 1,086,007,250 + 4,210,444,666 + 470,123,456.
+    #expect(usage.displayTotal(account: account) == 5_766_575_372)
+    #expect(entry.total == 2_846_587_495)
     #expect(usage.displayTotal(account: account) != entry.total)
-    #expect(usage.displayTotal(account: account) - entry.total == 2_940_050_165)
+    #expect(usage.displayTotal(account: account) - entry.total == 2_919_987_877)
     // 갈라진 자리는 Codex 한 항이다 — 클로드·안티그래비티는 서버와 한 톨도 다르지 않다.
     #expect(usage.claudeTotal == entry.claudeTotal)
     #expect(usage.antigravityTotal == entry.antigravityEffective)
-    #expect(TokenUsageDisplay.codexEffective(local: usage, account: account) == 4_228_824_798)
-    #expect(entry.codexEffective == 1_288_774_633)
+    #expect(TokenUsageDisplay.codexEffective(local: usage, account: account) == 4_210_444_666)
+    #expect(entry.codexEffective == 1_290_456_789)
 
     // ② 수리: 팝오버가 서버 total 을 그대로 그린다.
     let server = try #require(TokenRowServerValue(entry: entry, month: scdMonth, fetchedAt: scdNow))
@@ -133,7 +133,7 @@ func v0336SharedAccountLocalFormulaDisagreesWithTheServerAndResolveFixesIt() thr
 
     // ③ 툴팁도 순위판 카드와 **글자 하나 다르지 않다**(같은 숫자를 두 어휘로 부르지 않는다).
     #expect(shown.tooltip == entry.detailTooltip)
-    #expect(shown.tooltip == "Claude 1,081,155,290 · Codex 1,288,774,633 · 안티그래비티 474,733,497")
+    #expect(shown.tooltip == "Claude 1,086,007,250 · Codex 1,290,456,789 · 안티그래비티 470,123,456")
     // 툴팁 세 값의 합 == 굵은 총합(검산 가능한 불변식).
     #expect(entry.claudeTotal + entry.codexEffective + entry.antigravityEffective == shown.total)
 }
@@ -152,7 +152,7 @@ func v0336SoloAccountIsUnchangedByTheFix() throws {
     let server = try #require(TokenRowServerValue(entry: entry, month: scdMonth, fetchedAt: scdNow))
     let viaServer = try #require(TokenRowDisplayRule.resolve(
         local: usage, account: account, server: server,
-        userID: "b9af636b-123d-4dee-ac58-bbd147ff7910", currentMonth: scdMonth
+        userID: "b9111111-0000-4000-8000-0000000000a7", currentMonth: scdMonth
     ))
     let viaLocal = try #require(TokenRowDisplayRule.resolve(
         local: usage, account: account, server: nil, userID: nil, currentMonth: scdMonth
@@ -172,7 +172,7 @@ func v0336SoloAccountIsUnchangedByTheFix() throws {
 @Test
 func v0336OldServerResponseNeverFeedsThePopover() throws {
     // codex_effective 키가 **아예 없는** 응답(v0.2.43 이전 RPC). 나머지는 공유 사용자 행 그대로.
-    let legacyRPC = scdSharedBoardJSON.replacingOccurrences(of: "\"codex_effective\":1288774633,", with: "")
+    let legacyRPC = scdSharedBoardJSON.replacingOccurrences(of: "\"codex_effective\":1290456789,", with: "")
     let entry = try #require(scdDecodeBoard(legacyRPC).toTokenBoardEntries().first)
     #expect(!entry.hasServerCodexEffective)
     // 그때 entry.codexEffective 는 max(로컬, 계정) 미러다 — 이 프로젝트가 폐기한 증폭기.
@@ -188,7 +188,7 @@ func v0336OldServerResponseNeverFeedsThePopover() throws {
     #expect(shown.total == usage.displayTotal(account: account))
 
     // 서버 total 이 0 인 행(업로드가 아직 안 닿음)도 표시로 읽지 않는다 — 첫 설치 사용자의 행이 0 으로 굳지 않게.
-    let zeroJSON = scdSharedBoardJSON.replacingOccurrences(of: "\"total\":2844663420", with: "\"total\":0")
+    let zeroJSON = scdSharedBoardJSON.replacingOccurrences(of: "\"total\":2846587495", with: "\"total\":0")
     let zeroEntry = try #require(scdDecodeBoard(zeroJSON).toTokenBoardEntries().first)
     let zeroServer = try #require(TokenRowServerValue(entry: zeroEntry, month: scdMonth, fetchedAt: scdNow))
     let zeroShown = try #require(TokenRowDisplayRule.resolve(
@@ -208,10 +208,10 @@ func v0336GrassShrinksOnlyTheAccountBucket() throws {
     // 공유: 0 < r < 1. 분모는 **이 맥이 본 계정 월합**이다(서버의 진짜 share_ratio 가 아니다 — 그쪽 분모는 그룹 max 스냅샷).
     let ratio = TokenRowDisplayRule.accountShareRatio(server: server, account: account, currentMonth: scdMonth)
     #expect(ratio > 0 && ratio < 1)
-    #expect(abs(ratio - 1_191_490_526.0 / 4_228_824_798.0) < 1e-12)
+    #expect(abs(ratio - 1_200_345_678.0 / 4_210_444_666.0) < 1e-12)
     // 이 비율을 이 맥의 버킷에 곱하면 잔디의 이번 달 Codex 합이 정확히 **내 몫**이 된다(잔디가 '계정의 잔디'가 아니게).
     let scaledSum = account.buckets.values.reduce(0) { $0 + TokenRowDisplayRule.scaledAccountBucket($1, ratio: ratio) }
-    #expect(abs(scaledSum - 1_191_490_526) <= 1)
+    #expect(abs(scaledSum - 1_200_345_678) <= 1)
 
     // 분모가 없거나 달이 다르면 1.0(모르면 줄이지 않는다).
     #expect(TokenRowDisplayRule.accountShareRatio(server: server, account: nil, currentMonth: scdMonth) == 1.0)
@@ -220,20 +220,20 @@ func v0336GrassShrinksOnlyTheAccountBucket() throws {
     #expect(TokenRowDisplayRule.accountShareRatio(server: server, account: emptyAccount, currentMonth: scdMonth) == 1.0)
 
     // **상한 1.0 클램프**: 그룹 월합은 멤버 중 가장 최신 스냅샷이라 내 몫이 이 맥이 본 계정 월합을 넘을 수 있다.
-    // 2026-09-22 실측 '수 빈': 이 맥의 계정 월합 667,859,401 인데 서버 몫이 1,164,288,567(비율 1.74).
+    // 지어낸 예: 이 맥의 계정 월합 680,111,222 인데 서버 몫이 1,150,222,333(비율 1.69).
     // 클램프가 없으면 그 사람 잔디가 통째로 밝아진다 — 관측하지 않은 사용량을 그리지 않는다.
-    let subinBoard = scdSharedBoardJSON
-        .replacingOccurrences(of: "\"codex_account_month\":1191490526", with: "\"codex_account_month\":1164288567")
-    let subinEntry = try #require(scdDecodeBoard(subinBoard).toTokenBoardEntries().first)
-    let subinServer = try #require(TokenRowServerValue(entry: subinEntry, month: scdMonth, fetchedAt: scdNow))
-    let smallAccount = CodexAccountUsage(fetchedAt: scdNow, lifetimeTokens: nil, buckets: ["2026-09-20": 667_859_401])
+    let clampBoard = scdSharedBoardJSON
+        .replacingOccurrences(of: "\"codex_account_month\":1200345678", with: "\"codex_account_month\":1150222333")
+    let clampEntry = try #require(scdDecodeBoard(clampBoard).toTokenBoardEntries().first)
+    let clampServer = try #require(TokenRowServerValue(entry: clampEntry, month: scdMonth, fetchedAt: scdNow))
+    let smallAccount = CodexAccountUsage(fetchedAt: scdNow, lifetimeTokens: nil, buckets: ["2026-09-20": 680_111_222])
     #expect(TokenRowDisplayRule.accountShareRatio(
-        server: subinServer, account: smallAccount, currentMonth: scdMonth) == 1.0)
+        server: clampServer, account: smallAccount, currentMonth: scdMonth) == 1.0)
 
     // 옛 표가 이긴 행(codex_account_month = null · codex_effective = 로컬): 서버 행은 **만들어지고**(codex_effective 가 왔다)
     // 비율은 1.0(분자 nil) → 잔디 무변화, 표시는 서버 total = 순위판과 일치.
     let legacyWon = scdSharedBoardJSON
-        .replacingOccurrences(of: "\"codex_account_month\":1191490526", with: "\"codex_account_month\":null")
+        .replacingOccurrences(of: "\"codex_account_month\":1200345678", with: "\"codex_account_month\":null")
     let legacyEntry = try #require(scdDecodeBoard(legacyWon).toTokenBoardEntries().first)
     let legacyServer = try #require(TokenRowServerValue(entry: legacyEntry, month: scdMonth, fetchedAt: scdNow))
     #expect(legacyServer.codexAccountShare == nil)
@@ -494,7 +494,7 @@ func v0336ServerRowIsTheNumberTheRowActuallyDraws() throws {
         userID: "00000000-0000-0000-0000-000000000000", currentMonth: month
     )?.isFromServer == false)
 
-    // ※ 툴팁은 이 그림에 안 나온다(거울 스토어의 툴팁은 "Claude 2,844,663,420" 으로 서버 행과 다른데 바이트가 같다).
+    // ※ 툴팁은 이 그림에 안 나온다(거울 스토어의 툴팁은 "Claude 2,846,587,495" 으로 서버 행과 다른데 바이트가 같다).
     //   툴팁 일치는 위 ⓐ 테스트가 규칙 수준에서 글자 그대로 못 박는다.
 }
 
@@ -502,8 +502,7 @@ func v0336ServerRowIsTheNumberTheRowActuallyDraws() throws {
 //
 // 결함: 폰은 `TokenDailyMerge.serverTotals` 를 **비율 인자 없이** 불러(`MeStoreRecords`) 계정 버킷
 // (= 공유 그룹 전체의 하루 사용량)을 그대로 '내 잔디'로 그렸다. 맥은 같은 함수를 `WorkTimerStoreInsights` 에서
-// 비율과 함께 부른다 — **폰에만 빠져 있었다**. 2026-09-22 조사 기준 공유 그룹 11명의 오차는 1.05~19.15배
-// (맥주밤거리엠버서더 19.15 · 아 4.80 · 김공룡 3.61 · ㅂ보예성 3.40 · 수 빈 2.72 …).
+// 비율과 함께 부른다 — **폰에만 빠져 있었다**. 공유 그룹에서는 오차가 몇 배까지 난다.
 //
 // 폰은 맥과 **분모가 다르다**: 폰에는 로컬 스캐너가 없어 `CodexAccountUsage` 자체가 만들어지지 않는다.
 // 그래서 분모를 서버 일별 계정 버킷의 그 달 합(`TokenDailyMerge.accountBucketSum`)으로 만들고,
@@ -572,12 +571,12 @@ func v0336PhoneShareRatioFromObservedBucketSum() {
     // 0 나눗셈 가드(분모가 0 이면 곱할 버킷도 없어 산술적으로 무변화다).
     #expect(TokenRowDisplayRule.accountShareRatio(share: 250, bucketSum: 0) == 1.0)
     #expect(TokenRowDisplayRule.accountShareRatio(share: 250, bucketSum: -5) == 1.0)
-    // 상한 클램프: 분자는 그룹에서 가장 최신인 남의 스냅샷, 분모는 내가 관측한 버킷이라 넘을 수 있다('수 빈' 1.74).
+    // 상한 클램프: 분자는 그룹에서 가장 최신인 남의 스냅샷, 분모는 내가 관측한 버킷이라 넘을 수 있다(예: 비율 1.69).
     #expect(TokenRowDisplayRule.accountShareRatio(share: 1_500, bucketSum: 1_000) == 1.0)
     #expect(TokenRowDisplayRule.accountShareRatio(share: -20, bucketSum: 1_000) == 0.0)
     #expect(TokenRowDisplayRule.accountShareRatio(share: 250, bucketSum: 1_000) == 0.25)
-    #expect(abs(TokenRowDisplayRule.accountShareRatio(share: 1_191_490_526, bucketSum: 4_228_824_798)
-                - 1_191_490_526.0 / 4_228_824_798.0) < 1e-12)
+    #expect(abs(TokenRowDisplayRule.accountShareRatio(share: 1_200_345_678, bucketSum: 4_210_444_666)
+                - 1_200_345_678.0 / 4_210_444_666.0) < 1e-12)
 }
 
 /// 위임 **전** 맥 판의 본체를 글자 그대로 옮긴 기준선. 같은 함수로 좌우를 재면 동어반복이라
@@ -596,7 +595,7 @@ func v0336PhoneMacRatioKeepsItsAnswersAfterDelegating() throws {
     let base = try #require(scdDecodeBoard(scdSharedBoardJSON).toTokenBoardEntries().first)
     func server(share: String) throws -> TokenRowServerValue {
         let json = scdSharedBoardJSON.replacingOccurrences(
-            of: "\"codex_account_month\":1191490526", with: "\"codex_account_month\":\(share)")
+            of: "\"codex_account_month\":1200345678", with: "\"codex_account_month\":\(share)")
         let entry = try #require(scdDecodeBoard(json).toTokenBoardEntries().first)
         return try #require(TokenRowServerValue(entry: entry, month: scdMonth, fetchedAt: scdNow))
     }
@@ -623,7 +622,7 @@ func v0336PhoneMacRatioKeepsItsAnswersAfterDelegating() throws {
     }
     // 맥 호출부의 분모는 여전히 **이 맥의 계정 월합**이다(폰의 관측 분모와 다르다 — 두 판이 섞이지 않았는가).
     #expect(TokenRowDisplayRule.accountShareRatio(server: normal, account: account, currentMonth: scdMonth)
-            == TokenRowDisplayRule.accountShareRatio(share: 1_191_490_526, bucketSum: 4_228_824_798))
+            == TokenRowDisplayRule.accountShareRatio(share: 1_200_345_678, bucketSum: 4_210_444_666))
 }
 
 @Test
@@ -631,12 +630,12 @@ func v0336PhoneSoloUserGrassIsUnchangedToTheCell() {
     // 비공유: 버킷을 올린 스냅샷이 하나뿐이고, 보드가 준 내 몫이 그 버킷 합과 **같다**(서버 SQL 의 구조적 결과 —
     // group_key 가 null 인 사람은 `r.codex_account` 가 그대로 몫이 된다).
     let rows = [
-        scdPhoneRow("2026-09-01", "MAC-A", claude: 3_000, codex: 120, account: 4_018_958_385),
-        scdPhoneRow("2026-09-21", "MAC-A", claude: 900, codex: 150_000_000, account: 209_866_413),
+        scdPhoneRow("2026-09-01", "MAC-A", claude: 3_000, codex: 120, account: 4_000_111_222),
+        scdPhoneRow("2026-09-21", "MAC-A", claude: 900, codex: 150_000_000, account: 210_333_444),
         scdPhoneRow("2026-09-22", "MAC-A", claude: 10, codex: 77_000),   // 꼬리
     ]
     let bucketSum = TokenDailyMerge.accountBucketSum(rows, month: "2026-09")
-    #expect(bucketSum == 4_228_824_798)
+    #expect(bucketSum == 4_210_444_666)
     let ratio = TokenRowDisplayRule.accountShareRatio(share: bucketSum, bucketSum: bucketSum)
     #expect(ratio == 1.0, "비공유 비율이 1.0 이 아니면 그 사람 잔디가 이유 없이 어두워진다")
     // 항등 — 수리 전후 잔디가 한 칸도 다르지 않다(fold 를 쪼갠 뒤에도).
@@ -651,10 +650,10 @@ func v0336PhoneSoloUserGrassIsUnchangedToTheCell() {
 func v0336PhoneSharedUserMonthGrassSumsToMyShare() {
     // 마지막 버킷 날의 로컬이 '줄인 버킷' 보다 작은 모양(그래야 그 달 Codex 합이 정확히 내 몫이 된다).
     let rows = [
-        scdPhoneRow("2026-09-01", "MAC-A", account: 4_018_958_385),
-        scdPhoneRow("2026-09-21", "MAC-A", codex: 10_000_000, account: 209_866_413),
+        scdPhoneRow("2026-09-01", "MAC-A", account: 4_000_111_222),
+        scdPhoneRow("2026-09-21", "MAC-A", codex: 10_000_000, account: 210_333_444),
     ]
-    let share = 1_191_490_526
+    let share = 1_200_345_678
     let bucketSum = TokenDailyMerge.accountBucketSum(rows, month: "2026-09")
     let ratio = TokenRowDisplayRule.accountShareRatio(share: share, bucketSum: bucketSum)
     #expect(ratio > 0 && ratio < 1)
@@ -673,7 +672,7 @@ func v0336PhoneRatioReachesEveryMonthInTheWindow() {
     // 잔디 창은 13주(`MeText.insightsWindowStart`)이고 일별 조회도 `day gte since` 라 계정 버킷이 **3~4개 달**에 걸친다.
     // 비율은 '이번 달' 보드 행 하나에서 나오지만 **창 전체**에 건다(의도한 근사 — serverTotals 머리 주석).
     // 이 단언이 없으면 '마지막 버킷 날과 같은 달만 줄인다' 로 바꿔도 전부 초록이고, 공유 사용자 잔디의 앞 2~3개 달이
-    // 계정 전체(최대 19.15배)로 조용히 되돌아간다.
+    // 계정 전체(몇 배)로 조용히 되돌아간다.
     let rows = [
         scdPhoneRow("2026-07-20", "MAC-A", account: 1_000),
         scdPhoneRow("2026-08-20", "MAC-A", account: 1_000),

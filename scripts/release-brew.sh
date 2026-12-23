@@ -69,6 +69,15 @@ run() {
   "$@"
 }
 
+# 공개될 글(노트 · Cask · tap 커밋 글)을 올리기 전에 훑는다. 푸시 훅은 GitHub 릴리즈 글과 tap 저장소를 못 보기 때문이다.
+# 도구가 없거나 훑지 못해도 통과시키지 않는다. 0 = 통과.
+scan_public_text() {
+  local tool
+  tool="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/push-guard/scan-text.py"
+  [[ -f "$tool" ]] || { warn "공개 글을 훑는 도구가 없습니다: $tool"; return 3; }
+  /usr/bin/python3 -I "$tool" "$@" >&2
+}
+
 # DMG 게이트가 읽기 전용으로 마운트한 볼륨을 푼다. 게이트 안에서 바로 부르고, 중간에 끊겨도 EXIT 에서 한 번 더 부른다.
 DMG_MNT=""
 DMG_MOUNTED=0
@@ -574,6 +583,13 @@ PUBLISH_SQL="select public.app_publish_release($(sql_quote "$VERSION"), $BUILD, 
 # 운영자 강제 게시(롤백)용 — 스크립트는 절대 이 SQL 을 실행하지 않는다. 역행이 막혔을 때 안내로만 찍는다.
 FORCE_SQL="select public.app_publish_release($(sql_quote "$VERSION"), $BUILD, $NOTES_SQL, true) as r;"
 
+log "사전점검: 공개될 글 훑기 (릴리스 노트 · Cask)"
+SCAN_DIR="$(mktemp -d)"
+printf '%s\n' "$RELEASE_NOTES" > "$SCAN_DIR/release-notes.md"
+sed -e "s|__VERSION__|$VERSION|g" -e "s|__GH_OWNER__|$GH_OWNER|g" "$CASK_TEMPLATE" > "$SCAN_DIR/aing-check.rb"
+scan_public_text "$SCAN_DIR/release-notes.md" "$SCAN_DIR/aing-check.rb" \
+  || missing "공개될 글을 훑다가 걸렸거나 훑지 못했습니다(위 안내) — 고친 뒤 다시 실행하세요."
+
 log "사전점검: 서버 릴리스 알림 (app_latest_release, 읽기 전용)"
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "  [dry-run] 서버 사전점검을 건너뜁니다 — dry-run 은 supabase 를 부르지 않습니다. 실제 실행은 아래를 읽기 전용으로 조회해 서버 build 가 $BUILD 이하인지 확인합니다:" >&2
@@ -743,6 +759,13 @@ check_tap_remote() {
     if [[ "$got_version" != "$VERSION" || "$got_sha" != "$SHA256" ]]; then
       TAP_GATE_ERROR="tap 로컬이 $upstream 보다 ${ahead}커밋 앞서 있는데 HEAD 의 Cask 가 이번 릴리스가 아닙니다(version '${got_version:-없음}', sha256 '${got_sha:-없음}') — 푸시하지 않습니다. 'git -C \"$TAP_DIR\" log --oneline @{u}..HEAD' 로 확인하세요"
       return 1
+    fi
+    if [[ "$DRY_RUN" -eq 0 ]]; then
+      local tap_scan; tap_scan="$(mktemp -d)" || { TAP_GATE_ERROR="tap 을 훑을 임시 폴더를 만들지 못했습니다"; return 1; }
+      if ! git -C "$TAP_DIR" log -p --format='%B' '@{u}..HEAD' > "$tap_scan/tap-changes.txt" || ! scan_public_text "$tap_scan/tap-changes.txt"; then
+        TAP_GATE_ERROR="tap 에 올릴 글을 훑다가 걸렸거나 훑지 못했습니다(위 안내) — 푸시하지 않습니다"
+        return 1
+      fi
     fi
     log "tap 로컬이 $upstream 보다 ${ahead}커밋 앞서 있습니다 — 푸시합니다"
     if ! run git -C "$TAP_DIR" push; then

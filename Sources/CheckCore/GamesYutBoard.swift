@@ -55,6 +55,63 @@ package struct GamesYutPiece: View {
     }
 }
 
+/// 자리 카드 오른쪽 아래에 잠깐 뜨는 이모지(세 기기 · 두 모드 같은 자리). 모양은 라미 · 마작의 반응 말풍선과 같다 —
+/// 흰 둥근 판 + 자리 쪽 꼬리, 톡 튀어나와 마지막 0.3초에 옅어진다. 카드 안이라 말판은 안 가리고 카드의 자리도 안 바꾼다.
+package struct GamesYutReactionLayer: View {
+    let bubble: YutReactionBubble?
+    let name: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    package init(bubble: YutReactionBubble?, name: String) {
+        self.bubble = bubble
+        self.name = name
+    }
+
+    package var body: some View {
+        ZStack {
+            if let bubble {
+                HStack(spacing: -1) {
+                    Path { p in
+                        p.move(to: CGPoint(x: 6, y: 0))
+                        p.addLine(to: CGPoint(x: 0, y: 5))
+                        p.addLine(to: CGPoint(x: 6, y: 10))
+                        p.closeSubpath()
+                    }
+                    .fill(Color.white)
+                    .frame(width: 6, height: 10)
+                    Text(bubble.face)
+                        .font(.system(size: 21))
+                        .frame(width: 34, height: 34)
+                        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white))
+                }
+                .compositingGroup()
+                .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(name) 이모지 \(bubble.face)")
+                .id(bubble.id)
+                .transition(reduceMotion ? .opacity : .asymmetric(
+                    insertion: .scale(scale: 0.5, anchor: .leading).animation(.spring(response: 0.25, dampingFraction: 0.6)),
+                    removal: .opacity.animation(.linear(duration: 0.3))))
+            }
+        }
+        .animation(.linear(duration: 0.3), value: bubble)
+        .padding(7)
+        .allowsHitTesting(false)
+    }
+}
+
+/// 이모지 단추 — 누르는 동안 작아지고, 쉬는 동안 흐리다.
+package struct GamesYutReactionButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    package init() {}
+    package func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.82 : 1)
+            .opacity(isEnabled ? 1 : 0.4)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
 /// 업힌 수 — 흰 동그라미 · 편 색 테두리 · 숫자.
 package struct GamesYutCountBadge: View {
     let count: Int

@@ -98,6 +98,12 @@ package nonisolated struct YutMoveOutcomeSummary: Equatable, Sendable {
     package var bonus: Bool
 }
 
+/// 자리 카드에 잠깐 뜨는 이모지 하나.
+package struct YutReactionBubble: Equatable, Sendable {
+    package let id: Int
+    package let face: String
+}
+
 @MainActor
 @Observable
 package final class YutStore {
@@ -111,6 +117,10 @@ package final class YutStore {
     /// 재생기에 이미 넣은 서버 사건 번호.
     @ObservationIgnored private var playedSeq = 0
     package internal(set) var ranking: YutRankingResponse?
+    /// 자리마다 지금 떠 있는 이모지(`reactionBubble(side:in:)` 로 읽는다). 새로 오면 갈아 끼우고 `reactionShowSeconds` 뒤 걷는다.
+    private var reactionBubbles: [Int: YutReactionBubble] = [:]
+    /// 이모지를 지금 보낼 수 있나 — 서버가 2초 안의 두 번째를 안 받으므로 그동안 단추를 흐리게 끈다.
+    package private(set) var canReact = true
     package internal(set) var notice: String?
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
     package var gameBlockHook: GameBlockHook?
@@ -147,6 +157,12 @@ package final class YutStore {
     /// (12-22 시뮬레이터 · 에뮬레이터 손가락 한 판에서 잡음 — 데모 · 계측 앱은 벽시계를 세워 둔다).
     @ObservationIgnored package var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     package var playNow: Date { Date(timeIntervalSinceReferenceDate: uptime()) }
+    /// 이모지가 떠 있는 시간.
+    @ObservationIgnored package var reactionShowSeconds: Double = 2.5
+    /// 서버 쿨다운(2초)에 오가는 시간의 흔들림을 더한 값 — 딱 2초면 두 번째가 서버에서 버려질 수 있다.
+    @ObservationIgnored package var reactionCooldownSeconds: Double = 2.3
+    /// 처음 볼 때 이보다 오래된 이모지는 안 띄운다(서버는 최근 10초를 싣는다 — 늦게 연 화면에 지난 것이 뜨지 않게).
+    package nonisolated static let reactionStaleSeconds: Double = 6
 
     @ObservationIgnored var resetGeneration = 0
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -158,6 +174,9 @@ package final class YutStore {
     @ObservationIgnored private var announcedMatchIDs: Set<String> = []
     @ObservationIgnored private var lastLobbyAt: Date?
     @ObservationIgnored private var inviteExpiryTask: Task<Void, Never>?
+    @ObservationIgnored private var reactionMatchID: String?
+    @ObservationIgnored private var seenReactions: Set<String> = []
+    @ObservationIgnored private var reactionSerial = 0
 
     package init() {}
 
@@ -512,9 +531,69 @@ package final class YutStore {
         await act { service, token in try await service.yutBack(accessToken: token, matchID: id) }
     }
 
+    // MARK: 이모지 — 누른 사람 자리 카드에 잠깐 뜬다(내 것은 누르자마자, 상대 것은 초인종 · 폴링 조회로)
+
+    /// `act` 로 보내지 않는다 — 이모지를 보내는 동안 [윷 던지기]가 꺼지면 안 된다.
     package func react(_ key: String) async {
-        guard let id = match?.id, match?.isActive == true, YutWire.reactionKeys.contains(key) else { return }
-        await act { service, token in try await service.yutReact(accessToken: token, matchID: id, key: key) }
+        guard canReact, let match, match.isActive, let seat = match.mySeat, let face = YutWire.reactionFaces[key] else { return }
+        let id = match.id
+        let generation = resetGeneration
+        canReact = false
+        Task { [weak self, reactionCooldownSeconds] in
+            try? await Task.sleep(for: .seconds(reactionCooldownSeconds))
+            guard let self, generation == self.resetGeneration else { return }
+            self.canReact = true
+        }
+        adoptReactions(matchID: id)
+        let shown = showReaction(face, seat: seat)
+        let result = await perform { service, token in try await service.yutReact(accessToken: token, matchID: id, key: key) }
+        handle(result)
+        if case .success(let response)? = result, response.status == .ok { return }
+        // 안 갔으면 내 화면에만 남겨 두지 않는다. 까닭은 안내 한 줄로 잠깐 — 차례 글을 계속 덮지 않게 걷는다.
+        if reactionBubbles[seat]?.id == shown { reactionBubbles[seat] = nil }
+        guard let failed = notice else { return }
+        Task { [weak self, reactionShowSeconds] in
+            try? await Task.sleep(for: .seconds(reactionShowSeconds))
+            guard let self, generation == self.resetGeneration, self.notice == failed else { return }
+            self.notice = nil
+        }
+    }
+
+    /// 그 편 카드에 띄울 이모지(같은 편이 둘이면 나중 것). 연습판에는 없다.
+    package func reactionBubble(side: Int, in table: YutTable) -> YutReactionBubble? {
+        guard !table.isPractice, reactionMatchID == table.matchID else { return nil }
+        return table.game.setup.seats(ofSide: side).compactMap { reactionBubbles[$0] }.max { $0.id < $1.id }
+    }
+
+    /// 서버 판에 실린 최근 이모지에서 처음 보는 상대 것만 띄운다(내 것은 누를 때 이미 띄웠다).
+    private func noteReactions(in state: YutMatchState) {
+        adoptReactions(matchID: state.id)
+        for row in (state.reactions ?? []).sorted(by: { ($0.atMs ?? 0) < ($1.atMs ?? 0) }) {
+            guard let seat = row.seatNo, seat != state.mySeat, let face = YutWire.reactionFaces[row.key],
+                  seenReactions.insert("\(seat)#\(row.key)#\(Int64(row.atMs ?? 0))").inserted else { continue }
+            if let at = row.atMs, estimatedServerNowMs - at > Self.reactionStaleSeconds * 1000 { continue }
+            showReaction(face, seat: seat)
+        }
+    }
+
+    private func adoptReactions(matchID: String) {
+        guard reactionMatchID != matchID else { return }
+        reactionMatchID = matchID
+        seenReactions = []
+        reactionBubbles = [:]
+    }
+
+    @discardableResult
+    private func showReaction(_ face: String, seat: Int) -> Int {
+        reactionSerial += 1
+        let id = reactionSerial
+        reactionBubbles[seat] = YutReactionBubble(id: id, face: face)
+        Task { [weak self, reactionShowSeconds] in
+            try? await Task.sleep(for: .seconds(reactionShowSeconds))
+            guard let self, self.reactionBubbles[seat]?.id == id else { return }
+            self.reactionBubbles[seat] = nil
+        }
+        return id
     }
 
     /// 끝난 판 화면에서 로비로.
@@ -580,6 +659,7 @@ package final class YutStore {
         let old = match?.id == state.id ? match : nil
         let wasFinished = old?.isFinished == true
         match = state
+        noteReactions(in: state)
         noteAttention(old: old, next: state)
         if state.isClosedRoom {
             match = nil
@@ -758,6 +838,10 @@ package final class YutStore {
         finishedSeen = []
         announcedMatchIDs = []
         lastLobbyAt = nil
+        reactionMatchID = nil
+        seenReactions = []
+        reactionBubbles = [:]
+        canReact = true
         isWindowOccluded = false
     }
 }

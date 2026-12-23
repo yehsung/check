@@ -496,6 +496,9 @@ struct YutTableView: View {
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(YutPalette.card))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
             .strokeBorder(isTurn ? color : YutPalette.stroke, lineWidth: isTurn ? 2 : 1))
+        .overlay(alignment: .bottomTrailing) {
+            GamesYutReactionLayer(bubble: store.reactionBubble(side: side, in: table), name: name)
+        }
     }
 
     // MARK: 던진 결과 줄
@@ -548,12 +551,17 @@ struct YutTableView: View {
                 Button(YutNoticeText.comeBack) { Task { await store.comeBack() } }.buttonStyle(.borderedProminent).tint(YutPalette.accent)
             }
             if !table.isPractice {
-                ForEach(Array(zip(YutWire.reactionKeys.prefix(4), ["😄", "❤️", "😢", "😠"])), id: \.0) { key, face in
-                    Button(face) { Task { await store.react(key) } }
-                        .buttonStyle(.plain).font(.system(size: 17))
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(YutPalette.card))
-                        .overlay(Circle().strokeBorder(YutPalette.stroke))
+                ForEach(YutWire.reactionButtons, id: \.key) { key, face in
+                    // 동그라미 전체가 눌린다(글자에만 걸면 가장자리가 안 듣는다).
+                    Button { Task { await store.react(key) } } label: {
+                        Text(face).font(.system(size: 17))
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(YutPalette.card))
+                            .overlay(Circle().strokeBorder(YutPalette.stroke))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(GamesYutReactionButtonStyle())
+                    .disabled(!store.canReact)
                 }
             }
             Spacer()

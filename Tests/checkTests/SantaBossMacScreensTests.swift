@@ -21,13 +21,13 @@ import WebKit
 private let sbRenderDir: URL? = ProcessInfo.processInfo.environment["CHECK_SANTA_BOSS_RENDER_DIR"]
     .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
 
-private func sbSave(_ png: Data?, _ name: String) {
+func sbSave(_ png: Data?, _ name: String) {
     guard let dir = sbRenderDir, let png else { return }
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try? png.write(to: dir.appendingPathComponent(name))
 }
 
-private func sbPNG(_ bitmap: NSBitmapImageRep) -> Data? { bitmap.representation(using: .png, properties: [:]) }
+func sbPNG(_ bitmap: NSBitmapImageRep) -> Data? { bitmap.representation(using: .png, properties: [:]) }
 
 enum SBFixture {
     static let key = SantaBoss.eventKey
@@ -43,7 +43,7 @@ enum SBFixture {
 }
 
 @MainActor
-private func sbRenderStore(events: [String], santa: SantaBossState?, function: String = #function, line: Int = #line) throws -> WorkTimerStore {
+func sbRenderStore(events: [String], santa: SantaBossState?, function: String = #function, line: Int = #line) throws -> WorkTimerStore {
     let tag = "sb-render-L\(line)"
     let home = CheckTestScratch.directory("token-\(tag)", function: function)
     let tokens = TokenUsageStore(
@@ -81,12 +81,12 @@ private func sbRenderStore(events: [String], santa: SantaBossState?, function: S
 }
 
 @MainActor
-private func sbBitmap(_ view: some View) throws -> NSBitmapImageRep {
+func sbBitmap(_ view: some View) throws -> NSBitmapImageRep {
     try #require(CheckRenderSettle.bitmap(view.fixedSize(), scale: 2))
 }
 
 /// 두 그림의 첫 갈림 줄(pt). 같으면 nil.
-private func sbFirstDiffRow(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> CGFloat? {
+func sbFirstDiffRow(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> CGFloat? {
     guard a.pixelsWide == b.pixelsWide, let da = a.bitmapData, let db = b.bitmapData else { return 0 }
     let rows = min(a.pixelsHigh, b.pixelsHigh)
     let bytes = min(a.bytesPerRow, b.bytesPerRow)

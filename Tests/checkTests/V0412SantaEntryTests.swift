@@ -1,0 +1,221 @@
+import AppKit
+import CryptoKit
+import Foundation
+import SwiftUI
+import Testing
+import WebKit
+@testable import check
+@testable import CheckCore
+
+// 산타 보스전 들어가는 자리(0.4.12 · 대표 #d_oZNAjiajH8Vz): 팝오버 오른쪽 줄 [산타] 칸 · 상점 산타 칸 [도전] · 맥용 게임 파일(빠르기 240 #d_VVpiPVnhprGx).
+//
+// 없으면 초록으로 지나가는 결함:
+//  · 행사가 끝났거나 서버가 껐는데 칸 · 단추가 남는다 · 빈자리가 남는다 · 칸을 눌러도 창이 안 열린다 → `rail` · `railPixels` · `shopBar`
+//  · 근무 밖에서 끝난 행사가 칸에 굳는다 · 팝오버를 열 때마다 서버를 두드린다 → `menuRefresh`
+//  · 이름이 같은 폰용 게임 파일이 맥에 들어가 마우스 620 · 키보드 480 으로 돈다 → `macGameFile` · `realSpeed`
+
+@MainActor
+@Suite(.serialized) struct V0412SantaEntryTests {
+    /// 맥용 게임 파일(만드는 곳: .claude/xmas-game-1221/stick-1223/mk-mac.py). 폰용은 b8e1ef9d… 로 다르다.
+    static let macGameSHA256 = "be2e8a51e6b0de3af1a23d726bf49057819bd9f52379f037ac16086837b2bfca"
+    static let macSpeed = 240.0
+    static let plainLabels = ["미니게임", "콕 / 메시지", "상점", "미션", "팀 현황", "내 기록", "제보", "설정"]
+    static let santaLabels = ["미니게임", "콕 / 메시지", "상점", "미션", "팀 현황", "내 기록", "제보", "산타", "설정"]
+
+    static func offState() -> SantaBossState {
+        var state = SBFixture.decodedOpen
+        state.off = true
+        return state
+    }
+
+    static func endedState() -> SantaBossState {
+        var state = SBFixture.decodedOpen
+        state.phase = .ended
+        return state
+    }
+
+    @Test("오른쪽 줄 — 열렸을 때만 [제보] 아래 [산타] · 잡은 뒤에도 남는다 · 끝남 · 꺼짐 · 모름이면 여덟 칸 · 누르면 게임 창")
+    func rail() async throws {
+        await SantaBossWindowTurn.take()
+        defer { SantaBossWindowTurn.release() }
+        let host = V0355WeeklyStoreTests.host("v0412-rail")
+        GomokuStubProtocol.register(host: host) { rpc, _, _ in rpc == "event_boss_state" ? .init(body: SBFixture.stateOK) : nil }
+        let store = V0355WeeklyStoreTests.store(host: host, label: "v0412-rail", clock: V0355Clock(V0355WeeklyStoreTests.t0))
+        #expect(try V0356MissionRailTests.railButtons(store).map(\.label) == Self.plainLabels, "상태를 모르는데 [산타] 칸이 선다")
+        for closed in [Self.offState(), Self.endedState()] {
+            store.applySantaBoss(closed)
+            #expect(try V0356MissionRailTests.railButtons(store).map(\.label) == Self.plainLabels, "닫힌 행사인데 [산타] 칸이 선다")
+        }
+        for open in [SBFixture.decodedOpen, SBFixture.decodedOwned] {
+            store.applySantaBoss(open)
+            #expect(try V0356MissionRailTests.railButtons(store).map(\.label) == Self.santaLabels)
+        }
+        let controller = SantaBossWindowController.shared
+        defer { controller.close() }
+        try #require(!controller.isOpen, "전제: 게임 창이 닫혀 있다")
+        let tap = try #require(try V0356MissionRailTests.railButtons(store).first { $0.label == "산타" }?.action, "[산타] 칸에 동작이 없다")
+        tap()
+        #expect(controller.isOpen, "[산타] 칸을 눌러도 게임 창이 안 열린다")
+    }
+
+    @Test("오른쪽 줄 그림 — 짧은 화면은 정확히 한 칸(51pt)만 자란다 · 얼굴이 그려진다 · 이름이 다른 칸과 같은 줄 · 끝나면 예전 그림 그대로")
+    func railPixels() throws {
+        func home(_ santa: SantaBossState?) throws -> NSBitmapImageRep {
+            let store = try sbRenderStore(events: [], santa: santa)
+            store.isMissionPanelVisible = false
+            return try sbBitmap(CheckMenuView(store: store, previewClipsOverflowList: true))
+        }
+        let none = try home(nil), open = try home(SBFixture.decodedOpen), off = try home(Self.offState())
+        #expect(sbFirstDiffRow(none, off) == nil, "서버가 꺼 두었는데 팝오버 그림이 다르다")
+        #expect(CGFloat(none.pixelsHigh) / 2 == CheckMenuSideRail.contentHeight + 24, "전제: 레일이 높이를 정하는 짧은 화면")
+        #expect(CGFloat(open.pixelsHigh) / 2 == CheckMenuSideRail.contentHeight(santa: true) + 24,
+                "[산타] 칸까지 센 높이와 실제 창(\(open.pixelsHigh / 2)pt)이 다르다")
+        #expect(CheckMenuSideRail.contentHeight(santa: true) - CheckMenuSideRail.contentHeight == 51)
+
+        // [산타] 칸 = 위에서 여덟째(0부터 7). 아이콘 줄의 산타 빨강과, 이름의 바닥이 바로 위 [제보] 칸과 같은 자리인지 본다.
+        let left = 12 + CheckMenuView.contentColumnWidth + 10
+        func cellTop(_ index: Int) -> CGFloat { 12 + CGFloat(index) * (CheckMenuSideRail.buttonHeight + CheckMenuSideRail.buttonSpacing) }
+        func color(_ x: Int, _ y: Int) -> (r: Double, g: Double, b: Double) {
+            guard let c = open.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return (0, 0, 0) }
+            return (c.redComponent, c.greenComponent, c.blueComponent)
+        }
+        func red(_ index: Int) -> Int {
+            var count = 0
+            for y in Int(cellTop(index) * 2)..<Int((cellTop(index) + 32) * 2) {
+                for x in Int(left * 2)..<Int((left + CheckMenuSideRail.width) * 2) {
+                    let c = color(x, y)
+                    if c.r > 0.6, c.g < 0.35, c.b < 0.35 { count += 1 }
+                }
+            }
+            return count
+        }
+        #expect(red(7) > 150, "[산타] 칸에 산타 얼굴이 안 그려졌다(빨강 \(red(7))화소)")
+        #expect(red(6) == 0, "대조군: [제보] 칸엔 빨강이 없다")
+        /// 이름 글자의 맨 아래 줄(칸 꼭대기부터 pt). 테두리(바닥 2pt)는 뺀다.
+        func labelBottom(_ index: Int) -> CGFloat? {
+            let top = Int(cellTop(index) * 2)
+            for y in stride(from: top + Int((CheckMenuSideRail.buttonHeight - 2) * 2), to: top + 60, by: -1) {
+                for x in Int((left + 8) * 2)..<Int((left + CheckMenuSideRail.width - 8) * 2) {
+                    let c = color(x, y)
+                    if c.r > 0.55, c.g > 0.55, c.b > 0.55 { return CGFloat(y - top) / 2 }
+                }
+            }
+            return nil
+        }
+        let santa = try #require(labelBottom(7), "[산타] 이름이 안 그려졌다"), other = try #require(labelBottom(6))
+        #expect(abs(santa - other) <= 1.5, "[산타] 이름이 다른 칸과 어긋난 줄에 있다(\(santa) · \(other)pt)")
+        sbSave(sbPNG(open), "mac-3-rail.png")
+        sbSave(sbPNG(none), "mac-3-rail-none.png")
+        print("[v0412] 짧은 홈 \(none.pixelsHigh / 2) → \(open.pixelsHigh / 2)pt · 얼굴 빨강 \(red(7)) · 이름 바닥 \(santa) · \(other)")
+    }
+
+    @Test("상점 — 잠긴 산타 칸은 행사가 열렸을 때 [도전], 아니면 예전처럼 [미션 ›] · 다른 미션 칸과 가진 산타는 그대로")
+    func shopBar() throws {
+        func bar(_ id: String, owned: Bool = false, open: Bool) -> ShopCharacterBar {
+            ShopCharacterBar.of(id: id, owned: owned, worn: false, justBought: false, rows: [], giftArrived: false,
+                                gachaAvailable: true, price: nil, balance: 250, santaBossOpen: open)
+        }
+        #expect(bar(SantaBoss.characterID, open: true) == .playSantaBoss)
+        #expect(bar(SantaBoss.characterID, open: false) == .toMission)
+        #expect(bar(SantaBoss.characterID, owned: true, open: true) == .wear)
+        #expect(bar(DevAingArt.characterID, open: true) == .toMission, "산타가 아닌 미션 칸까지 [도전]이 됐다")
+
+        func shop(_ state: SantaBossState?) throws -> NSBitmapImageRep {
+            let store = stShopStore(owned: [])
+            store.session = SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: "me")
+            store.applySantaBoss(state)
+            store.selectShopItem(.character(SantaBoss.characterID))
+            #expect(store.shopPickedCharacterID == SantaBoss.characterID)
+            return try sbBitmap(CheckShopPanel(store: store, onBack: {}).frame(width: CheckMenuView.contentColumnWidth))
+        }
+        let closed = try shop(nil), open = try shop(SBFixture.decodedOpen), off = try shop(Self.offState())
+        #expect(sbFirstDiffRow(closed, off) == nil, "꺼진 행사인데 상점 그림이 다르다")
+        #expect(sbFirstDiffRow(closed, open) != nil, "행사가 열렸는데 상점 단추가 그대로다")
+        #expect(closed.pixelsHigh == open.pixelsHigh, "[도전] 때문에 상점 높이가 바뀌었다")
+        sbSave(sbPNG(open), "mac-4-shop.png")
+    }
+
+    @Test("팝오버를 열 때 — 모르면 묻고 · 10분 안엔 다시 안 묻고 · 칸이 서 있으면 10분 뒤 다시 물어 끝난 행사를 내린다 · 끝난 뒤엔 0건")
+    func menuRefresh() async throws {
+        let host = V0355WeeklyStoreTests.host("v0412-menu")
+        GomokuStubProtocol.register(host: host) { rpc, _, index in
+            guard rpc == "event_boss_state" else { return nil }
+            return .init(body: index == 0 ? SBFixture.stateOK : SBFixture.stateOK.replacingOccurrences(of: #""state":"open""#, with: #""state":"ended""#))
+        }
+        let clock = V0355Clock(V0355WeeklyStoreTests.t0)
+        let store = V0355WeeklyStoreTests.store(host: host, label: "v0412-menu", clock: clock)
+        func count() -> Int { GomokuStubProtocol.count(host: host, rpc: "event_boss_state") }
+        func open() async {
+            store.setMenuPresented(true)
+            await store.santaBossFetchTask?.value
+            await V0355WeeklyStoreTests.settle()
+            store.setMenuPresented(false)
+        }
+        await open()
+        #expect(count() == 1 && store.santaBossRow != nil, "처음 연 팝오버가 행사 상태를 안 물었다(\(count())건)")
+        clock.advance(599)
+        await open()
+        #expect(count() == 1, "10분 안에 다시 열었는데 또 물었다(\(count())건)")
+        clock.advance(2)
+        await open()
+        #expect(count() == 2 && store.santaBossRow == nil, "끝난 행사의 칸이 남았다(\(count())건)")
+        clock.advance(3_600)
+        await open()
+        #expect(count() == 2, "끝난 행사를 계속 묻는다(\(count())건)")
+    }
+
+    @Test("앱에 든 게임 파일은 맥용이다 — 내용 지문")
+    func macGameFile() throws {
+        let url = try #require(CheckResources.bundle.url(forResource: SantaBoss.resourceName, withExtension: "html"))
+        let digest = SHA256.hash(data: try Data(contentsOf: url)).map { String(format: "%02x", $0) }.joined()
+        #expect(digest == Self.macGameSHA256, "맥용 산타 게임 파일이 아니다(\(digest)) — 폰용이 들어갔거나 다시 만든 뒤 지문을 안 고쳤다")
+    }
+
+    @Test("실제 창에서 잰 빠르기 — 마우스 · 키보드 모두 240(예전 620 · 480)")
+    func realSpeed() async throws {
+        await SantaBossWindowTurn.take()
+        defer { SantaBossWindowTurn.release() }
+        let host = V0355WeeklyStoreTests.host("v0412-speed")
+        GomokuStubProtocol.register(host: host) { rpc, _, _ in
+            switch rpc {
+            case "event_boss_state": return .init(body: SBFixture.stateOK)
+            case "event_boss_start": return .init(body: SBFixture.startOK)
+            default: return nil
+            }
+        }
+        let store = V0355WeeklyStoreTests.store(host: host, label: "v0412-speed", clock: V0355Clock(V0355WeeklyStoreTests.t0))
+        await store.refreshSantaBossState()?.value
+        let controller = SantaBossWindowController.shared
+        defer { controller.close() }
+        store.openSantaBoss()
+        let window = try #require(controller.window), web = try #require(controller.webView)
+        let ready = await SBInput.until(web) { SBInput.phase($0) == "ready" }
+        try #require(SBInput.phase(ready) == "ready", "게임 첫 화면이 안 떴다 — \(ready)")
+        SBInput.key(window, code: 49, chars: " ", down: true)
+        SBInput.key(window, code: 49, chars: " ", down: false)
+        let play = await SBInput.until(web, seconds: 15) { SBInput.phase($0) == "play" }
+        try #require(SBInput.phase(play) == "play", "판이 안 시작했다")
+        /// 입력을 준 채 엔진을 한 번에 0.5초 밀며 가장 빠른 걸음(초당)을 잰다 — 밀기는 한 JS 안이라 사이에 실시간 프레임이 못 낀다.
+        func fastest() async -> Double {
+            await SBInput.js(web, """
+                (()=>{__xg.god(true);let a=__xg.st().plx,m=0;for(let i=0;i<30;i++){if(__xg.paused())__xg.act();__xg.step(1/60);
+                const b=__xg.st().plx;m=Math.max(m,Math.abs(b-a)*60);a=b;}return m;})()
+                """) as? Double ?? -1
+        }
+        // 마우스: 왼쪽 끝으로 보낸 뒤 오른쪽 끝을 가리킨다.
+        await SBInput.hover(web, gameX: 40, gameY: 300)
+        for _ in 0..<8 { _ = await fastest() }
+        await SBInput.hover(web, gameX: 760, gameY: 300)
+        let mouse = await fastest()
+        #expect(abs(mouse - Self.macSpeed) < 2, "마우스 최고 빠르기 \(mouse) ≠ 240")
+        // 키보드: ← 를 누르고 있는다(지금 자리에서 왼쪽으로 자리가 남아 있다).
+        await SBInput.hover(web, gameX: 760, gameY: 300)
+        for _ in 0..<8 { _ = await fastest() }
+        let arrow = String(UnicodeScalar(0xF702)!)
+        SBInput.key(window, code: 123, chars: arrow, down: true)
+        let keyboard = await fastest()
+        SBInput.key(window, code: 123, chars: arrow, down: false)
+        #expect(abs(keyboard - Self.macSpeed) < 2, "키보드 최고 빠르기 \(keyboard) ≠ 240")
+        print("[v0412] 실제 창 최고 빠르기 — 마우스 \(mouse) · 키보드 \(keyboard)")
+    }
+}

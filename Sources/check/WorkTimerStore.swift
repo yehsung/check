@@ -368,6 +368,8 @@ final class WorkTimerStore {
             // 닫힌 동안 자정(KST)을 넘겼으면 그 사실을 적는다(v0.3.64) — 시계는 관찰 밖이라 이것이 없으면 다시 연 화면에 어제
             // [받기] · 레일 배지가 남는다. 요청 0건(새 날의 사실은 다음 조회 박자가 가져온다).
             noteDailyMissionRollover()
+            // 오른쪽 줄 [산타] 칸이 끝난 행사에 남거나, 못 읽어 안 서는 일을 막는다(10분에 많아야 한 번 · 행사가 안 열린 때는 0건).
+            refreshSantaBossStateForMenu()
             // 개인 기록: 패널이 열려 있으면 재조회하고, 닫혀 있어도 아직 한 번도 못 받았으면 조용히 받아 온다
             // — 월요일 첫 팝오버의 지난주 회고 배너는 retro 가 계산돼 있어야 뜨기 때문이다(실행당 1회 수준).
             // 주가 바뀌었으면(insightsWeekKey 불일치) 반드시 다시 계산한다 — needsInsightsReload 참고.
@@ -1788,6 +1790,8 @@ final class WorkTimerStore {
     var santaBossState: SantaBossState?
     /// 떠 있는 상태 읽기(같은 때 둘을 띄우지 않는다).
     @ObservationIgnored var santaBossFetchTask: Task<Void, Never>?
+    /// 마지막으로 행사 상태를 물은 때(팝오버를 열 때의 10분 문 — `refreshSantaBossStateForMenu`).
+    @ObservationIgnored var lastSantaBossFetchAt: Date?
     /// 서버 시계 − 이 맥 시계(밀리초). 마지막 도전 미션 응답의 `server_now_ms` 로 잰다 — 일일 줄의 "하루가 끝났나"를 **서버 시각**으로
     /// 판정하려고(이 맥의 시계가 틀려도 어제 [받기]를 세우지 않게). 화면이 직접 읽지 않는다(`estimatedServerNowMs()`).
     @ObservationIgnored var achievementsServerClockOffsetMs = 0

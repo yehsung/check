@@ -1804,6 +1804,9 @@ struct CheckMenuView: View {
 /// 칸을 더하면 또 +51pt 다. 항목·높이를 건드리기 전에 반드시 다시 재라
 /// (CheckMenuRenderTests.sideRailSetsTheFloorOfTheWindowHeightAndTheFooterFollowsIt · V0356MissionPanelTests 가 그 실측을 못 박는다).
 /// (테스트가 아래 상수를 읽으므로 internal 이다 — 리터럴을 다시 적으면 칸을 더해도 가드가 안 따라온다.)
+///
+/// **[산타] 칸(12-23 · 대표 #d_oZNAjiajH8Vz)은 행사 동안에만 선다** — `santaBossRow`(미션 화면 산타 줄과 같은 값 하나)가 있을 때 [제보] 아래
+/// 아홉째 칸이 되고, 그동안 레일은 +51pt(483pt)다. 행사가 끝나거나 서버가 끄면 빈자리 없이 여덟 칸으로 돌아간다.
 struct CheckMenuSideRail: View {
     let store: WorkTimerStore
 
@@ -1828,7 +1831,11 @@ struct CheckMenuSideRail: View {
     /// v0.3.55 까지는 `itemCount - 1` 로 세어 레일을 6pt 작게 알고 있었다(렌더 실측 381pt vs 상수 375pt) —
     /// 그래서 "여유 6pt"라던 단언이 실은 여유 0pt 의 화면을 통과시키고 있었다.
     static var contentHeight: CGFloat {
-        CGFloat(itemCount) * buttonHeight + CGFloat(itemCount) * buttonSpacing
+        contentHeight(santa: false)
+    }
+    /// [산타] 칸까지 센 높이(행사 동안 +51pt).
+    static func contentHeight(santa: Bool) -> CGFloat {
+        CGFloat(itemCount + (santa ? 1 : 0)) * (buttonHeight + buttonSpacing)
     }
 
     /// 제보 배지 글자(운영자가 아직 처리하지 않은 건수). 0 이면 **배지를 아예 안 그린다** — "0" 은
@@ -1945,6 +1952,18 @@ struct CheckMenuSideRail: View {
                 // 이제는 팝오버 안에서 켜짐이 보이므로 다른 패널 칸들과 같은 규약을 따른다.
                 store.toggleFeedbackPanel()
             }
+            // 산타 보스전(12-23 · 대표 #d_oZNAjiajH8Vz "위와 같이 하고 …"). 미션 화면 속 줄까지 가지 않고 두 번(메뉴 막대 → 산타)에 연다.
+            // 보이는 조건 · 여는 길은 미션 줄과 같은 것 하나씩(`santaBossRow` · `openSantaBoss()`)이다. 창이 열리면 팝오버는 닫히므로 isActive 가 없다.
+            if let santa = store.santaBossRow {
+                CheckMenuRailButton(
+                    icon: "snowflake",
+                    label: SantaBossCopy.railLabel,
+                    help: "\(SantaBossCopy.title) — \(santa.owned ? SantaBossCopy.subtitleOwned : SantaBossCopy.subtitle)",
+                    portrait: AppUserAvatarArt.portrait(characterID: SantaBoss.characterID)
+                ) {
+                    store.openSantaBoss()
+                }
+            }
             // [설정]에만 isActive 가 없다. 팝오버 **밖**에 사는 별도 창이라 켜짐을 비출 관찰 대상도
             // 그걸 볼 화면도 없기 때문이다(v0.2.49 까지는 [제보]도 그랬다 — 그쪽은 패널이 되며 생겼다).
             //
@@ -2006,10 +2025,14 @@ private struct CheckMenuRailButton: View {
     var showsDot: Bool = false
     /// 왼쪽 위 작은 표시(SF 심볼 · 파랑) — 셋째 판 4-4-6 ④ 집중 모드 달(1단 테두리 달 · 2단 찬 달). nil 이면 그리지 않는다.
     var topLeadingSymbol: String? = nil
+    /// 아이콘 대신 세울 캐릭터 얼굴([산타] 칸). nil 이면(그림을 못 읽은 때 포함) `icon` 을 그린다.
+    var portrait: CGImage? = nil
     let action: () -> Void
 
     @State private var hovering = false
 
+    /// 얼굴 높이(pt). 자리는 아이콘과 같은 20pt 만 차지하고 위아래로 넘친다 — 라벨이 다른 칸과 같은 줄에 선다.
+    static let portraitHeight: CGFloat = 26
     /// 안 읽음 점 지름(pt). 콕찌르기 목록 행의 말풍선 점(7pt)과 같은 값이다.
     static let dotDiameter: CGFloat = 7
 
@@ -2021,8 +2044,17 @@ private struct CheckMenuRailButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
+                if let portrait {
+                    Image(decorative: portrait, scale: 1)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(height: Self.portraitHeight)
+                        .frame(height: 20)
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: 17, weight: .semibold))
+                }
                 Text(label)
                     .font(.system(size: 9, weight: .semibold))
                     .lineLimit(1)

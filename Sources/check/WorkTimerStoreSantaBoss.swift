@@ -36,6 +36,7 @@ extension WorkTimerStore {
         guard session != nil, santaBossFetchTask == nil else { return nil }
         let generation = sessionGeneration
         let protocolNumber = shopProtocolVersion
+        lastSantaBossFetchAt = clock()
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
             defer { if generation == self.sessionGeneration { self.santaBossFetchTask = nil } }
@@ -56,6 +57,16 @@ extension WorkTimerStore {
         santaBossFetchTask = task
         return task
     }
+
+    /// 팝오버를 연 순간(12-23 — 오른쪽 줄 [산타] 칸이 홈에 서면서 생긴 길). 도전 미션 박자는 근무 밖에서 안 돌아, 로그인 때 못 읽었거나
+    /// 행사가 끝난 뒤에도 칸이 굳을 수 있다. 상태를 모르거나 칸이 서 있을 때만 묻고, 마지막 읽기에서 10분이 안 지났으면 요청 0건이다.
+    func refreshSantaBossStateForMenu() {
+        guard santaBossState == nil || santaBossRow != nil else { return }
+        if let last = lastSantaBossFetchAt, clock().timeIntervalSince(last) < Self.santaBossMenuRefreshSeconds { return }
+        refreshSantaBossState()
+    }
+
+    static let santaBossMenuRefreshSeconds: TimeInterval = 600
 
     /// 상태 반영(바뀔 때만 대입 — 관찰 무효화를 만들지 않게).
     func applySantaBoss(_ state: SantaBossState?) {

@@ -1,0 +1,30 @@
+# 맥 화면 써 보기 UI 시험 프로젝트(대표 #d_4HyEVbd7Dpg5). 앱은 scripts/build-local.sh 로 따로 만들고 경로로 띄운다.
+# 다시 만들기: cd qa/mac-ui && xcodegen generate (만든 MacUI.xcodeproj 도 커밋)
+name: MacUI
+options:
+  bundleIdPrefix: com.aingcheck.qa
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    SWIFT_VERSION: "5.0"
+    ENABLE_HARDENED_RUNTIME: NO
+targets:
+  CheckUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [CheckUITests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.aingcheck.qa.CheckUITests
+schemes:
+  CheckUITests:
+    build:
+      targets:
+        CheckUITests: [test]
+    test:
+      targets: [CheckUITests]

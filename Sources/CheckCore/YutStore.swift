@@ -130,7 +130,11 @@ package final class YutStore {
     /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(앱이 `GameSwitchStore` 값으로 넣는다 — 계약 CONTRACT-game-switch §5).
     /// 켜지면 밖에 보이는 받은 신청이 빈다(`isHiddenBySwitch`). 판 · 관전 · 순위는 막지 않는다.
     package var isSwitchedOff = false
-    package private(set) var isWorking = false
+    /// 답을 기다리는 요청이 있다. 켜짐/꺼짐 하나로 두면 겹친 요청 가운데 먼저 끝난 쪽이 꺼 버려서 수를 센다.
+    package var isWorking: Bool { actsInFlight > 0 }
+    private var actsInFlight = 0
+    /// 로그아웃 · 로비로 나감마다 오른다 — 그 앞에 보낸 요청의 늦은 답은 수를 건드리지 않는다.
+    @ObservationIgnored private var actsEpoch = 0
     package private(set) var updateRequired = false
     package private(set) var serverMissing = false
     package private(set) var isWindowVisible = false
@@ -164,6 +168,8 @@ package final class YutStore {
     @ObservationIgnored package var reactionShowSeconds: Double = 2.5
     /// 서버 쿨다운(2초)에 오가는 시간의 흔들림을 더한 값 — 딱 2초면 두 번째가 서버에서 버려질 수 있다.
     @ObservationIgnored package var reactionCooldownSeconds: Double = 2.3
+    /// [돌아왔어요]가 `stale` 로 돌아왔을 때 한 번 더 보내기까지 쉬는 시간.
+    @ObservationIgnored package var comeBackRetrySeconds: Double = 0.3
     /// 처음 볼 때 이보다 오래된 이모지는 안 띄운다(서버는 최근 10초를 싣는다 — 늦게 연 화면에 지난 것이 뜨지 않게).
     package nonisolated static let reactionStaleSeconds: Double = 6
 
@@ -180,6 +186,8 @@ package final class YutStore {
     @ObservationIgnored private var reactionMatchID: String?
     @ObservationIgnored private var seenReactions: Set<String> = []
     @ObservationIgnored private var reactionSerial = 0
+    /// [돌아왔어요] · [나가기]를 누를 때마다 오른다 — 앞 누름의 다시 보내기를 거둔다.
+    @ObservationIgnored private var comeBackSerial = 0
 
     package init() {}
 
@@ -517,6 +525,7 @@ package final class YutStore {
         guard let id = shownRoom?.id else { return }
         await act { service, token in try await service.yutLeave(accessToken: token, matchID: id) }
         match = nil
+        forgetActs()
         await refreshLobby()
     }
 
@@ -528,12 +537,30 @@ package final class YutStore {
     /// 판 중 나가기 = 자리 비움(Y-15).
     package func leaveMatch() async {
         guard let id = match?.id, match?.isActive == true else { return }
+        comeBackSerial += 1   // 나간 사람을 [돌아왔어요] 다시 보내기가 판으로 되돌리지 않게
         await act { service, token in try await service.yutLeave(accessToken: token, matchID: id) }
     }
 
+    /// [돌아왔어요]. 서버는 다른 요청이 판을 잡고 있으면 기다리지 않고 `stale` 과 지금 판만 돌려준다(두 사람이 같은 순간에 누를 때).
+    /// 그때 내 자리가 아직 비움이면 잠깐 뒤 **한 번만** 더 보낸다(세 기기 같은 규칙). 그래도 안 되면 단추가 남아 있다.
+    /// 기다리는 사이는 `act` 밖이라 다른 단추가 잠기지 않는다. 그사이 [나가기] · 다시 누름 · 로그아웃이면 보내지 않는다.
+    /// 다른 요청의 답을 기다리는 중(`isWorking`)이어도 안 보낸다 — 먼저 판을 잡으면 그 던지기가 `stale` 로 버려지고, 던지기가 가면 비움도 풀린다.
     package func comeBack() async {
         guard let id = match?.id, match?.isActive == true else { return }
+        comeBackSerial += 1
+        let serial = comeBackSerial
+        let generation = resetGeneration
+        let first = await act { service, token in try await service.yutBack(accessToken: token, matchID: id) }
+        guard first?.status == .stale, isStillAway(matchID: id) else { return }
+        guard (try? await Task.sleep(for: .seconds(comeBackRetrySeconds))) != nil else { return }
+        guard serial == comeBackSerial, generation == resetGeneration, !isWorking, isStillAway(matchID: id) else { return }
         await act { service, token in try await service.yutBack(accessToken: token, matchID: id) }
+    }
+
+    /// 그 판이 아직 진행 중이고 내 자리가 비움인가.
+    private func isStillAway(matchID: String) -> Bool {
+        guard let match, match.id == matchID, match.isActive, let seat = match.mySeat else { return false }
+        return match.seats?.first { $0.seatNo == seat }?.away == true
     }
 
     // MARK: 이모지 — 누른 사람 자리 카드에 잠깐 뜬다(내 것은 누르자마자, 상대 것은 초인종 · 폴링 조회로)
@@ -611,13 +638,24 @@ package final class YutStore {
         botTask = nil
         practice = nil
         if let match, !match.isForming { self.match = nil }
+        forgetActs()
         Task { await refreshLobby() }
     }
 
-    private func act(_ operation: @escaping @Sendable (SupabaseWorkService, String) async throws -> YutActionResponse) async {
-        isWorking = true
-        defer { isWorking = false }
-        handle(await perform(operation))
+    @discardableResult
+    private func act(
+        _ operation: @escaping @Sendable (SupabaseWorkService, String) async throws -> YutActionResponse
+    ) async -> YutActionResponse? {
+        let epoch = actsEpoch
+        actsInFlight += 1
+        defer { if epoch == actsEpoch { actsInFlight -= 1 } }
+        return handle(await perform(operation))
+    }
+
+    /// 떠난 화면의 요청은 더 기다리지 않는다 — 늦은 답(길면 30초) 때문에 다음 화면의 단추가 잠겨 있지 않게.
+    private func forgetActs() {
+        actsEpoch += 1
+        actsInFlight = 0
     }
 
     // MARK: 판
@@ -840,7 +878,7 @@ package final class YutStore {
         practice = nil
         ranking = nil
         notice = nil
-        isWorking = false
+        forgetActs()
         updateRequired = false
         serverMissing = false
         playback.reset(to: nil)

@@ -1,0 +1,38 @@
+# 윷놀이 [돌아왔어요] 고침을 '상대와 두는 판'(가짜 서버)에서 실제 클릭으로 써 보기 — 고친 앱 하나와 고침을 뺀 앱 둘.
+# 비밀값 0개. 운영 서버로 못 나가는 것을 확인한 뒤에만 앱을 켠다(qa/mac-ui/run.sh). 이름과 숫자는 모두 시험용이다.
+# before = 공개된 0.4.12 그대로(①이 안 되어야 맞다) · noguard = 다시 보내기만 있고 막는 조건이 없는 앱(②③이 안 되어야 맞다) · fixed = 모두 되어야 맞다.
+name: mac-yut-qa
+on:
+  push:
+    branches: ['qa/mac-yut-**']
+permissions:
+  contents: read
+concurrency:
+  group: mac-yut-qa-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  play:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [fixed, before, noguard]
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 앱 만들기(출시와 같은 스크립트 · 가짜 키)
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
+          [ "${{ matrix.app }}" = fixed ] || cp "qa/mac-ui/yut-variants/${{ matrix.app }}.swift.txt" Sources/CheckCore/YutStore.swift
+          mkdir -p "$RUNNER_TEMP/out"; git diff --stat | tee "$RUNNER_TEMP/out/variant.txt"
+          CHECK_SUPABASE_ANON_KEY=fake-key-for-ui-test ./scripts/build-local.sh > "$RUNNER_TEMP/build.log" 2>&1 || { tail -n 60 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: 써 보기
+        run: |
+          export OUT="$RUNNER_TEMP/out"
+          bash qa/mac-ui/run.sh dist/aing-check.app Dark yut
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'mac-yut-${{ matrix.app }}', path: '${{ runner.temp }}/out', retention-days: 7 }

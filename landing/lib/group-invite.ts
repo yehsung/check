@@ -142,6 +142,32 @@ export function androidIntentUrl(siteHost: string, code: string, fallbackUrl: st
   return `intent://${siteHost}/g/${encodeURIComponent(code)}#Intent;scheme=https;package=${APP_PACKAGE};S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end`;
 }
 
+/**
+ * 아이폰 '이미 앱이 있어요 · 열기' — 앱 전용 주소 `aingcheck://g/<코드>`(대표 #d_uDZi9Cee5swo). 카카오톡 같은 앱 안 브라우저에는 Safari 스마트 배너가 없어 단추가 필요하다.
+ * 앱이 없으면 Safari 가 오류 창을 띄우므로 앱이 있다고 밝힌 단추에만 쓴다(첫 단추는 iosOpenUrl).
+ * 나가 있는 아이폰 앱이 이미 받는다(Sources/CheckMobileShared/AingRoute.swift 의 scheme · g).
+ */
+export function iosAppUrl(code: string): string {
+  return `aingcheck://g/${encodeURIComponent(code)}`;
+}
+
+/** 아이폰 앱이 초대 링크로 받아 주는 두 주소(1.0.27 부터 둘 다 · 그 전 판은 앞의 것만). */
+export const IOS_LINK_HOSTS = ['aing-check.vercel.app', 'aing-check.com'] as const;
+/** 앱이 열리지 않아 웹으로 넘어온 사람이라는 표시. 앱은 주소 뒤 쿼리를 무시한다(AingRoute). */
+export const NO_APP_PARAM = 'app';
+export const NO_APP_VALUE = 'none';
+
+/**
+ * 아이폰 '앱에서 열기' — 지금 화면과 **다른 도메인**의 같은 초대 링크(유니버설 링크).
+ * Safari 는 도메인이 바뀌는 링크를 누를 때 앱에 넘기고, 앱이 없으면 오류 창 없이 그 주소의 웹 페이지를 연다.
+ * aingcheck:// 는 앱이 없으면 '주소가 유효하지 않기 때문에…' 창이 떠서 첫 단추로 쓰지 않는다.
+ */
+export function iosOpenUrl(currentHost: string | null, code: string): string {
+  const here = (currentHost ?? '').toLowerCase().replace(/:\d+$/, '');
+  const host = here === IOS_LINK_HOSTS[0] ? IOS_LINK_HOSTS[1] : IOS_LINK_HOSTS[0];
+  return `https://${host}/g/${encodeURIComponent(code)}?${NO_APP_PARAM}=${NO_APP_VALUE}`;
+}
+
 /** Play 설치 출처(Install Referrer)에 싣는 초대 열쇠 — 안드로이드 앱(판 16~ InstallReferrerInvite.KEY)과 같은 이름. */
 export const INVITE_REFERRER_KEY = 'aing_invite';
 
@@ -179,8 +205,12 @@ export const INVITE_COPY = {
   copy: '코드 복사',
   copied: '복사했어요',
   openApp: '앱에서 열기',
-  phoneHow: '앱이 열리지 않으면 앱을 받은 뒤 이 링크를 다시 눌러 주세요.',
-  /** 안드로이드 칸 — 판 16 부터 Play 설치 출처로 초대가 이어진다(가입 뒤 바로 그 그룹). 아이폰은 phoneHow 그대로. */
+  /** 아이폰 칸 — '초대 코드 넣기'는 그룹 없는 사람에게 보이는 앱 단추 이름 그대로(GroupsText.enterCode). */
+  phoneHow: "앱이 없으면 먼저 받아 주세요. 앱에서 '초대 코드 넣기'를 눌러 이 코드를 넣어도 돼요.",
+  /** 앱이 없어 웹으로 넘어온 아이폰 칸(?app=none) — App Store 배지가 먼저, 여는 단추는 뒤. */
+  openHaveApp: '이미 앱이 있어요 · 열기',
+  phoneNoApp: "앱을 받은 뒤 여기로 돌아와 '이미 앱이 있어요'를 눌러 주세요.",
+  /** 안드로이드 칸 — 판 16 부터 Play 설치 출처로 초대가 이어진다(가입 뒤 바로 그 그룹). 아이폰은 phoneHow. */
   androidHow: '앱을 받아 가입하면 이 그룹 들어가기 화면이 바로 열려요.',
   macHow: '맥 앱에서 그룹 → 코드로 들어가기에 이 코드를 넣어 주세요.',
   macDownload: 'Mac용 다운로드',

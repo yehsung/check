@@ -591,7 +591,7 @@ struct V0405GroupPhotoRequiredTests {
         // 그룹 고르기 목록 · 대화방 줄 — 사진 없는 줄은 아잉이.
         let entries = [
             GroupPickerEntry(teamID: F.teamA, name: "새벽 커피단", isSelected: true, pendingRequests: 0, photoURL: photoURL),
-            GroupPickerEntry(teamID: F.teamB, name: "킹예성", isSelected: false, pendingRequests: 1, photoURL: nil),
+            GroupPickerEntry(teamID: F.teamB, name: "킹도넛", isSelected: false, pendingRequests: 1, photoURL: nil),
         ]
         let picker = try #require(CheckRenderSettle.bitmap(GroupPickerList(entries: entries, onPick: { _ in }, onAdd: {}).fixedSize(), scale: 2))
         try GPR.save(picker, "mac-picker-list")

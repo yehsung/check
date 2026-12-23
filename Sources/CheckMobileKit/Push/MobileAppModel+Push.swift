@@ -72,7 +72,7 @@ package enum PushDemo {
             text = #"{"aps":{"alert":{"title":"아직 근무 중이에요?","body":"10분 안에 앱을 열면 근무가 이어져요"},"sound":"default","category":"WORK_CHECK","thread-id":"work-check"},"type":"work_check","session_id":"\#(workSessionID)"}"#
         // 1.0.20 — 그룹은 데모 그룹 픽스처(`MobileDemoGroups` 의 g-soma · g-weekend), 대결은 그 게임 로비가 선다(판 id 는 지어낸 값).
         case .teamChat:
-            text = #"{"aps":{"alert":{"title":"소마 15기","body":"다나: 금요일 리허설은 3시예요!"},"sound":"default","category":"TEAM_CHAT","thread-id":"team_chat:\#(groupID)"},"type":"team_chat","team_id":"\#(groupID)","team_name":"소마 15기","message_id":"\#(messageID)","from_display_name":"다나","preview":"금요일 리허설은 3시예요!"}"#
+            text = #"{"aps":{"alert":{"title":"호두 연구소","body":"다나: 금요일 리허설은 3시예요!"},"sound":"default","category":"TEAM_CHAT","thread-id":"team_chat:\#(groupID)"},"type":"team_chat","team_id":"\#(groupID)","team_name":"호두 연구소","message_id":"\#(messageID)","from_display_name":"다나","preview":"금요일 리허설은 3시예요!"}"#
         case .teamJoinRequest:
             text = #"{"aps":{"alert":{"title":"가입 요청","body":"유나님이 주말 스터디에 들어오고 싶어 해요"},"sound":"default","category":"TEAM_JOIN_REQUEST"},"type":"team_join_request","team_id":"\#(ownedGroupID)","team_name":"주말 스터디","request_id":"\#(matchID)","requester_display_name":"유나"}"#
         case .teamJoinResult:

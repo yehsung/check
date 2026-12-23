@@ -8,7 +8,7 @@ import Testing
 // 사고의 형태: `token_usage_device_monthly` 한 행 안에 시각이 다른 두 값이 섞여 있었다.
 //   · codex_input  — 프로덕션 증분 스캐너 값. **업로드마다**(30초) 갱신된다.
 //   · codex_diag_* — 진단. **도장당 1회**만 계산·업로드된다.
-// 이월 정정량을 `codex_diag_legacy_total − codex_input` 으로 재려 하자 실제 행에서 **−4,297,774,877** 이
+// 이월 정정량을 `codex_diag_legacy_total − codex_input` 으로 재려 하자 실제 행에서 **음수**가
 // 나왔다. 옛 산식이 현행보다 작다는 불가능한 값이었고, 정체는 정정량이 아니라 "진단 이후에 더 쓴 양"이었다.
 // 두 값의 월 렌즈는 같았고 어긋난 것은 오직 **시각**이다.
 //

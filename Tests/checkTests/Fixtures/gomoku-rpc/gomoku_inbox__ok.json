@@ -5,10 +5,10 @@
       "stake": 3,
       "match_id": "4ffb43b0-0437-42f0-a7f9-32b540cbb62b",
       "challenger": {
-        "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+        "user_id": "26111111-0000-4000-8000-0000000000a1",
         "character": "aing",
         "avatar_url": null,
-        "display_name": "abto.app"
+        "display_name": "acorn-01"
       },
       "invite_expires_ms": 1789547630451
     },
@@ -28,10 +28,10 @@
     "stake": 5,
     "match_id": "1325a234-665a-487a-b3cb-a26ba3eb3da2",
     "opponent": {
-      "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+      "user_id": "26111111-0000-4000-8000-0000000000a1",
       "character": "aing",
       "avatar_url": null,
-      "display_name": "abto.app"
+      "display_name": "acorn-01"
     },
     "invite_expires_ms": 1789547630493
   },

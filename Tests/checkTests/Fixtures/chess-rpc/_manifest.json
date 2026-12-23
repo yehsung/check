@@ -6,7 +6,7 @@
     "D": "dd000000-0000-4000-8000-0000000000d4",
     "E": "ee000000-0000-4000-8000-0000000000e5",
     "F": "ff000000-0000-4000-8000-0000000000f6",
-    "HIDDEN": "785b5732-75fe-4a71-931a-2e3f06e63505",
+    "HIDDEN": "78111111-0000-4000-8000-0000000000e5",
     "inv_cd": "f56fa6e7-5903-4dbc-95e0-847ade541c33",
     "inv_decline": "8f98b1cd-c39d-4eb5-a3a9-b9ab6b2b6983",
     "inv_expired": "f2e1fc29-d99e-4cde-adcc-f7f1370ae1c0",
@@ -346,7 +346,7 @@
     "chess_challenge__invalid_hidden": {
       "caller": "aa000000-0000-4000-8000-0000000000a1",
       "caller_label": "A",
-      "rpc": "public.chess_challenge(1, '785b5732-75fe-4a71-931a-2e3f06e63505', 5)",
+      "rpc": "public.chess_challenge(1, '78111111-0000-4000-8000-0000000000e5', 5)",
       "setup": null,
       "end": "rollback",
       "flagged": null,
@@ -695,7 +695,7 @@
       "note": "대국자도 관전 RPC 를 부를 수 있다(쓰기가 없어 깃발이 떨어지지 않는다)"
     },
     "chess_watch__not_found_hidden": {
-      "caller": "785b5732-75fe-4a71-931a-2e3f06e63505",
+      "caller": "78111111-0000-4000-8000-0000000000e5",
       "caller_label": "HIDDEN",
       "rpc": "public.chess_watch(1, '9a7156f6-f055-4590-ba98-f537ead0a600', 0)",
       "setup": null,
@@ -875,7 +875,7 @@
       "note": "C 는 0판 — rows 는 있고 me.rank 는 null(0판 제외)"
     },
     "chess_ranking__ok_hidden_empty": {
-      "caller": "785b5732-75fe-4a71-931a-2e3f06e63505",
+      "caller": "78111111-0000-4000-8000-0000000000e5",
       "caller_label": "HIDDEN",
       "rpc": "public.chess_ranking(1)",
       "setup": null,

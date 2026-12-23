@@ -47,7 +47,7 @@ private final class YRRHost: GomokuStoreHost {
 private enum YRRRetention { static var hosts: [YRRHost] = [] }
 
 @MainActor
-private func yrrStore(userID: String = "267a3495-643c-40cc-b1a7-14967166eae1") -> YutStore {
+private func yrrStore(userID: String = "26111111-0000-4000-8000-0000000000a1") -> YutStore {
     let host = YRRHost(userID: userID)
     YRRRetention.hosts.append(host)
     let store = YutStore()
@@ -107,7 +107,7 @@ struct V03xxYutPanelRenderTests {
     func renders() throws {
         let sub = "yut"
         // ① 로비(받은 초대 · 공개 방 · 순위).
-        let lobbyStore = yrrStore(userID: "3e240c02-8972-478e-a674-014f498a641b")
+        let lobbyStore = yrrStore(userID: "3e111111-0000-4000-8000-0000000000b2")
         lobbyStore.lobby = try yrrDecode(YutLobbyResponse.self, "lobby")
         lobbyStore.ranking = try yrrDecode(YutRankingResponse.self, "ranking")
         let lobby = try yrrBitmap(lobbyStore)

@@ -10,16 +10,16 @@
   "users": [
     {
       "capable": true,
-      "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+      "user_id": "26111111-0000-4000-8000-0000000000a1",
       "in_match": true,
       "character": "aing",
       "avatar_url": null,
       "is_working": true,
-      "display_name": "abto.app"
+      "display_name": "acorn-01"
     },
     {
       "capable": true,
-      "user_id": "f46dc1d0-4dff-416e-81f0-91d4fb413def",
+      "user_id": "f4111111-0000-4000-8000-0000000000d4",
       "in_match": true,
       "character": null,
       "avatar_url": null,
@@ -28,21 +28,21 @@
     },
     {
       "capable": true,
-      "user_id": "3e240c02-8972-478e-a674-014f498a641b",
+      "user_id": "3e111111-0000-4000-8000-0000000000b2",
       "in_match": true,
       "character": "jellyfish",
       "avatar_url": "https://example.invalid/avatar-b.png",
       "is_working": true,
-      "display_name": "코덱스토큰도둑예은"
+      "display_name": "코코넛나무밑다람쥐"
     },
     {
       "capable": true,
-      "user_id": "544e3837-f01c-4560-b82f-4d44c269f044",
+      "user_id": "54111111-0000-4000-8000-0000000000c3",
       "in_match": true,
       "character": "fox",
       "avatar_url": null,
       "is_working": true,
-      "display_name": "코덱스토큰도둑지유"
+      "display_name": "코코넛나무밑호랑이"
     },
     {
       "capable": false,
@@ -63,16 +63,16 @@
   "matches": [
     {
       "a": {
-        "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+        "user_id": "26111111-0000-4000-8000-0000000000a1",
         "character": "aing",
         "avatar_url": null,
-        "display_name": "abto.app"
+        "display_name": "acorn-01"
       },
       "b": {
-        "user_id": "3e240c02-8972-478e-a674-014f498a641b",
+        "user_id": "3e111111-0000-4000-8000-0000000000b2",
         "character": "jellyfish",
         "avatar_url": "https://example.invalid/avatar-b.png",
-        "display_name": "코덱스토큰도둑예은"
+        "display_name": "코코넛나무밑다람쥐"
       },
       "stake": 5,
       "match_id": "8d07766a-8034-4d93-8d84-b5b34f130882",
@@ -80,13 +80,13 @@
     },
     {
       "a": {
-        "user_id": "544e3837-f01c-4560-b82f-4d44c269f044",
+        "user_id": "54111111-0000-4000-8000-0000000000c3",
         "character": "fox",
         "avatar_url": null,
-        "display_name": "코덱스토큰도둑지유"
+        "display_name": "코코넛나무밑호랑이"
       },
       "b": {
-        "user_id": "f46dc1d0-4dff-416e-81f0-91d4fb413def",
+        "user_id": "f4111111-0000-4000-8000-0000000000d4",
         "character": null,
         "avatar_url": null,
         "display_name": "거부목록사용자"

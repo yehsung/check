@@ -3,9 +3,9 @@
   "server_sql": "20260917110000_todo_sync.sql (S2 수리본, 하네스 체인 + 3회 적용 통과)",
   "serialization": "select public.todo_sync(p_changes, p_since_ms)::text — jsonb 값 그대로",
   "users": {
-    "A": "267a3495-643c-40cc-b1a7-14967166eae1",
-    "B": "3e240c02-8972-478e-a674-014f498a641b",
-    "C": "544e3837-f01c-4560-b82f-4d44c269f044"
+    "A": "26111111-0000-4000-8000-0000000000a1",
+    "B": "3e111111-0000-4000-8000-0000000000b2",
+    "C": "54111111-0000-4000-8000-0000000000c3"
   },
   "fixtures": {
     "todo_sync__empty_user_full": {

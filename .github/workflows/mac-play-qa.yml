@@ -258,7 +258,11 @@ jobs:
           echo "UI 시험: ${UITEST_RC:-없음} · 고리: ${LOOP_RC:-없음}"
           echo "들어가기(메뉴 막대부터): ${ENTRY_RC:-해당 없음}"
           echo "윷놀이: ${YUT_RC:-해당 없음}"
-          test "${UITEST_RC:-1}" = 0 && test "${LOOP_RC:-1}" = 0
           cat "$OUT/fair-result.txt" 2>/dev/null || true
-          if [ "$PLAY_GAME" = santa ]; then test "${ENTRY_RC:-1}" = 0; grep -q '^보통 판: [02] ' "$OUT/fair-result.txt"; fi
-          case "$GITHUB_REF_NAME" in *yut*) test "${YUT_RC:-1}" = 0;; esac
+          # 하나라도 안 됐으면 빨강. `a && b` 는 a 가 실패해도 bash -e 가 멈추지 않아 실패가 '성공'으로 끝난 적이 있다(12-23).
+          BAD=0
+          [ "${UITEST_RC:-1}" = 0 ] || BAD=1
+          [ "${LOOP_RC:-1}" = 0 ] || BAD=1
+          if [ "$PLAY_GAME" = santa ]; then [ "${ENTRY_RC:-1}" = 0 ] || BAD=1; grep -q '^보통 판: [02] ' "$OUT/fair-result.txt" || BAD=1; fi
+          case "$GITHUB_REF_NAME" in *yut*) [ "${YUT_RC:-1}" = 0 ] || BAD=1;; esac
+          exit $BAD

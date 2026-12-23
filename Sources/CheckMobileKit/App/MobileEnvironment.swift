@@ -77,8 +77,28 @@ package struct MobileEnvironment {
         #if DEBUG
         env.weeklyGoalPreview = true
         #endif
+        #if DEBUG
+        // 〔1.0.30〕 손가락 시험(`AingCheckColdStartUITests`) — 운영 서버 대신 이 컴퓨터 안의 가짜 서버만 본다. Release 에는 이 갈래가 없다.
+        if let local = localTestServer(defaults: .standard) {
+            env.service = SupabaseWorkService(projectURL: local, anonKey: "local-test")
+            env.realtimeTransport = nil
+        }
+        #endif
         return env
     }
+
+    #if DEBUG
+    package static let localTestServerKey = "AingCheckLocalServer"
+
+    /// `-AingCheckLocalServer http://127.0.0.1:<포트>` — 한 번 주면 이 설치에 남는다(링크 · 알림으로 켜지는 실행에는 인자를 줄 수 없다).
+    /// 이 컴퓨터(127.0.0.1) 주소만 받는다 — 다른 주소면 없는 것으로 본다.
+    package static func localTestServer(defaults: UserDefaults) -> URL? {
+        guard let raw = defaults.string(forKey: localTestServerKey), let url = URL(string: raw),
+              url.scheme == "http", url.host() == "127.0.0.1" else { return nil }
+        defaults.set(raw, forKey: localTestServerKey)
+        return url
+    }
+    #endif
 
     /// 앱 프로세스의 금고 조립(`live` 가 부른다 — 시험은 가짜 `KeychainAPI` 로 **같은 조립**을 잰다).
     /// 〔C03〕 오염 표식(키 이름만)은 App Group suite 에 둔다 — 위젯의 금고(`WidgetSharedData.live`)도 같은 표식을 봐서,

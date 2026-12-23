@@ -427,18 +427,28 @@ final class AingCheckGamesControlsTouchTests: XCTestCase {
         padPoint.tap()
         let one = waitProbe(app, timeout: 2, "톡 한 번") { ($0.int("pressesEver") ?? 0) > b0 }
         note("줄다리기 두 손가락", "한 손가락 톡", one)
-        // 두 손가락 톡 · 두 손가락 오므리기(두 엄지가 겹쳐 닿은 것).
-        pad.twoFingerTap()
-        pad.pinch(withScale: 1.4, velocity: 2)
-        let afterTwo = waitProbe(app, timeout: 2, "두 손가락 뒤") { _ in true }
-        note("줄다리기 두 손가락", "두 손가락 톡 · 오므리기 뒤", afterTwo)
-        guard afterTwo["screen"] == "playing", afterTwo["break"] == "0" else { return }
-        let b1 = afterTwo.int("pressesEver") ?? 0
-        for _ in 0..<5 { padPoint.tap() }
-        let after = waitProbe(app, timeout: 2, "한 손가락 톡 5번") { _ in true }
-        note("줄다리기 두 손가락", "다시 한 손가락 톡 5번 뒤", after)
-        XCTAssertGreaterThanOrEqual((after.int("pressesEver") ?? 0) - b1, 3,
-                                    "두 손가락으로 누른 뒤 [당기기]가 한 손가락 톡을 안 센다(눌림 깃발이 선 채로 굳음): \(afterTwo) → \(after)")
+        // 두 손가락 톡 · 두 손가락 오므리기(두 엄지가 겹쳐 닿은 것) → 한 손가락 톡 5번. 톡 도중 판이 끝나면(컴퓨터가 이김) 쉬는 동안의 톡은
+        // 규칙상 안 세므로 다음 판에서 다시 잰다.
+        var measured = false
+        for _ in 0..<3 where !measured {
+            let ready = waitProbe(app, timeout: 20, "판 시작") { $0["screen"] == "playing" && $0["break"] == "0" }
+            guard ready["screen"] == "playing", ready["break"] == "0" else { break }
+            Thread.sleep(forTimeInterval: 0.6)
+            pad.twoFingerTap()
+            pad.pinch(withScale: 1.4, velocity: 2)
+            let afterTwo = waitProbe(app, timeout: 2, "두 손가락 뒤") { _ in true }
+            note("줄다리기 두 손가락", "두 손가락 톡 · 오므리기 뒤", afterTwo)
+            guard afterTwo["screen"] == "playing", afterTwo["break"] == "0" else { continue }
+            let b1 = afterTwo.int("pressesEver") ?? 0
+            for _ in 0..<5 { padPoint.tap() }
+            let after = waitProbe(app, timeout: 2, "한 손가락 톡 5번") { _ in true }
+            note("줄다리기 두 손가락", "다시 한 손가락 톡 5번 뒤", after)
+            guard after["screen"] == "playing", after["break"] == "0", after["round"] == afterTwo["round"] else { continue }
+            measured = true
+            XCTAssertGreaterThanOrEqual((after.int("pressesEver") ?? 0) - b1, 3,
+                                        "두 손가락으로 누른 뒤 [당기기]가 한 손가락 톡을 안 센다(눌림 깃발이 선 채로 굳음): \(afterTwo) → \(after)")
+        }
+        XCTAssertTrue(measured, "세 번 다 판이 톡 도중에 끝나 재지 못했다")
     }
 
     // MARK: 탱크 1:1 — 겨눔 막대(끌면 포탑이 돈다 · 떼면 쏜다) · 지뢰

@@ -544,6 +544,11 @@ struct V1024GroupPhotoEditTests {
             #expect(editor.contains(needle), "\(needle)")
         }
         #expect(!editor.contains("MagnificationGesture"))
+        // 12-23 고장(단추가 상태 표시줄과 겹쳐 안 눌림)의 두 겹 막기 — 하나만 빠져도 손가락 시험은 통과하므로 여기서 둘 다 본다.
+        #expect(editor.contains("awaitSelf.waitUntilPickerIsGone()draft=GroupPhotoDraft("), "고르개가 다 내려가기 전에 자르기 화면을 띄운다")
+        #expect(editor.contains("Self.missingInsets(window:Self.windowInsets,given:screen.safeAreaInsets)")
+                && editor.contains(".padding(.top,missing.top)") && editor.contains(".padding(.bottom,missing.bottom)"), "안전 여백을 스스로 채우지 않는다")
+        #expect(editor.contains("minHeight:44,alignment:alignment).contentShape(Rectangle())"), "두 단추의 누르는 자리가 44pt 가 아니다")
 
         let wire = try IntegrationContractTests.code("Sources/CheckCore/Group/GroupPhotoWire.swift")
         for needle in ["x-upsert", "cache-control", "uploadPrivateObject", "URLRequest("] { #expect(!wire.contains(needle), "\(needle)") }

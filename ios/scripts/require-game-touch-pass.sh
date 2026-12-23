@@ -19,6 +19,9 @@ for summary in "$@"; do
   grep -qx "build fresh" "$summary" || { echo "빌드를 건너뛰고(SKIP_BUILD) 돈 결과 — 옛 빌드일 수 있다: $summary"; bad=1; }
   for c in "${CLASSES[@]}"; do
     grep -qx "$c passed" "$summary" || { echo "통과 안 함: $c ($summary)"; bad=1; }
+    # 실제로 돈 수 — '하나도 안 돌고 통과'와 수를 안 적던 옛 결과를 막는다.
+    want=$(LC_ALL=C grep -hE '^[[:space:]]*func test[A-Za-z0-9_]*\(' "ios/UITests/$c.swift" | wc -l | tr -d ' ')
+    [[ $want -ge 1 ]] && grep -qx "$c ran $want/$want" "$summary" || { echo "시험이 다 돌지 않음(소스 ${want}개): $c · $(grep -m1 "^$c ran " "$summary" || echo '수 기록 없음') ($summary)"; bad=1; }
   done
   grep -qx "all passed" "$summary" || { echo "끝까지 다 돈 표시(all passed)가 없음: $summary"; bad=1; }
 done

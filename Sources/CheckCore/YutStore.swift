@@ -122,6 +122,9 @@ package final class YutStore {
     /// 이모지를 지금 보낼 수 있나 — 서버가 2초 안의 두 번째를 안 받으므로 그동안 단추를 흐리게 끈다.
     package private(set) var canReact = true
     package internal(set) var notice: String?
+    /// 판 중 안내를 켠 때 — 판을 다시 받으면 읽을 새(`noticeHoldSeconds`)가 지난 안내를 끈다.
+    @ObservationIgnored private var noticeAt = Date.distantPast
+    private static let noticeHoldSeconds: TimeInterval = 1.5
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
     package var gameBlockHook: GameBlockHook?
     /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(앱이 `GameSwitchStore` 값으로 넣는다 — 계약 CONTRACT-game-switch §5).
@@ -392,6 +395,7 @@ package final class YutStore {
     }
 
     private func noteFailure(_ error: any Error) {
+        noticeAt = clock()
         if (error as? SupabaseWorkServiceError) == .databaseSchemaMissing {
             serverMissing = true
             notice = YutNoticeText.serverMissing
@@ -417,6 +421,7 @@ package final class YutStore {
             noteServerNow(response.serverNowMs)
             if response.status == .unsupportedClient || response.status == .outdated { updateRequired = true }
             if let line = YutNoticeText.status(response.status) {
+                noticeAt = clock()
                 notice = gameBlockHook.map { $0.resolve(line, game: GameBlockKey.yut) } ?? line
             } else if response.status == .ok { notice = nil }
             if let state = response.state { applyState(state) }
@@ -539,14 +544,18 @@ package final class YutStore {
         let id = match.id
         let generation = resetGeneration
         canReact = false
-        Task { [weak self, reactionCooldownSeconds] in
-            try? await Task.sleep(for: .seconds(reactionCooldownSeconds))
-            guard let self, generation == self.resetGeneration else { return }
-            self.canReact = true
-        }
+        let cooldown = reactionCooldownSeconds
+        let sincePress = Task { _ = try? await Task.sleep(for: .seconds(cooldown)) }
         adoptReactions(matchID: id)
         let shown = showReaction(face, seat: seat)
         let result = await perform { service, token in try await service.yutReact(accessToken: token, matchID: id, key: key) }
+        // 누른 뒤 2.3초와 답을 받은 뒤 2초 가운데 늦은 쪽에 켠다 — 서버는 받은 때부터 2초를 재서, 늦게 닿은 첫 것 뒤의 두 번째를 버린다.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, cooldown - 0.3)))
+            await sincePress.value
+            guard let self, generation == self.resetGeneration else { return }
+            self.canReact = true
+        }
         handle(result)
         if case .success(let response)? = result, response.status == .ok { return }
         // 안 갔으면 내 화면에만 남겨 두지 않는다. 까닭은 안내 한 줄로 잠깐 — 차례 글을 계속 덮지 않게 걷는다.
@@ -625,6 +634,8 @@ package final class YutStore {
             noteServerNow(response.serverNowMs)
             if response.status == .notFound, match?.id == id { match = nil; return }
             if let state = response.state { applyState(state) }
+            // 판을 다시 받았으면 지난 안내(연결 확인 등)를 걷는다 — 폰은 이 줄이 차례 글을 덮는다. 새 판이 필요하다는 안내는 남긴다.
+            if notice != nil, !updateRequired, match?.isActive == true, clock().timeIntervalSince(noticeAt) >= Self.noticeHoldSeconds { notice = nil }
         }
     }
 

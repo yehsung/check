@@ -268,6 +268,8 @@ final class YutReactionServer: @unchecked Sendable {
     private let lock = NSLock()
     private var rows: [(seat: Int, key: String, at: Double)] = []
     private var failing = false
+    private var stateDown = false
+    private var reactDelay: TimeInterval = 0
     private let base: [[String: Any]]
 
     init() throws {
@@ -280,10 +282,17 @@ final class YutReactionServer: @unchecked Sendable {
 
     static func nowMs() -> Double { (Date().timeIntervalSince1970 * 1000).rounded() }
     func setFailing(_ on: Bool) { lock.withLock { failing = on } }
+    func setStateDown(_ on: Bool) { lock.withLock { stateDown = on } }
+    /// 다음 이모지 하나만 늦게 닿는다.
+    func delayNextReact(_ seconds: TimeInterval) { lock.withLock { reactDelay = seconds } }
     func insert(seat: Int, key: String, at: Double) { lock.withLock { rows.append((seat, key, at)) } }
     var keys: [String] { lock.withLock { rows.map(\.key) } }
 
     func reply(rpc: String, body: String, seat: Int) -> GomokuStubProtocol.Reply? {
+        if rpc == "yut_react" {
+            let wait = lock.withLock { () -> TimeInterval in defer { reactDelay = 0 }; return reactDelay }
+            if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+        }
         lock.lock()
         defer { lock.unlock() }
         let now = Self.nowMs()
@@ -296,6 +305,7 @@ final class YutReactionServer: @unchecked Sendable {
             if !fast { rows.append((seat, key, now)) }
             out = ["status": fast ? "too_fast" : "ok"]
         case "yut_state":
+            if stateDown { return .init(status: 500, body: "{}") }
             out = base[seat]
             out["server_now_ms"] = now
             var state = out["state"] as? [String: Any] ?? [:]
@@ -387,6 +397,34 @@ struct V0412YutReactionTests {
         #expect(server.keys == ["joy", "sad"], "단추가 켜졌는데 서버가 버렸다")
         await other.refreshState()
         #expect(yutBubble(me, seat: 0) == "😢" && yutBubble(other, seat: 0) == "😢")
+    }
+
+    @Test("첫 이모지가 늦게 닿아도, 단추가 다시 켜진 뒤의 두 번째는 서버가 받는다")
+    func slowFirst() async throws {
+        let server = try YutReactionServer()
+        let me = await server.join(seat: 0).store
+        server.delayNextReact(1)
+        let first = Task { await me.react("joy") }
+        await ysUntil { !me.canReact }
+        for _ in 0..<500 where !me.canReact { try await Task.sleep(for: .milliseconds(10)) }
+        await first.value
+        await me.react("sad")
+        #expect(server.keys == ["joy", "sad"], "단추가 켜졌는데 서버가 버렸다")
+    }
+
+    @Test("판 조회가 한 번 끊겨 켜진 안내는, 연결이 돌아오면 저절로 꺼진다")
+    func connectionNoticeClears() async throws {
+        let server = try YutReactionServer()
+        let me = await server.join(seat: 0).store
+        server.setStateDown(true)
+        await me.refreshState()
+        #expect(me.notice == YutNoticeText.checkConnection, "끊긴 것을 안 알린다")
+        server.setStateDown(false)
+        await me.refreshState()
+        #expect(me.notice != nil, "읽을 새 없이 꺼졌다")
+        try await Task.sleep(for: .milliseconds(1_600))
+        await me.refreshState()
+        #expect(me.notice == nil, "연결이 돌아왔는데 안내가 차례 글을 계속 덮는다")
     }
 
     @Test("안 갔으면 내 화면에서도 걷고 까닭을 알린다 · 지난 것 · 모르는 글쇠 · 연습판은 안 띄운다")

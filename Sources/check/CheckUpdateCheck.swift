@@ -758,9 +758,11 @@ final class UpdateRunner {
     nonisolated static let brewCandidates = brewPrefixCandidates.map { "\($0)/bin/brew" }
     nonisolated static let caskName = "aing-check"
     nonisolated static let appPath = "/Applications/aing-check.app"
-    /// 폴백 복사 문자열. **원클릭이 실제로 실행하는 명령과 같아야 한다** — 예전엔 `brew upgrade aing-check` 였는데,
-    /// 그 명령은 탭이 낡았을 때 조용히 "이미 최신"으로 끝나 사용자가 손으로 실행해도 똑같이 실패했다.
-    nonisolated static let copyCommand = "brew update && brew upgrade --cask aing-check"
+    /// 폴백 복사 문자열. 원클릭과 **차례는 같고 이름만 온전하다**(홈페이지의 설치 명령과 같은 이름).
+    /// 홈브루 6.0 부터는 믿는다고 등록하지 않은 저장소의 앱을 짧은 이름으로 부르면 거절한다. 온전한 이름을 **사용자가 직접** 치면
+    /// 홈브루가 그 앱을 믿는 것으로 등록하고 올린다. 원클릭은 짧은 이름 그대로 둔다 — 앱이 사용자 몰래 믿음을 등록하지 않는다.
+    /// `brew update` 가 앞에 있어야 한다: 없으면 탭이 낡았을 때 조용히 "이미 최신"으로 끝난다.
+    nonisolated static let copyCommand = "brew update && brew upgrade --cask yehsung/check/aing-check"
 
     /// 늘 **최신** DMG 를 가리키는 주소. 릴리스 스크립트가 태그마다 같은 이름으로 자산을 올린다
     /// (`scripts/release-brew.sh`). 문서·랜딩 페이지도 같은 주소를 쓴다.
@@ -989,7 +991,7 @@ final class UpdateRunner {
 
     /// 원클릭 업데이트. 출처에 따라 갈린다.
     ///
-    /// `.brew`  — 스폰 실패 → failed, 성공 → running(+600초 감시). 예전과 **동작이 같다**.
+    /// `.brew`  — 스폰 실패 → failed, 성공 → running(+600초 감시 · 스크립트가 실패를 적으면 곧바로 failed).
     /// `.standalone` — 읽기 전용 자리에서 돌거나 번들을 교체할 권한이 없으면 **스폰하지 않고** unavailable
     ///                (배너가 옮기라고/직접 받으라고 안내한다). 그 밖엔 DMG 스크립트를 던지고 상태 파일을 지켜본다.
     /// running 중 재호출은 무시한다(중복 스폰 금지).
@@ -1003,6 +1005,7 @@ final class UpdateRunner {
                 status = .unavailable
                 return nil
             }
+            clearState(Self.statePath)      // 지난 시도의 `error=` 를 읽어 누르자마자 실패로 보이지 않게(아래 DMG 와 같다)
             guard spawn(brew) else {
                 status = .failed
                 return nil
@@ -1036,38 +1039,32 @@ final class UpdateRunner {
         return task
     }
 
-    /// running 을 지켜본다. brew 는 예전 그대로 한 번 자고 판정하고, DMG 는 상태 파일을 짧은 간격으로 읽는다.
+    /// running 을 지켜본다. 두 경로 모두 스크립트가 남기는 상태 파일을 짧은 간격으로 읽는다.
     ///
-    /// 왜 갈라 두는가: brew 경로는 표식을 남기지 않으므로 폴링이 아무것도 못 읽고 600번 헛깨어난다.
-    /// 그리고 그 경로의 동작은 실전에서 잘 돌고 있어 바꿀 이유가 없다.
+    /// brew 는 진행 단계를 남기지 않고 **실패만** 적는다(`error=brew`). 예전엔 아무것도 안 적어, 홈브루가 몇 초 만에 거절해도
+    /// 배너가 10분 동안 "업데이트 중…"이었다(홈브루 6.0 의 저장소 믿음 — 0.4.11 실측).
     private func watch(_ source: InstallSource) async {
-        switch source {
-        case .brew:
-            await watchdogSleep(Self.watchdogSeconds)
+        // DMG 는 받기 앞에 나눠 받기(최악 120초)가 붙어 시한이 길다(`dmgWatchdogSeconds` 주석).
+        let limit = source == .brew ? Self.watchdogSeconds : Self.dmgWatchdogSeconds
+        var elapsed = 0.0
+        while elapsed < limit {
+            await watchdogSleep(Self.progressPollSeconds)
+            elapsed += Self.progressPollSeconds
             guard !Task.isCancelled, status == .running else { return }
-            // 여기 도달 = 앱이 살아 있는데 시한이 지났다 = 업데이트가 일어나지 않았다.
-            // failed 로 내려 배너가 폴백 안내와 함께 재시도를 허용하게 한다.
-            status = .failed
-        case .standalone:
-            // 시한은 DMG 전용이다 — 받기 앞에 나눠 받기(최악 120초)가 붙었다(`dmgWatchdogSeconds` 주석).
-            var elapsed = 0.0
-            while elapsed < Self.dmgWatchdogSeconds {
-                await watchdogSleep(Self.progressPollSeconds)
-                elapsed += Self.progressPollSeconds
-                guard !Task.isCancelled, status == .running else { return }
-                let p = UpdateProgress.parse(readState(Self.statePath))
-                progress = p
-                // 실패가 적혀 있으면 **즉시** 내려간다 — 오프라인은 1초에 판정되는데 600초를 기다릴 이유가 없다.
-                if p.failedStep != nil {
-                    status = .failed
-                    return
-                }
-                // 교체가 끝났으면 곧 이 앱이 죽고 새 앱이 뜬다. 더 볼 것이 없다.
-                if p.stage == .done { return }
+            let p = UpdateProgress.parse(readState(Self.statePath))
+            if progress != p { progress = p }
+            // 실패가 적혀 있으면 **즉시** 내려간다 — 몇 초에 판정된 것을 시한까지 기다릴 이유가 없다.
+            if p.failedStep != nil {
+                status = .failed
+                return
             }
-            guard !Task.isCancelled, status == .running else { return }
-            status = .failed
+            // 교체가 끝났으면 곧 이 앱이 죽고 새 앱이 뜬다. 더 볼 것이 없다.
+            if p.stage == .done { return }
         }
+        // 여기 도달 = 앱이 살아 있는데 시한이 지났다 = 업데이트가 일어나지 않았다.
+        // failed 로 내려 배너가 폴백 안내와 함께 재시도를 허용하게 한다.
+        guard !Task.isCancelled, status == .running else { return }
+        status = .failed
     }
 
     /// 이번 실행이 던질 DMG 업데이트 한 벌. 테스트가 이 값을 그대로 본다.
@@ -1305,17 +1302,21 @@ final class UpdateRunner {
     /// brew 분리 스폰 래퍼. **순수 상수다 — 어떤 값도 끼워 넣지 않는다**(`dmgSpawnWrapper` 와 같은 모양).
     /// 0.3.60 까지는 brew 경로를 `zsh -c '…'` 의 작은 인용 안에 끼웠다. 후보가 고정(`brewCandidates`)이라 그때도 안전했지만,
     /// 두 경로를 같은 모양으로 맞춰야 다음 사람이 사용자 값을 같은 자리에 끼우는 일이 생기지 않는다.
-    /// `$1` 스크립트 · `$2` brew · `$3` cask 이름 · `$4` 앱 경로(`open -a` 대상) · `$5` 로그 파일.
+    /// `$1` 스크립트 · `$2` brew · `$3` cask 이름 · `$4` 앱 경로(`open -a` 대상) · `$5` 상태 파일 · `$6` 로그 파일.
     nonisolated static let brewSpawnWrapper =
-        #"nohup zsh -c "$1" aing-check-update "$2" "$3" "$4" >>"$5" 2>&1 &"#
+        #"nohup zsh -c "$1" aing-check-update "$2" "$3" "$4" "$5" >>"$6" 2>&1 &"#
 
-    /// brew 원클릭 스크립트. **상수**이고 값은 전부 위치 인자다: `$1` brew 실행파일 · `$2` cask 이름 · `$3` 앱 경로.
+    /// brew 원클릭 스크립트. **상수**이고 값은 전부 위치 인자다: `$1` brew 실행파일 · `$2` cask 이름 · `$3` 앱 경로 · `$4` 상태 파일.
     ///
     /// ```
-    /// "$BREW" update || exit $?                          지금과 같은 의미(&& 사슬) — update 가 실패하면 멈춘다
+    /// "$BREW" update || fail $?                          update 가 실패하면 멈춘다
     /// ( prefetch )                                       최선 노력 — 무엇이 실패해도 다음 줄로 간다
-    /// "$BREW" upgrade --cask "$CASK" && open -a "$APP"
+    /// "$BREW" upgrade --cask "$CASK" || fail $?          홈브루가 거절하거나 실패하면 상태 파일에 적고 멈춘다
+    /// open -a "$APP"
     /// ```
+    ///
+    /// `fail` 은 `error=brew code=N` 한 줄을 남긴다. 왜 실패했는지는 가리지 않는다 — 홈브루의 글은 판마다 바뀌고, 어떤 실패든
+    /// 사용자가 할 일은 같다([명령 복사] — 터미널에는 홈브루가 까닭을 말해 준다).
     ///
     /// **왜 `brew update` 를 먼저 하는가**: brew 의 자동 갱신은 `HOMEBREW_AUTO_UPDATE_SECS` 로 스로틀된다(기본 하루). 최근에
     /// 다른 brew 명령을 쓴 사람은 그 창 안에서 자동 갱신이 **건너뛰어져** 탭이 낡은 채로 남고, `brew upgrade` 는 새 버전을 못 본 채
@@ -1344,8 +1345,9 @@ final class UpdateRunner {
     /// 본문에 슬래시 두 개 · 슬래시-별표를 쓰지 않는다(`pfetchFunction` 주석).
     nonisolated static let brewUpgradeScript = pfetchFunction + "\n" + #"""
         set -u
-        BREW="$1"; CASK="$2"; APP="$3"
+        BREW="$1"; CASK="$2"; APP="$3"; STATE="$4"
         M="[aing-check-update]"
+        fail() { mkdir -p "$(dirname "$STATE")"; echo "error=brew code=$1" >> "$STATE"; echo "$M 실패: brew ($1)"; exit "$1"; }
         pre_log() { echo "$M 미리 받기: $(( SECONDS - PRE_T0 ))초 · $1"; }
         prefetch() {
           local PRE_T0=$SECONDS J="" U="" SHA="" VER="" INST="" CACHE="" D="" PART="" GOT=""
@@ -1387,19 +1389,20 @@ final class UpdateRunner {
           pre_log "성공($VER)"
         }
         echo "$M ---- brew 업데이트 시작 $(date +%Y-%m-%dT%H:%M:%S)"
-        "$BREW" update || exit $?
+        "$BREW" update || fail $?
         ( prefetch )
-        "$BREW" upgrade --cask "$CASK" && open -a "$APP"
+        "$BREW" upgrade --cask "$CASK" || fail $?
+        open -a "$APP"
         """#
 
     /// brew 원클릭이 `zsh -c <brewSpawnWrapper>` 뒤에 붙일 인자들. 테스트가 각 자리의 뜻을 글자로 못박는다.
-    /// `[argv0, 스크립트, brew, cask 이름, 앱 경로, 로그 파일]` — 래퍼의 `$1`…`$5` 와 한 자리씩 대응한다.
+    /// `[argv0, 스크립트, brew, cask 이름, 앱 경로, 상태 파일, 로그 파일]` — 래퍼의 `$1`…`$6` 과 한 자리씩 대응한다.
     nonisolated static func brewUpgradeArguments(brew: String) -> [String] {
-        ["aing-check-update", brewUpgradeScript, brew, caskName, appPath, logPath]
+        ["aing-check-update", brewUpgradeScript, brew, caskName, appPath, statePath, logPath]
     }
 
     /// `detachedSpawn` 이 `/bin/zsh` 에 그대로 넘기는 인자 전부: `["-c", 래퍼] + brewUpgradeArguments`.
-    /// 순수 함수로 떼어 둔 까닭(검토 지적): 래퍼와 인자를 잇는 이 한 줄이 어긋나면(argv0 를 빠뜨려 `$1`…`$5` 가 한 칸씩
+    /// 순수 함수로 떼어 둔 까닭(검토 지적): 래퍼와 인자를 잇는 이 한 줄이 어긋나면(argv0 를 빠뜨려 `$1`…`$6` 이 한 칸씩
     /// 밀리면) 모든 brew 원클릭이 엉뚱한 인자로 돌고 감시 600초 뒤에야 실패로 보인다. 그런데 시험은 spawn 을 주입하므로
     /// `detachedSpawn` 은 한 번도 불리지 않는다 — 시험이 이 식을 스스로 다시 만들면 소스를 되돌려도 초록이다.
     /// 그래서 시험이 **이 함수의 결과를 그대로** 실제 zsh 로 던진다(V0361 `brew_래퍼와_인자를_실제로_던지면_자리가_맞는다`).

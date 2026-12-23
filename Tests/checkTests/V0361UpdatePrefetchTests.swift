@@ -448,6 +448,7 @@ struct V0361UpdatePrefetchTests {
         #expect(curlAt.allSatisfy { $0 > cacheAt && $0 < upgradeAt })
         #expect(run.output.contains("미리 받기: "), "\(run.output)")
         #expect(run.output.contains("· 성공(0.3.62)"), "\(run.output)")
+        #expect(lab.stateLines().isEmpty, "잘 됐는데 실패 표식이 있다: \(lab.stateLines())")
     }
 
     @Test func brew_지문이_틀리면_캐시에_넣지_않고_upgrade_는_그대로() throws {
@@ -529,6 +530,7 @@ struct V0361UpdatePrefetchTests {
 
         #expect(run.status == 3, "update 의 종료코드를 그대로 돌려줘야 한다: \(run.status)")
         #expect(lab.sequence() == ["brew update [auto=unset]"], "update 가 실패했는데 더 갔다: \(lab.sequence())")
+        #expect(lab.stateLines() == ["error=brew code=3"], "배너가 곧바로 알 표식이 없다: \(lab.stateLines())")
         #expect(lab.calls().isEmpty)
     }
 
@@ -539,6 +541,7 @@ struct V0361UpdatePrefetchTests {
         #expect(run.status == 1)
         #expect(lab.sequence().contains("brew upgrade --cask aing-check [auto=unset]"))
         #expect(!lab.sequence().contains { $0.hasPrefix("open ") }, "업그레이드가 실패했는데 앱을 열었다")
+        #expect(lab.stateLines() == ["error=brew code=1"], "배너가 곧바로 알 표식이 없다: \(lab.stateLines())")
     }
 
     // ★ 불변식 2(검증 없이 brew 캐시에 넣지 않는다)를 **과정**에서 잰다 — 끝 상태만 보면 "캐시 이름으로 받고 그 자리에서 재다가
@@ -579,7 +582,7 @@ struct V0361UpdatePrefetchTests {
         let bad = lab.root.appendingPathComponent("fixture-bad.bin")
         try PrefetchLab.bytes(300_000, seed: 0xBAD5EED).write(to: bad)
         let script = ["-c", UpdateRunner.brewUpgradeScript, "aing-check-update",
-                      lab.bin.appendingPathComponent("brew").path, UpdateRunner.caskName, lab.appPath]
+                      lab.bin.appendingPathComponent("brew").path, UpdateRunner.caskName, lab.appPath, lab.statePath.path]
 
         let a = try ChildProcess("/bin/zsh", script, env: lab.environment.merging(["FAKE_ROLE": "A"]) { $1 })
         let hashedA = lab.state.appendingPathComponent("hashed-A")
@@ -671,13 +674,13 @@ struct V0361UpdatePrefetchTests {
     // 래퍼는 값을 끼우지 않는다(`dmgSpawnWrapperInterpolatesNothing` 과 같은 모양).
     @Test func brew_래퍼는_아무_값도_끼우지_않는다() {
         let wrapper = UpdateRunner.brewSpawnWrapper
-        #expect(wrapper == #"nohup zsh -c "$1" aing-check-update "$2" "$3" "$4" >>"$5" 2>&1 &"#)
+        #expect(wrapper == #"nohup zsh -c "$1" aing-check-update "$2" "$3" "$4" "$5" >>"$6" 2>&1 &"#)
         for literal in ["/Applications", "https://", "/opt/homebrew", "/usr/local", "aing-check.app", "Library", "brew", "'"] {
             #expect(!wrapper.contains(literal), "래퍼에 값이 글자로 들어 있다: \(literal)")
         }
     }
 
-    // 래퍼 + 인자를 **실제로** 던져 본다: `$1`…`$5` 가 한 자리씩 맞아야 brew 가 cask 이름을, open 이 앱 경로를 받는다.
+    // 래퍼 + 인자를 **실제로** 던져 본다: `$1`…`$6` 이 한 자리씩 맞아야 brew 가 cask 이름을, open 이 앱 경로를 받는다.
     // `detachedSpawn` 이 zsh 에 넘기는 인자 배열(`brewSpawnCommandArguments`)을 **그대로** 쓴다 — 시험이 `["-c", 래퍼] + 인자` 를
     // 스스로 다시 만들면 소스에서 argv0 를 빠뜨려도 초록이다(검토 T12b). 앱 경로·로그 자리만 실험실로 바꾼다
     // (실제 로그·실제 앱을 건드리지 않게) — 나머지는 프로덕션 인자 그대로다.
@@ -686,15 +689,17 @@ struct V0361UpdatePrefetchTests {
         try lab.writeBrewFixture(sha: lab.fixtureSHA, installed: "0.3.61")
         let brew = lab.bin.appendingPathComponent("brew").path
         var argv = UpdateRunner.brewSpawnCommandArguments(brew: brew)
-        try #require(argv.count == 8, "zsh 에 넘길 인자 수가 다르다(래퍼 $1…$5 가 밀린다): \(argv.count)")
+        try #require(argv.count == 9, "zsh 에 넘길 인자 수가 다르다(래퍼 $1…$6 이 밀린다): \(argv.count)")
         #expect(argv[0] == "-c")
         #expect(argv[1] == UpdateRunner.brewSpawnWrapper)
         #expect(argv[3] == UpdateRunner.brewUpgradeScript)       // 래퍼의 $1
         #expect(argv[6] == UpdateRunner.appPath)                 // 래퍼의 $4
-        #expect(argv[7] == UpdateRunner.logPath)                 // 래퍼의 $5
+        #expect(argv[7] == UpdateRunner.statePath)               // 래퍼의 $5
+        #expect(argv[8] == UpdateRunner.logPath)                 // 래퍼의 $6
         let log = lab.root.appendingPathComponent("update.log")
         argv[6] = lab.appPath
-        argv[7] = log.path
+        argv[7] = lab.statePath.path
+        argv[8] = log.path
         let run = try runProcess("/bin/zsh", argv, env: lab.environment)
         #expect(run.status == 0, "\(run.output)")
 
@@ -712,7 +717,7 @@ struct V0361UpdatePrefetchTests {
             "open -a \(lab.appPath)",
         ], "래퍼 자리가 어긋났다: \(lab.sequence())")
         let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
-        #expect(text.contains("[aing-check-update] ---- brew 업데이트 시작"), "로그가 $5 자리로 가지 않았다:\n\(text)")
+        #expect(text.contains("[aing-check-update] ---- brew 업데이트 시작"), "로그가 $6 자리로 가지 않았다:\n\(text)")
         #expect(text.contains("미리 받기: "), "\(text)")
     }
 
@@ -973,12 +978,12 @@ private struct PrefetchLab {
         try json.write(to: brewJSON, atomically: true, encoding: .utf8)
     }
 
-    /// brew 스크립트를 프로덕션 모양 그대로(`zsh -c <스크립트> argv0 brew cask 앱`) 돌린다.
+    /// brew 스크립트를 프로덕션 모양 그대로(`zsh -c <스크립트> argv0 brew cask 앱 상태파일`) 돌린다.
     func runBrew(sha: String, installed: String = "0.3.61", url: String = PrefetchLab.caskURL,
                  env: [String: String] = [:], cwd: URL? = nil) throws -> ProcessRun {
         try writeBrewFixture(sha: sha, installed: installed, url: url)
         return try runProcess("/bin/zsh", ["-c", UpdateRunner.brewUpgradeScript, "aing-check-update",
-                                           bin.appendingPathComponent("brew").path, UpdateRunner.caskName, appPath],
+                                           bin.appendingPathComponent("brew").path, UpdateRunner.caskName, appPath, statePath.path],
                               env: environment.merging(env) { $1 }, cwd: cwd)
     }
 

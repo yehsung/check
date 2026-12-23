@@ -279,6 +279,8 @@ private func makeBrewRunner(
         Issue.record("brew 경로인데 DMG 스크립트를 스폰했다")
         return false
     },
+    state: @escaping () -> String? = { nil },
+    clearState: @escaping (String) -> Void = { _ in },
     watchdogSleep: @escaping @Sendable (Double) async -> Void = { _ in }
 ) -> UpdateRunner {
     let cr = caskroomPrefix ?? prefix
@@ -292,8 +294,8 @@ private func makeBrewRunner(
         bundlePath: bundle,
         processID: 4242,
         currentBuild: 100,
-        readState: { _ in nil },
-        clearState: { _ in },
+        readState: { _ in state() },
+        clearState: clearState,
         spawn: spawn,
         spawnDMG: spawnDMG,
         watchdogSleep: watchdogSleep
@@ -434,10 +436,10 @@ func stagedBundleIsFoundWithOrWithoutTheExtraFolder() {
 
 @Test
 func copyCommandIsExact() {
-    // 폴백 복사 문자열은 **원클릭이 실제로 실행하는 명령과 같아야 한다**.
-    // 예전 문자열(`brew upgrade aing-check`)은 탭이 낡았을 때 조용히 "이미 최신"으로 끝나
-    // 사용자가 손으로 실행해도 똑같이 실패했다 — 폴백이 폴백 구실을 못 했다.
-    #expect(UpdateRunner.copyCommand == "brew update && brew upgrade --cask aing-check")
+    // 폴백은 원클릭과 차례가 같고(탭 먼저) 이름은 온전하다 — 짧은 이름은 믿음이 등록되지 않은 맥에서 홈브루가 똑같이 거절한다.
+    #expect(UpdateRunner.copyCommand == "brew update && brew upgrade --cask yehsung/check/aing-check")
+    // 앱이 뒤에서 돌리는 명령은 짧은 이름 그대로다 — 온전한 이름이면 앱이 사용자 몰래 믿음을 등록한다.
+    #expect(UpdateRunner.caskName == "aing-check")
 }
 
 // 원클릭이 실제로 던지는 명령이 (1) brew update 를 **먼저** 하고 (2) --cask 를 명시하는지 문자열로 못박는다.
@@ -460,16 +462,17 @@ func brewUpgradeScriptUpdatesTapFirstAndTargetsTheCask() {
     // 순서가 뒤집히면 낡은 탭으로 upgrade 가 돌아 새 버전을 못 본다.
     if let u = updateAt, let g = upgradeAt { #expect(u.lowerBound < g.lowerBound) }
     // 이름만 주면 brew 가 포뮬러를 먼저 찾는다 — 동명 포뮬러가 생기면 엉뚱한 것을 올린다.
-    #expect(script.contains(#""$BREW" upgrade --cask "$CASK" && open -a "$APP""#))
-    #expect(script.contains(#"BREW="$1"; CASK="$2"; APP="$3""#))
+    #expect(script.contains(#""$BREW" upgrade --cask "$CASK" || fail $?"#))
+    #expect(script.hasSuffix(#"open -a "$APP""#))
+    #expect(script.contains(#"BREW="$1"; CASK="$2"; APP="$3"; STATE="$4""#))
     #expect(args == ["aing-check-update", script, "/opt/homebrew/bin/brew",
-                     UpdateRunner.caskName, UpdateRunner.appPath, UpdateRunner.logPath])
+                     UpdateRunner.caskName, UpdateRunner.appPath, UpdateRunner.statePath, UpdateRunner.logPath])
     #expect(args[3] == "aing-check")
     // 실패 원인을 볼 수 있어야 한다 — /dev/null 로 버리면 지원이 불가능하다(미리 받기까지 포함해 스크립트 전체에 없다).
     #expect(!script.contains("/dev/null"))
     #expect(!wrapper.contains("/dev/null"))
     // 로그는 래퍼의 마지막 인자 자리로 간다(stdout·stderr 둘 다).
-    #expect(wrapper.hasSuffix(#">>"$5" 2>&1 &"#))
+    #expect(wrapper.hasSuffix(#">>"$6" 2>&1 &"#))
     #expect(args.last == UpdateRunner.logPath)
     // 앱 종료에도 살아남아야 한다(cask 의 quit 스탠자가 이 앱을 죽인다).
     #expect(wrapper.hasPrefix("nohup "))
@@ -497,16 +500,36 @@ func runningFallsBackToFailedWhenUpgradeNeverHappens() async {
     #expect(respawned == 2)
 }
 
-// brew 경로는 폴링하지 않는다 — 표식을 남기지 않으므로 1초마다 깨어나면 600번 헛일이고,
-// 그 경로의 동작은 실전에서 잘 돌고 있어 바꿀 이유가 없다. 시한 한 번만 자는지 못박는다.
+// 표식이 없으면 시한(600초)까지 기다렸다 내려간다 — brew 는 진행 단계를 적지 않으므로 이것이 정상 업데이트 동안의 모습이다.
 @MainActor
 @Test
-func brewPathSleepsTheWatchdogOnceNotPollingEverySecond() async {
-    final class Naps: @unchecked Sendable { var values: [Double] = [] }
+func brewPathWaitsTheWholeWatchdogWhenNothingIsWritten() async {
+    final class Naps: @unchecked Sendable { var total = 0.0 }
     let naps = Naps()
-    let runner = makeBrewRunner(watchdogSleep: { naps.values.append($0) })
+    let runner = makeBrewRunner(watchdogSleep: { naps.total += $0 })
     await runner.runUpgrade()?.value
-    #expect(naps.values == [UpdateRunner.watchdogSeconds])
+    #expect(runner.status == .failed)
+    #expect(naps.total == UpdateRunner.watchdogSeconds)
+}
+
+// 홈브루가 거절하면(믿는다고 등록하지 않은 저장소 등) 스크립트가 `error=brew` 를 적는다 — 10분을 기다리지 않고 곧바로 폴백을 연다.
+@MainActor
+@Test
+func brewRefusalOpensTheFallbackAtOnceAndOldMarksAreCleared() async {
+    final class Box: @unchecked Sendable { var naps = 0; var state: String? = "error=brew code=1\n"; var cleared: [String] = [] }
+    let box = Box()
+    let runner = makeBrewRunner(
+        spawn: { _ in box.state == nil },            // 띄우기 **전에** 지난 시도의 표식이 지워져 있어야 한다
+        state: { box.state },
+        clearState: { box.cleared.append($0); box.state = nil },
+        watchdogSleep: { _ in box.naps += 1; if box.naps == 3 { box.state = "error=brew code=1\n" } }
+    )
+    await runner.runUpgrade()?.value
+    #expect(box.cleared == [UpdateRunner.statePath])
+    #expect(runner.status == .failed)
+    #expect(box.naps == 3)
+    // 이 이름의 문장은 따로 없다 — 배너가 "업데이트가 진행되지 않았어요 — 아래 명령을 복사해 실행하세요"로 떨어진다.
+    #expect(runner.progress.failedStep == "brew" && UpdateProgress.userMessage(forFailedStep: "brew") == nil)
 }
 
 // 대조군: 업그레이드가 정상적으로 일어나 앱이 곧 종료될 경우, 감시가 성급하게 failed 로 내리면 안 된다.

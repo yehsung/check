@@ -15,9 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: ['move']
+        mode: ['move', 'fixed']
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,11 +29,16 @@ jobs:
           export OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
           if [ "${{ matrix.mode }}" = move ]; then
             export APPS="$RUNNER_TEMP/apps" CHECK_SUPABASE_ANON_KEY=qa-not-a-key; mkdir -p "$APPS"
-            sed -i '' 's/ --arch arm64 --arch x86_64//' scripts/build-local.sh   # 시험용은 이 러너에서만 돈다
+            /usr/bin/sed -i '' 's/^\( *\)if look.rim > 0 { c += (albedo \* 1.8 + look.tint \* 0.15) \* (\(.*\)) }$/\1if look.rim > 0 { let rimLight: Double = \2; let rimColor: SIMD3<Double> = albedo * 1.8 + look.tint * 0.15; c += rimColor * rimLight }/' Sources/CheckCore/CharacterKit/ReindeerAing.swift; grep -q rimLight Sources/CheckCore/CharacterKit/ReindeerAing.swift   # 느린 러너의 컴파일러가 시간 안에 못 푸는 식 하나를 나눈다(값은 같다)
             F=Sources/check/MoveToApplications.swift; cp "$F" "$RUNNER_TEMP/on.swift"
             curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/v0.4.12/$F" -o "$F"   # 고침 없음 = 공개된 0.4.12 의 파일
             bash scripts/build-local.sh > "$OUT/build-off.log" 2>&1 || { tail -30 "$OUT/build-off.log"; exit 1; }; ditto dist/aing-check.app "$APPS/off.app"
             cp "$RUNNER_TEMP/on.swift" "$F"
+            bash scripts/build-local.sh > "$OUT/build-on.log" 2>&1 || { tail -30 "$OUT/build-on.log"; exit 1; }; ditto dist/aing-check.app "$APPS/on.app"
+          fi
+          if [ "${{ matrix.mode }}" = fixed ]; then
+            export APPS="$RUNNER_TEMP/apps" CHECK_SUPABASE_ANON_KEY=qa-not-a-key; mkdir -p "$APPS"
+            /usr/bin/sed -i '' 's/^\( *\)if look.rim > 0 { c += (albedo \* 1.8 + look.tint \* 0.15) \* (\(.*\)) }$/\1if look.rim > 0 { let rimLight: Double = \2; let rimColor: SIMD3<Double> = albedo * 1.8 + look.tint * 0.15; c += rimColor * rimLight }/' Sources/CheckCore/CharacterKit/ReindeerAing.swift; grep -q rimLight Sources/CheckCore/CharacterKit/ReindeerAing.swift   # 느린 러너의 컴파일러가 시간 안에 못 푸는 식 하나를 나눈다(값은 같다)
             bash scripts/build-local.sh > "$OUT/build-on.log" 2>&1 || { tail -30 "$OUT/build-on.log"; exit 1; }; ditto dist/aing-check.app "$APPS/on.app"
           fi
           bash qa/mac-upgrade/run.sh "${{ matrix.mode }}" 0.4.11 0.4.12 156

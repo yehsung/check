@@ -26,7 +26,7 @@ private func member(_ id: String, _ name: String?) -> GroupBoardMember {
 }
 
 private let roster = [
-    member(me, "나"), member(king, "킹예성"), member(king2, "킹예성2"), member(mint, "민트"),
+    member(me, "나"), member(king, "킹도넛"), member(king2, "킹도넛2"), member(mint, "민트"),
     member(noname, nil), member(space, "민 지"), member(blocked, "차단된사람"),
 ]
 
@@ -55,7 +55,7 @@ struct GroupChatMentionRulesTests {
         let long = String(repeating: "가", count: R.maxQueryLength + 1)
         #expect(R.activeQuery("@" + long, cursor: R.maxQueryLength + 2) == nil)
         #expect(R.activeQuery("@" + String(repeating: "가", count: 24), cursor: 25)?.text == String(repeating: "가", count: R.maxQueryLength))
-        #expect(R.activeQuery("@킹예성 안녕 @", cursor: 9) == GroupChatMentionQuery(start: 8, end: 9, text: ""), "커서에 가까운 '@' 가 이긴다")
+        #expect(R.activeQuery("@킹도넛 안녕 @", cursor: 9) == GroupChatMentionQuery(start: 8, end: 9, text: ""), "커서에 가까운 '@' 가 이긴다")
         #expect(R.activeQuery("@킹", cursor: 9) == nil, "커서가 글 밖이면 없다")
         // UTF-16: 이모지(둘) 뒤의 '@'.
         #expect(R.activeQuery("😀 @민", cursor: 5) == GroupChatMentionQuery(start: 3, end: 5, text: "민"))
@@ -64,41 +64,41 @@ struct GroupChatMentionRulesTests {
     // 없으면: 목록에 내가 · 차단한 사람 · 별명 없는 사람이 뜨거나, 이름 앞부분이 맞는 사람이 뒤로 밀린다.
     @Test func candidatesDropMeBlockedAndNamelessAndPutPrefixFirst() {
         let all = R.candidates(roster, me: me.uppercased(), excluded: [blocked], query: "")
-        #expect(all.map(\.name) == ["킹예성", "킹예성2", "민트", "민 지"], "빈 검색어 = 모두(명단 차례)")
-        #expect(R.candidates(roster, me: me, excluded: [blocked], query: "킹").map(\.name) == ["킹예성", "킹예성2"])
+        #expect(all.map(\.name) == ["킹도넛", "킹도넛2", "민트", "민 지"], "빈 검색어 = 모두(명단 차례)")
+        #expect(R.candidates(roster, me: me, excluded: [blocked], query: "킹").map(\.name) == ["킹도넛", "킹도넛2"])
         #expect(R.candidates(roster, me: me, excluded: [], query: "민").map(\.name) == ["민트", "민 지"])
-        #expect(R.candidates(roster, me: me, excluded: [], query: "2").map(\.name) == ["킹예성2"])
+        #expect(R.candidates(roster, me: me, excluded: [], query: "2").map(\.name) == ["킹도넛2"])
         let ordered = [member(king, "가민"), member(mint, "민트")]
         #expect(R.candidates(ordered, me: me, excluded: [], query: "민").map(\.name) == ["민트", "가민"], "앞이 맞는 사람이 먼저")
         #expect(R.candidates(roster, me: me, excluded: [], query: "없는이름").isEmpty)
         #expect(all.first?.userID == king, "id 는 소문자")
-        #expect(R.candidates([member(king, "킹예성"), member(king.uppercased(), "킹예성")], me: me, excluded: [], query: "").count == 1)
+        #expect(R.candidates([member(king, "킹도넛"), member(king.uppercased(), "킹도넛")], me: me, excluded: [], query: "").count == 1)
     }
 
     // 없으면: 고른 이름이 '@검색어' 를 다 바꾸지 못하거나 · 띄어쓰기가 두 번 들어가거나 · 커서가 엉뚱한 자리로 간다.
     @Test func insertReplacesTheQueryAndPlacesTheCursorAfterTheSpace() throws {
         let q = try #require(R.activeQuery("회의 @킹", cursor: 5))
-        let a = R.insert("회의 @킹", query: q, name: "킹예성")
-        #expect(a.text == "회의 @킹예성 " && a.cursor == 8)
+        let a = R.insert("회의 @킹", query: q, name: "킹도넛")
+        #expect(a.text == "회의 @킹도넛 " && a.cursor == 8)
         let mid = try #require(R.activeQuery("@킹 안녕", cursor: 2))
-        let b = R.insert("@킹 안녕", query: mid, name: "킹예성")
-        #expect(b.text == "@킹예성 안녕" && b.cursor == 5, "뒤가 이미 띄어쓰기면 한 칸만")
+        let b = R.insert("@킹 안녕", query: mid, name: "킹도넛")
+        #expect(b.text == "@킹도넛 안녕" && b.cursor == 5, "뒤가 이미 띄어쓰기면 한 칸만")
         let tail = try #require(R.activeQuery("@킹안녕", cursor: 2))
-        let c = R.insert("@킹안녕", query: tail, name: "킹예성")
-        #expect(c.text == "@킹예성 안녕" && c.cursor == 5)
+        let c = R.insert("@킹안녕", query: tail, name: "킹도넛")
+        #expect(c.text == "@킹도넛 안녕" && c.cursor == 5)
     }
 
     // 없으면: 고른 뒤 글자를 지운 사람까지 불리거나 · 손으로 친 '@이름'이 불리거나 · 같은 사람이 두 번 · 11명이 나간다.
     @Test func mentionsToSendKeepOnlyPickedNamesStillInTheBody() {
-        let picked = [GroupChatPickedMention(userID: king, name: "킹예성"), GroupChatPickedMention(userID: mint, name: "민트"),
-                      GroupChatPickedMention(userID: king, name: "킹예성")]
-        #expect(R.mentionsToSend("@킹예성 @민트 회의", picked: picked) == [king, mint])
+        let picked = [GroupChatPickedMention(userID: king, name: "킹도넛"), GroupChatPickedMention(userID: mint, name: "민트"),
+                      GroupChatPickedMention(userID: king, name: "킹도넛")]
+        #expect(R.mentionsToSend("@킹도넛 @민트 회의", picked: picked) == [king, mint])
         #expect(R.mentionsToSend("@민트 회의", picked: picked) == [mint], "지운 이름은 빠진다")
         #expect(R.mentionsToSend("@민 지 회의", picked: picked).isEmpty, "손으로 친 이름은 싣지 않는다")
         let many = (0..<12).map { GroupChatPickedMention(userID: "u-\($0)", name: "사람\($0)") }
         let body = many.map { "@" + $0.name }.joined(separator: " ")
         #expect(R.mentionsToSend(body, picked: many).count == R.maxMentions)
-        #expect(R.mentionsToSend("@킹예성", picked: [GroupChatPickedMention(userID: king.uppercased(), name: "킹예성")]) == [king], "소문자로")
+        #expect(R.mentionsToSend("@킹도넛", picked: [GroupChatPickedMention(userID: king.uppercased(), name: "킹도넛")]) == [king], "소문자로")
     }
 
     // 없으면: 10명을 넘게 고를 수 있거나(서버가 글 전체를 거절) · 이미 부른 사람을 다시 고르는 것까지 막힌다.
@@ -113,7 +113,7 @@ struct GroupChatMentionRulesTests {
 
     // 없으면: 서버 자리가 본문 밖 · '@' 아닌 자리 · 겹친 자리면 엉뚱한 글자가 칠해지거나 앱이 죽는다.
     @Test func validRangesDropOutOfBoundsNonAtAndOverlapping() {
-        let body = "@킹예성 회의 @민트"
+        let body = "@킹도넛 회의 @민트"
         let ranges = [
             GroupChatMention(userId: mint, start: 8, length: 3), GroupChatMention(userId: king, start: 0, length: 4),
             GroupChatMention(userId: "x", start: 1, length: 3), GroupChatMention(userId: "y", start: 9, length: 5),
@@ -128,17 +128,17 @@ struct GroupChatMentionRulesTests {
 
     // 없으면: 굵게 · 링크 · 이모티콘 글자를 그리며 글자 자리가 밀려 엉뚱한 글자가 칠해진다(계약 §2).
     @Test func drawnRangesFollowMarkdownAndStickerFallback() {
-        let plain = "😀 @킹예성 안녕"
+        let plain = "😀 @킹도넛 안녕"
         #expect(R.drawnRanges(body: plain, drawn: drawn(plain), mentions: [GroupChatMention(userId: king, start: 3, length: 4)])
                 == [GroupChatDrawnMention(userID: king, start: 3, end: 7)])
-        #expect(cut(plain, 3, 7) == "@킹예성", "이모지 = UTF-16 둘")
+        #expect(cut(plain, 3, 7) == "@킹도넛", "이모지 = UTF-16 둘")
 
-        let bold = "**공지** @킹예성 @민트"
+        let bold = "**공지** @킹도넛 @민트"
         let d = drawn(bold)
-        #expect(d == "공지 @킹예성 @민트")
+        #expect(d == "공지 @킹도넛 @민트")
         let got = R.drawnRanges(body: bold, drawn: d, mentions: [GroupChatMention(userId: king, start: 7, length: 4),
                                                                     GroupChatMention(userId: mint, start: 12, length: 3)])
-        #expect(got.map { cut(d, $0.start, $0.end) } == ["@킹예성", "@민트"])
+        #expect(got.map { cut(d, $0.start, $0.end) } == ["@킹도넛", "@민트"])
 
         let twice = "**a** @민트 그리고 @민트"
         let dt = drawn(twice)

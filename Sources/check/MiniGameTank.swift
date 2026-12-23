@@ -374,6 +374,8 @@ struct TankGameView: View {
         HStack(alignment: .top, spacing: TankMacLayout.columnSpacing) {
             board(palette)
                 .frame(width: TankMacLayout.boardBoxSize.width, height: TankMacLayout.boardBoxSize.height)
+                // 클라우드 맥 실제 조작 시험 때만(`CheckPlayProbe`) 판 상자의 창 안 자리를 잰다 — 평소엔 아무것도 안 붙는다.
+                .background { if CheckPlayProbe.isOn { CheckPlayProbeFrameReader() } }
             TankStatusColumn(hud: screen.hud, side: side, isDark: palette.isDark, onShowRanks: onShowRanks)
                 .equatable()
                 .frame(width: TankMacLayout.statusWidth, height: TankMacLayout.areaSize.height)
@@ -403,6 +405,9 @@ struct TankGameView: View {
             if next != screen { screen = next }
         }
         .onDisappear { TankCursor.set(false) }
+        // 시험 기록(`CheckPlayProbe` — 인자가 없으면 곧바로 돌아간다): 판이 멈춘 단계(시작 · 결과)는 프레임이 안 돌아 여기서 적는다.
+        .onChange(of: screen.engine.phase) { _, _ in CheckPlayProbe.noteTank(screen.engine) }
+        .onReceive(CheckPlayProbe.ticker) { now in CheckPlayProbe.noteTank(screen.engine, now: now) }
     }
 
     // MARK: 판
@@ -452,7 +457,11 @@ struct TankGameView: View {
                 .onEnded { _ in press.ended() }
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(MiniGameKind.tank.title) 판 — \(MiniGameKind.tank.controlHint)로 조작")
+        .accessibilityIdentifier(CheckPlayProbe.tankBoardID)
+        // 시험 때만 이름에도 상태 글을 싣는다 — 맥에서는 묶음 칸의 값이 XCUITest 에 안 닿을 때가 있다(12-22 클라우드 실행).
+        .accessibilityLabel(CheckPlayProbe.isOn
+            ? CheckPlayProbe.tankState(screen.engine)
+            : "\(MiniGameKind.tank.title) 판 — \(MiniGameKind.tank.controlHint)로 조작")
         .accessibilityValue(TankBoardOverlay.accessibilityValue(screen: screen, blockReason: blockReason))
     }
 
@@ -489,6 +498,8 @@ struct TankGameView: View {
         // 프로브는 가드 앞 — 재는 것이 '프레임 루프가 돌았는가'다(다른 잎 뷰와 같다).
         MiniGameFrameProbe.note()
         guard screen.isRunning, !host.isPaused else { lastTick = nil; return }
+        // 클라우드 맥 실제 조작 시험 기록(`CheckPlayProbe` — 인자가 없으면 곧바로 돌아간다). 멈춘 단계는 아래 단계 바뀜이 적는다.
+        CheckPlayProbe.noteTank(screen.engine, now: now)
         defer { lastTick = now }
         guard let last = lastTick else { return }
         dispatch(screen.frame(dt: now.timeIntervalSince(last), frozen: host.isPaused))
@@ -1157,6 +1168,8 @@ struct TankBoardOverlay: View {
     /// 보이스오버 값 — 지금 무엇이 보이는가.
     static func accessibilityValue(screen: TankScreen, blockReason: String?) -> String {
         let engine = screen.engine
+        // 클라우드 맥 실제 조작 시험 때만 기계가 읽는 상태 글(`CheckPlayProbe.tankState`). 평소엔 아래 사람 글 그대로.
+        if CheckPlayProbe.isOn { return CheckPlayProbe.tankState(engine) }
         switch engine.phase {
         case .ready: return blockReason ?? startAction
         case .result: return TankResultText.title(score: engine.score) + " — " + againAction

@@ -1666,13 +1666,6 @@ struct CheckOverlayRootView: View {
         isOverlayEnabled && (isWorking || renderActive)
     }
 
-    /// 근무 시간 캡슐을 실제로 그리는가 — 맥 셋째 판(decl-18): 캐릭터에 마우스를 올렸을 때만.
-    /// 같은 시:분이 메뉴바에 늘 있어 바탕화면 캐릭터 몸 위에는 늘 둘 까닭이 없다(캐릭터를 꾸미기로 보는 사람도 있다).
-    /// 시계 관찰(`showsTimer`)은 그대로 둔다 — 마우스를 올리는 순간 이미 맞는 시각이 들어 있어야 한다.
-    static func revealsTimer(showing: Bool, isPointerOverCharacter: Bool) -> Bool {
-        showing && isPointerOverCharacter
-    }
-
     var body: some View {
         // 오버레이가 실제로 보일 때만 누적을 읽어 관찰을 건다. 꺼짐/숨김 상태에서 근무중이어도
         // 매초 시계 변화로 body 가 재평가되던 낭비를 없앤다(보일 때만 라벨이 초 단위로 흐른다).
@@ -1688,7 +1681,7 @@ struct CheckOverlayRootView: View {
         return CheckOverlayCharacterView(
             elapsedSeconds: showing ? store.overlayTodayDuration : 0,
             isActive: store.snapshot.isWorking,
-            showsTimer: Self.revealsTimer(showing: showing, isPointerOverCharacter: engine?.isPointerOverCharacter == true),
+            showsTimer: showing,
             engine: engine
         )
         .onChange(of: store.snapshot.isWorking, initial: true) { _, working in

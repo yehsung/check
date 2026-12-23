@@ -494,19 +494,19 @@ private let c41FetchedAt = c41UTC("2026-09-03T05:00:00Z")
 private let c41GoodResponse = [
     #"{"id":1,"result":{"userAgent":"codex/0.144.1","capabilities":{}}}"#,
     #"{"method":"remoteControl/status/changed","params":{"status":"idle"}}"#,
-    #"{"id":2,"result":{"summary":{"lifetimeTokens":1367529985,"peakDailyTokens":74396254,"longestRunningTurnSec":3302},"dailyUsageBuckets":[{"startDate":"2026-08-31","tokens":3879446},{"startDate":"2026-09-01","tokens":32229528},{"startDate":"2026-09-02","tokens":28000000}]}}"#,
+    #"{"id":2,"result":{"summary":{"lifetimeTokens":1360111222,"peakDailyTokens":74111222,"longestRunningTurnSec":3300},"dailyUsageBuckets":[{"startDate":"2026-08-31","tokens":3800111},{"startDate":"2026-09-01","tokens":32000222},{"startDate":"2026-09-02","tokens":28000000}]}}"#,
     #"{"method":"thread/started","params":{}}"#
 ]
 
 @Test
 func probeParserPicksOnlyTheUsageResponseLineAmongNoise() throws {
     let usage = try CodexAccountUsageProbe.parse(lines: c41GoodResponse, fetchedAt: c41FetchedAt).get()
-    #expect(usage.lifetimeTokens == 1_367_529_985)
-    #expect(usage.buckets == ["2026-08-31": 3_879_446, "2026-09-01": 32_229_528, "2026-09-02": 28_000_000])
+    #expect(usage.lifetimeTokens == 1_360_111_222)
+    #expect(usage.buckets == ["2026-08-31": 3_800_111, "2026-09-01": 32_000_222, "2026-09-02": 28_000_000])
     #expect(usage.fetchedAt == c41FetchedAt)
     // 월합은 UTC 일자 접두어 매칭 — 8월 버킷은 9월 합에 들지 않는다.
-    #expect(usage.monthTotal("2026-09") == 60_229_528)
-    #expect(usage.monthTotal("2026-08") == 3_879_446)
+    #expect(usage.monthTotal("2026-09") == 60_000_222)
+    #expect(usage.monthTotal("2026-08") == 3_800_111)
     #expect(usage.monthTotal("2026-07") == 0)
     #expect(usage.latestBucketDate == "2026-09-02")
     #expect(usage.latestBucketDate(in: "2026-08") == "2026-08-31")

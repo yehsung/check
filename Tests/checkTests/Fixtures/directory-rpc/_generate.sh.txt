@@ -10,8 +10,8 @@
 # 직렬화는 PostgREST 와 같게: 표 반환 → select coalesce(json_agg(t), '[]'::json) from f() t (message-rpc 생성기와 같은 규약).
 # 파일 끝의 psql 줄바꿈 한 개만 걷는다(json_agg 가 넣는 원소 사이 줄바꿈은 남는다).
 #
-# 두 장 모두 같은 장면이다: 호출자 A(abto) · B(예은)가 **자기 행을 켠다**(앱의 PATCH 와 같은 길 — authenticated · 내 행 update) ·
-#   C(지유)·거부목록·씨앗다섯은 끈 채. 한 트랜잭션 = 한 요청이고 끝에 롤백한다(다음 장면을 흐리지 않게).
+# 두 장 모두 같은 장면이다: 호출자 A(acorn) · B(다람)가 **자기 행을 켠다**(앱의 PATCH 와 같은 길 — authenticated · 내 행 update) ·
+#   C(호랑)·거부목록·씨앗다섯은 끈 채. 한 트랜잭션 = 한 요청이고 끝에 롤백한다(다음 장면을 흐리지 않게).
 #   · app_user_directory__draft_8col   — 초안이 만든 8칸(맨 끝 focus_mode).
 #   · app_user_directory__current_7col — 같은 트랜잭션에서 되돌리기 초안(= 20261014121000 §3 정본)으로 바꾼 뒤의 7칸.
 #     B 가 켰는데도 칸이 없다 — 지금 운영에서 새 맥이 받는 모양이다.
@@ -30,9 +30,9 @@ export HARNESS_PORT
 cluster_running || { echo "ERROR: 클러스터가 꺼져 있다(verify_new.sh 를 KEEP_CLUSTER=1 로 먼저 돌려라)"; exit 10; }
 mkdir -p "$OUT"
 
-A=267a3495-643c-40cc-b1a7-14967166eae1   # abto.app
-B=3e240c02-8972-478e-a674-014f498a641b   # 코덱스토큰도둑예은
-C=544e3837-f01c-4560-b82f-4d44c269f044   # 코덱스토큰도둑지유
+A=26111111-0000-4000-8000-0000000000a1   # acorn-01
+B=3e111111-0000-4000-8000-0000000000b2   # 코코넛나무밑다람쥐
+C=54111111-0000-4000-8000-0000000000c3   # 코코넛나무밑호랑이
 
 tx() {
   { printf "\\\\o /dev/null\nset role postgres;\nbegin;\n"; cat; printf "rollback;\n"; } \

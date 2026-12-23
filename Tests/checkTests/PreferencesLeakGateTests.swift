@@ -5,7 +5,7 @@ import Testing
 //
 // **무엇을 막는가** — 테스트가 만든 UserDefaults plist 가 ~/Library/Preferences 에 62만 개까지 쌓여
 // cfprefsd 가 **모든 도메인 서빙을 멈췄다.** Finder·Dock·앱이 설정을 못 읽었고, 앱은 기기 ID 를 잃어
-// 새 UUID 로 유령 기기를 만들어 같은 달치를 또 올렸다 — 순위표 토큰이 129억 → 258억으로 2배가 됐다.
+// 새 UUID 로 유령 기기를 만들어 같은 달치를 또 올렸다 — 순위표 토큰이 2배가 됐다.
 // 기전은 단순하다: 스위트 이름이 평범한 도메인 이름(`check-tests-<UUID>`)이면 plist 가
 // ~/Library/Preferences 로 떨어지고, 이름에 UUID 가 섞이면 **실행마다 새 파일**이라 O(실행 × 테스트)로 는다.
 // 정답은 `CheckTestScratch`: 스위트 이름을 **절대 경로**로 줘서 $TMPDIR 로 보내고, 이름을 테스트 신원에서

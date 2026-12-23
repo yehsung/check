@@ -1,4 +1,5 @@
 @testable import CheckCore
+import CoreGraphics
 import Foundation
 import Testing
 @testable import CheckMobileKit
@@ -9,8 +10,7 @@ import Testing
 //
 // 윷놀이(`GamesYutTableView`) 닫힘:
 //   · [윷 던지기] → `Task { await yut.throwSticks() }`(내 차례 · 던질 단계에서만 켜진 단추)
-//   · 말 누름 → `GamesYutTapRule.tap(move, picked:)` — 첫 누름은 길만(.show), 같은 말 다시 = 옮김(.move) → `Task { await store.yut.choose(move) }`
-//   · 고른 결과 = 쓸 수 있는 첫 결과(결과 알약을 누르면 그 결과)
+//   · 말판 누름 → `GamesYutPickRule.tap` — 말 = 고르기(.pick), 잔상 = 옮김(.move) → `Task { await store.yut.choose(move) }`
 // 줄다리기(`GamesTugMatchView`) 닫힘: [당기기] 닿는 순간 → `live`(판 중 · 판정 기다림 아님)일 때만 `_ = store.tug.press()`.
 
 @MainActor
@@ -29,7 +29,7 @@ private final class YTRoll {
 @MainActor
 @Suite("윷놀이 · 줄다리기 폰 조작 — 판 화면 닫힘 그대로 한 판 끝까지(12-21 훑기)", .serialized)
 struct V1028YutTugControlsSweepTests {
-    @Test("윷 연습: 던지기 → 결과 고르기 → 말 두 번 누르기(길 → 옮김)로 컴퓨터와 한 판 끝까지 — 누를 때마다 내 말이 실제로 간다", arguments: [7, 21])
+    @Test("윷 연습: 던지기 → 말 누르기 → 갈 곳(잔상) 누르기로 컴퓨터와 한 판 끝까지 — 누를 때마다 내 말이 실제로 간다", arguments: [7, 21])
     func yutPracticeFullGame(seed: Int) async throws {
         let harness = GamesHarness(label: "yut-sweep-\(seed)")
         YTRetention.harnesses.append(harness)
@@ -59,30 +59,31 @@ struct V1028YutTugControlsSweepTests {
                 let after = try #require(yut.table).game
                 #expect(after != before, "[윷 던지기] 를 눌렀는데 판이 안 바뀌었다: \(before.phase) \(before.pending)")
             case .moving:
-                let usable = table.legal.map(\.result)
-                // 결과 알약: 둘 이상이면 짝수 번째 수에서 마지막 알약을 누른다(그 결과로 고른다), 아니면 쓸 수 있는 첫 결과.
-                var selected = game.pending.first { usable.contains($0) }
-                let distinct = Array(Set(game.pending.filter { usable.contains($0) }))
-                if distinct.count > 1, movesDone % 2 == 0, let last = game.pending.last(where: { usable.contains($0) }) {
-                    selected = last
-                    chipPicks += 1
+                // 고를 수 있는 말을 돌아가며 누르고, 보이는 잔상 가운데 하나를 누른다(짝수 번째 수는 마지막 잔상 — 나온 순서와 다르게).
+                let legal = table.legal
+                let sources = GamesYutPickRule.sources(legal: legal, in: game)
+                let source = try #require(sources.sorted().dropFirst(movesDone % sources.count).first)
+                let g = GamesYutGeometry(side: 360)
+                func press(_ foot: CGPoint, picked: Int?) -> GamesYutPickRule.Tap {
+                    GamesYutPickRule.tap(at: g.pieceCenter(foot), picked: picked, sources: sources,
+                                         targets: GamesYutPickRule.targets(from: picked, legal: legal, in: game, geometry: g), geometry: g)
                 }
-                let moves = table.legal.filter { $0.result == selected }
-                let move = try #require(moves.first, "고른 결과(\(String(describing: selected)))로 둘 수가 없다")
-                // 첫 누름: 길만 보인다(옮기지 않는다).
-                #expect(GamesYutTapRule.tap(move, picked: nil) == .show(move))
-                // 같은 말 다시: 옮긴다.
-                guard case .move(let chosen) = GamesYutTapRule.tap(move, picked: move) else {
-                    Issue.record("같은 말을 다시 눌렀는데 옮기기가 아니다")
+                #expect(press(GamesYutPickRule.foot(of: source, geometry: g), picked: nil) == .pick(source))
+                let targets = GamesYutPickRule.targets(from: source, legal: legal, in: game, geometry: g)
+                let target = try #require(movesDone % 2 == 0 ? targets.last : targets.first, "고른 말이 갈 곳이 없다")
+                guard case .move(let chosen) = press(target.foot, picked: source) else {
+                    Issue.record("잔상을 눌렀는데 옮기기가 아니다: \(target)")
                     return
                 }
+                let move = chosen
+                if chosen.result != game.pending.first { chipPicks += 1 }
                 let mySide = table.mySide ?? 0
                 let before = game.pieces[mySide][move.piece].pos
                 await yut.choose(chosen)
                 movesDone += 1
                 let after = try #require(yut.table).game
                 #expect(after.pieces[mySide][move.piece].pos != before || after.pieces[mySide][move.piece].isOut,
-                        "말을 두 번 눌렀는데 그 말이 안 갔다: \(before) → \(after.pieces[mySide][move.piece].pos)")
+                        "잔상을 눌렀는데 그 말이 안 갔다: \(before) → \(after.pieces[mySide][move.piece].pos)")
             case .finished:
                 break
             }
@@ -93,19 +94,15 @@ struct V1028YutTugControlsSweepTests {
         print("[윷 연습 닫힘 길 · 씨앗 \(seed)] 던지기 \(throwsDone) · 옮기기 \(movesDone) · 결과 고르기 \(chipPicks) · 컴퓨터 \(botSteps) · 이긴 편 \(String(describing: table.game.winnerSide))")
     }
 
-    /// 말 누름의 **뜻**(잡기 · 업기 · 빽도 · '나는' 참먹이 · 고르기 바꾸기)은 값 시험 `V1029YutStackTapRuleTests` 가 잰다(12-22 검토 ② —
-    /// 예전 이 자리의 글자 시험은 빠진 조건 `isOnBoard(picked.to)` 을 그대로 박아 두어 고침을 막았다).
-    /// 여기서는 판 화면(iOS 전용 · `#if os(iOS)` — 맥 스위트가 손짓을 못 돌린다)이 그 한 곳을 부르는 **배선**만 지킨다(주석은 걷고 본다).
-    @Test("윷 판 화면 배선: 말 누름 → 누른 점이 도착 고리 안인가 → GamesYutTapRule.stackTap → 옮김(confirm) · 고르기(handle)")
-    func yutStackTapWiring() throws {
+    /// 누름의 **뜻**은 값 시험 `V1030YutPickRuleTests` 가 잰다. 여기서는 판 화면(iOS 전용 — 맥 스위트가 손짓을 못 돌린다)의 **배선**만 지킨다.
+    @Test("윷 판 화면 배선: 말판 누름 → GamesYutPickRule.tap → act → 스토어 옮기기")
+    func yutPickWiring() throws {
         let match = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesYutMatch.swift").filter { !$0.isWhitespace }
-        #expect(match.contains("onTapStack:tap(stack:inRing:)"), "말판 누름이 tap(stack:inRing:) 로 안 간다")
-        #expect(match.contains("GamesYutTapRule.stackTap(stackPos:stack.pos,stackSide:stack.side,turnSide:game.turnSide,picked:picked,"),
-                "말 누름이 GamesYutTapRule.stackTap 한 곳을 안 부른다")
-        #expect(match.contains("case.confirm:confirm()") && match.contains("case.pick(letoutcome):handle(outcome)"),
-                "stackTap 결과가 옮김 · 고르기로 안 이어진다")
+        #expect(match.contains("onAct:act)"), "말판 누름이 act 로 안 간다")
+        #expect(match.contains("case.move(letmove):picked=nilTask{awaitstore.yut.choose(move)}"), "잔상 누름이 스토어로 안 간다")
+        #expect(match.contains("legal:!ready||throwing||table.isFinished?[]:moves"), "움직이는 동안에도 누름을 받는다")
         let board = try IntegrationContractTests.code("Sources/CheckCore/GamesYutBoard.swift").filter { !$0.isWhitespace }
-        #expect(board.contains("onTapStack(stack,picked.map{g.ringContains(location,move:$0)})"), "말판이 누른 점의 고리 안 여부를 안 넘긴다")
+        #expect(board.contains("onAct(GamesYutPickRule.tap(at:location,picked:pick,sources:sources,targets:targets,geometry:g))"))
     }
 
     @Test("줄다리기 연습: 3-2-1 동안은 [당기기]가 꺼져 있고(누름 0) · 판 중 박자마다 누르면 다 들어가 줄이 내 쪽으로 · 세 판 두 판 끝까지")

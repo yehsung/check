@@ -1,0 +1,31 @@
+# 맥 게임 '실제 조작 한 판' UI 시험 프로젝트(대표 #d_zOfZdIJc7LQD). 앱은 SwiftPM 으로 따로 빌드하고(scripts/build-local.sh),
+# 이 시험 꾸러미는 그 .app 을 경로로 띄운다(CHECK_APP_PATH) — 앱 타깃을 이 프로젝트에 넣지 않는다.
+# 다시 만들기: cd qa/mac-play && xcodegen generate   (만든 MacPlay.xcodeproj 도 함께 커밋 — 러너에 xcodegen 을 깔지 않게)
+name: MacPlay
+options:
+  bundleIdPrefix: com.aingcheck.qa
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    SWIFT_VERSION: "5.0"
+    ENABLE_HARDENED_RUNTIME: NO
+targets:
+  CheckPlayUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [CheckPlayUITests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.aingcheck.qa.CheckPlayUITests
+schemes:
+  CheckPlayUITests:
+    build:
+      targets:
+        CheckPlayUITests: [test]
+    test:
+      targets: [CheckPlayUITests]

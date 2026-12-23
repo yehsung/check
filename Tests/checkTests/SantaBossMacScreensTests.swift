@@ -21,13 +21,13 @@ import WebKit
 private let sbRenderDir: URL? = ProcessInfo.processInfo.environment["CHECK_SANTA_BOSS_RENDER_DIR"]
     .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
 
-private func sbSave(_ png: Data?, _ name: String) {
+func sbSave(_ png: Data?, _ name: String) {
     guard let dir = sbRenderDir, let png else { return }
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try? png.write(to: dir.appendingPathComponent(name))
 }
 
-private func sbPNG(_ bitmap: NSBitmapImageRep) -> Data? { bitmap.representation(using: .png, properties: [:]) }
+func sbPNG(_ bitmap: NSBitmapImageRep) -> Data? { bitmap.representation(using: .png, properties: [:]) }
 
 enum SBFixture {
     static let key = SantaBoss.eventKey
@@ -43,7 +43,7 @@ enum SBFixture {
 }
 
 @MainActor
-private func sbRenderStore(events: [String], santa: SantaBossState?, function: String = #function, line: Int = #line) throws -> WorkTimerStore {
+func sbRenderStore(events: [String], santa: SantaBossState?, function: String = #function, line: Int = #line) throws -> WorkTimerStore {
     let tag = "sb-render-L\(line)"
     let home = CheckTestScratch.directory("token-\(tag)", function: function)
     let tokens = TokenUsageStore(
@@ -81,12 +81,12 @@ private func sbRenderStore(events: [String], santa: SantaBossState?, function: S
 }
 
 @MainActor
-private func sbBitmap(_ view: some View) throws -> NSBitmapImageRep {
+func sbBitmap(_ view: some View) throws -> NSBitmapImageRep {
     try #require(CheckRenderSettle.bitmap(view.fixedSize(), scale: 2))
 }
 
 /// 두 그림의 첫 갈림 줄(pt). 같으면 nil.
-private func sbFirstDiffRow(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> CGFloat? {
+func sbFirstDiffRow(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> CGFloat? {
     guard a.pixelsWide == b.pixelsWide, let da = a.bitmapData, let db = b.bitmapData else { return 0 }
     let rows = min(a.pixelsHigh, b.pixelsHigh)
     let bytes = min(a.bytesPerRow, b.bytesPerRow)
@@ -163,6 +163,8 @@ private func sbFirstDiffRow(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> CGF
 
         // 1) 처음 화면 — 웹 ready → 앱 boot(platform mac · 터치 아님 · 기간 글).
         #expect(await sbWait(web, "window.__xg && __xg.cfg().platform === 'mac'"), "boot 가 안 왔다")
+        // 첫 화면은 그림 · 글꼴이 다 준비된 뒤에 선다(0.4.12) — 그 전의 시작은 버려진다.
+        #expect(await sbWait(web, "__xg.st().phase === 'ready'"), "첫 화면이 안 섰다")
         #expect(await sbEval(web, "__xg.cfg().touch") as? Bool == false)
         #expect(await sbEval(web, "__xg.cfg().until") as? String == "1월 4일까지")
         try await sbShot(web, "mac-3-ready.png")

@@ -18,7 +18,7 @@ import WebKit
 // Esc · 빨간 닫기가 안 닫는다 · 다시 연 창이 옛 판 · 옛 도전 수를 보인다 · VICTORY [나가기] 가 안 닫는다 · 출시 판 창이 마우스를 통과시킨다.
 
 @MainActor
-private enum SBInput {
+enum SBInput {
     static func js(_ web: WKWebView, _ script: String) async -> Any? { try? await web.evaluateJavaScript(script) }
 
     static func look(_ web: WKWebView) async -> [String: Any] {

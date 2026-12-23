@@ -74,7 +74,7 @@ struct V03xxYutWireTests {
         let lobby = try ysDecode(YutLobbyResponse.self, "lobby")
         #expect(lobby.status == .ok)
         let invite = try #require(lobby.invites?.first)
-        #expect(invite.host?.displayName == "abto.app" && invite.seatsMax == 2 && invite.isPublic == false)
+        #expect(invite.host?.displayName == "acorn-01" && invite.seatsMax == 2 && invite.isPublic == false)
         #expect(invite.members?.contains { $0.state == "invited" } == true)
         let room = try #require(lobby.publicRooms?.first)
         #expect(room.isPublic == true && room.seatsMax == 2 && room.teams == false && room.joinedCount == 1)
@@ -194,7 +194,7 @@ struct V03xxYutStoreTests {
     @Test("방 만들기 → 방 화면 · 시작 → 판 화면 · 서버 판 id 로 연습판이 덮이지 않는다")
     func serverRoomToMatch() async throws {
         let create = try ysText("create"), start = try ysText("start"), lobby = try ysText("lobby")
-        let me = "267a3495-643c-40cc-b1a7-14967166eae1"
+        let me = "26111111-0000-4000-8000-0000000000a1"
         let (store, host) = ysMake("room", userID: me, replies: [
             "yut_create": create, "yut_lobby": lobby, "yut_start": start,
             "yut_state": try ysText("state_forming"), "yut_ranking": try ysText("ranking"),
@@ -238,7 +238,7 @@ struct V03xxYutStoreTests {
 
     @Test("초인종: 조회 전에 겹친 신호는 한 번으로 · 조회 도중 온 신호는 끝난 뒤 정확히 한 번 더")
     func signalsCoalesce() async throws {
-        let (store, host) = ysMake("signal", userID: "267a3495-643c-40cc-b1a7-14967166eae1",
+        let (store, host) = ysMake("signal", userID: "26111111-0000-4000-8000-0000000000a1",
                                    replies: ["yut_lobby": try ysText("lobby")], delay: 0.2)
         func lobbyCalls() -> Int { GomokuStubProtocol.calls(host: host, rpc: "yut_lobby").count }
         // ① 조회가 아직 안 나갔을 때 셋 → 한 번.
@@ -257,5 +257,197 @@ struct V03xxYutStoreTests {
         for _ in 0..<400 where lobbyCalls() < 3 { try? await Task.sleep(for: .milliseconds(5)) }
         try? await Task.sleep(for: .milliseconds(500))
         #expect(lobbyCalls() == 3, "도는 중 신호 둘 → 뒤따르는 조회 하나, 실제 \(lobbyCalls())")
+    }
+}
+
+// MARK: - 이모지: 누름 → 상대 화면
+
+/// 두 사람이 함께 보는 흉내 서버(yut_state · yut_react 만). 규칙은 서버 원문과 같다 — 2초 안의 두 번째는 too_fast · state 는 최근 10초를 싣는다.
+final class YutReactionServer: @unchecked Sendable {
+    let matchID: String
+    private let lock = NSLock()
+    private var rows: [(seat: Int, key: String, at: Double)] = []
+    private var failing = false
+    private var stateDown = false
+    private var reactDelay: TimeInterval = 0
+    private let base: [[String: Any]]
+
+    init() throws {
+        // 같은 판을 자리 0 · 자리 1 이 본 원문.
+        base = try ["state_move_mine", "state_move_theirs"].map {
+            try #require(try JSONSerialization.jsonObject(with: Data(try ysText($0).utf8)) as? [String: Any])
+        }
+        matchID = try #require((base[0]["state"] as? [String: Any])?["id"] as? String)
+    }
+
+    static func nowMs() -> Double { (Date().timeIntervalSince1970 * 1000).rounded() }
+    func setFailing(_ on: Bool) { lock.withLock { failing = on } }
+    func setStateDown(_ on: Bool) { lock.withLock { stateDown = on } }
+    /// 다음 이모지 하나만 늦게 닿는다.
+    func delayNextReact(_ seconds: TimeInterval) { lock.withLock { reactDelay = seconds } }
+    func insert(seat: Int, key: String, at: Double) { lock.withLock { rows.append((seat, key, at)) } }
+    var keys: [String] { lock.withLock { rows.map(\.key) } }
+
+    func reply(rpc: String, body: String, seat: Int) -> GomokuStubProtocol.Reply? {
+        if rpc == "yut_react" {
+            let wait = lock.withLock { () -> TimeInterval in defer { reactDelay = 0 }; return reactDelay }
+            if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        let now = Self.nowMs()
+        var out: [String: Any]
+        switch rpc {
+        case "yut_react":
+            if failing { return .init(status: 500, body: "{}") }
+            let key = GomokuStubProtocol.Call(rpc: rpc, body: body).json["p_key"] as? String ?? ""
+            let fast = rows.contains { $0.seat == seat && now - $0.at < 2000 }
+            if !fast { rows.append((seat, key, now)) }
+            out = ["status": fast ? "too_fast" : "ok"]
+        case "yut_state":
+            if stateDown { return .init(status: 500, body: "{}") }
+            out = base[seat]
+            out["server_now_ms"] = now
+            var state = out["state"] as? [String: Any] ?? [:]
+            state["reactions"] = rows.filter { now - $0.at < 10_000 }.map { ["seat_no": $0.seat, "key": $0.key, "at_ms": $0.at] as [String: Any] }
+            out["state"] = state
+        case "yut_lobby", "yut_ranking":
+            return (try? ysText(String(rpc.dropFirst(4)))).map { .init(status: 200, body: $0) }
+        default: return nil
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: out) else { return nil }
+        return .init(status: 200, body: String(decoding: data, as: UTF8.self))
+    }
+
+    /// 이 서버에 붙은 앱 하나(자리 0 또는 1) — 판까지 받아 둔다.
+    @MainActor
+    func join(seat: Int) async -> (store: YutStore, host: String) {
+        let host = "yut-react-\(seat)-\(UUID().uuidString.prefix(8))".lowercased()
+        GomokuStubProtocol.register(host: host) { rpc, body, _ in self.reply(rpc: rpc, body: body, seat: seat) }
+        let service = SupabaseWorkService(projectURL: URL(string: "http://\(host)")!, anonKey: "anon-test-key",
+                                          session: GomokuStubProtocol.session())
+        let seats = (base[seat]["state"] as? [String: Any])?["seats"] as? [[String: Any]] ?? []
+        let user = seats.first { $0["seat_no"] as? Int == seat }?["user"] as? [String: Any]
+        let owner = YSHost(service: service, userID: user?["user_id"] as? String ?? "")
+        YSRetention.hosts.append(owner)
+        let store = YutStore()
+        store.attach(host: owner)
+        store.pollStepSeconds = 3_600
+        store.practiceDelaySeconds = 3_600
+        await store.refreshState(matchID: matchID)
+        return (store, host)
+    }
+}
+
+@MainActor
+func yutBubble(_ store: YutStore, seat: Int) -> String? {
+    store.table.flatMap { store.reactionBubble(side: seat, in: $0) }?.face
+}
+
+@MainActor
+private func ysUntil(_ done: @MainActor () -> Bool) async {
+    for _ in 0..<300 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+}
+
+@Suite("아잉 윷놀이 이모지 — 누르면 상대 화면에 뜬다")
+@MainActor
+struct V0412YutReactionTests {
+    @Test("누르면 내 화면에 바로, 상대 화면에는 다음 조회에 누른 사람 자리로 뜬다 · 걷힌 뒤 다시 안 뜬다")
+    func reachesTheOpponent() async throws {
+        let server = try YutReactionServer()
+        let me = await server.join(seat: 0).store, other = await server.join(seat: 1).store
+        #expect(me.table != nil && other.table != nil)
+        other.reactionShowSeconds = 0.4
+        let sending = Task { await me.react("joy") }
+        await ysUntil { yutBubble(me, seat: 0) != nil }
+        #expect(yutBubble(me, seat: 0) == "😄" && !me.isWorking, "내 화면에 바로 안 떴거나 던지기가 막혔다")
+        await sending.value
+        #expect(yutBubble(other, seat: 0) == nil)
+        other.handleSignal()
+        await ysUntil { yutBubble(other, seat: 0) != nil }
+        #expect(yutBubble(other, seat: 0) == "😄", "상대 화면에 안 떴다")
+        #expect(yutBubble(other, seat: 1) == nil, "내 자리에 떴다")
+        await ysUntil { yutBubble(other, seat: 0) == nil }
+        #expect(yutBubble(other, seat: 0) == nil, "안 걷혔다")
+        await other.refreshState()
+        #expect(yutBubble(other, seat: 0) == nil, "본 것이 또 떴다")
+        // 내 것은 서버 메아리로 다시 뜨지 않는다(하나뿐이다).
+        let shown = me.table.flatMap { me.reactionBubble(side: 0, in: $0) }
+        await me.refreshState()
+        #expect(me.table.flatMap { me.reactionBubble(side: 0, in: $0) } == shown)
+        // 반대쪽도.
+        await other.react("angry")
+        await me.refreshState()
+        #expect(yutBubble(me, seat: 1) == "😠")
+    }
+
+    @Test("잇달아 누르면 쉬는 동안은 단추가 꺼져 한 번만 가고, 다시 켜지면 새것으로 바뀐다")
+    func cooldown() async throws {
+        let server = try YutReactionServer()
+        let (me, host) = await server.join(seat: 0)
+        let other = await server.join(seat: 1).store
+        me.reactionShowSeconds = 30; other.reactionShowSeconds = 30
+        await me.react("joy")
+        #expect(!me.canReact)
+        await me.react("sad")
+        #expect(GomokuStubProtocol.count(host: host, rpc: "yut_react") == 1 && yutBubble(me, seat: 0) == "😄")
+        await ysUntil { me.canReact }
+        #expect(me.canReact)
+        await me.react("sad")
+        #expect(server.keys == ["joy", "sad"], "단추가 켜졌는데 서버가 버렸다")
+        await other.refreshState()
+        #expect(yutBubble(me, seat: 0) == "😢" && yutBubble(other, seat: 0) == "😢")
+    }
+
+    @Test("첫 이모지가 늦게 닿아도, 단추가 다시 켜진 뒤의 두 번째는 서버가 받는다")
+    func slowFirst() async throws {
+        let server = try YutReactionServer()
+        let me = await server.join(seat: 0).store
+        server.delayNextReact(1)
+        let first = Task { await me.react("joy") }
+        await ysUntil { !me.canReact }
+        for _ in 0..<500 where !me.canReact { try await Task.sleep(for: .milliseconds(10)) }
+        await first.value
+        await me.react("sad")
+        #expect(server.keys == ["joy", "sad"], "단추가 켜졌는데 서버가 버렸다")
+    }
+
+    @Test("판 조회가 한 번 끊겨 켜진 안내는, 연결이 돌아오면 저절로 꺼진다")
+    func connectionNoticeClears() async throws {
+        let server = try YutReactionServer()
+        let me = await server.join(seat: 0).store
+        server.setStateDown(true)
+        await me.refreshState()
+        #expect(me.notice == YutNoticeText.checkConnection, "끊긴 것을 안 알린다")
+        server.setStateDown(false)
+        await me.refreshState()
+        #expect(me.notice != nil, "읽을 새 없이 꺼졌다")
+        try await Task.sleep(for: .milliseconds(1_600))
+        await me.refreshState()
+        #expect(me.notice == nil, "연결이 돌아왔는데 안내가 차례 글을 계속 덮는다")
+    }
+
+    @Test("안 갔으면 내 화면에서도 걷고 까닭을 알린다 · 지난 것 · 모르는 글쇠 · 연습판은 안 띄운다")
+    func failuresAndStale() async throws {
+        let server = try YutReactionServer()
+        let me = await server.join(seat: 0).store
+        server.setFailing(true)
+        me.reactionShowSeconds = 0.3
+        await me.react("joy")
+        #expect(yutBubble(me, seat: 0) == nil && me.notice == YutNoticeText.checkConnection)
+        await ysUntil { me.notice == nil }
+        #expect(me.notice == nil, "안내가 차례 글을 계속 덮는다")
+        me.reactionShowSeconds = 30
+        server.insert(seat: 1, key: "joy", at: YutReactionServer.nowMs() - 7_000)
+        server.insert(seat: 1, key: "nope", at: YutReactionServer.nowMs())
+        await me.refreshState()
+        #expect(yutBubble(me, seat: 1) == nil)
+        server.insert(seat: 1, key: "heart", at: YutReactionServer.nowMs())
+        await me.refreshState()
+        #expect(yutBubble(me, seat: 1) == "❤️")
+        me.reset()
+        #expect(me.canReact)
+        me.startPractice()
+        #expect(yutBubble(me, seat: 1) == nil && me.table?.isPractice == true)
     }
 }

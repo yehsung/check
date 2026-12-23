@@ -784,6 +784,34 @@ private func sourceURL(_ name: String) -> URL {
         #expect(!stray.fired, "팝오버 시계 대입이 오버레이 body 를 깨웠다 — 라벨이 displayNow 를 관찰한다.")
     }
 
+    /// 대표 #d_UP2YBtvvKxux "늘 보이게 되돌리되 다음 맥 판에 넣기" — 0.4.8~0.4.11 은 캐릭터에 마우스를 올려야 시간이 보였다.
+    /// 마우스를 한 번도 올리지 않은 엔진을 붙여, 근무 중이면 라벨이 켜지고 근무 전·캐릭터 끔이면 꺼지는지 값으로 잰다.
+    @Test("근무 중이면 캐릭터 몸의 시간은 마우스와 상관없이 늘 보인다")
+    func overlayTimerShowsWithoutPointerWhileWorking() throws {
+        let clock = TestClock(t0)
+        let store = makeStore(host: "v0412-timer-always", suiteName: "check-v0412-timer-always", clock: clock)
+        defer { cancelTasks(store) }
+        store.setOverlayEnabled(true)
+        let engine = ReactionEngine()
+        let root = CheckOverlayRootView(store: store, engine: engine, onWorkingChange: { _ in })
+        func shown() throws -> Bool { try #require(overlayCharacterView(in: root.body)).showsTimer }
+
+        #expect(try !shown(), "근무 전인데 시간이 보인다")
+        beginWork(store, startedAt: t0.addingTimeInterval(-600))
+        #expect(try shown(), "근무 중인데 마우스를 올리지 않으면 시간이 안 보인다")
+        store.setOverlayEnabled(false)
+        #expect(try !shown(), "캐릭터를 껐는데 시간이 보인다")
+    }
+
+    private func overlayCharacterView(in value: Any, depth: Int = 0) -> CheckOverlayCharacterView? {
+        if let view = value as? CheckOverlayCharacterView { return view }
+        guard depth < 12 else { return nil }
+        for child in Mirror(reflecting: value).children {
+            if let hit = overlayCharacterView(in: child.value, depth: depth + 1) { return hit }
+        }
+        return nil
+    }
+
     @Test func overlayRootReadsTheOverlayClockInSource() throws {
         // 위 테스트가 값으로 증명하지만, 라벨 식이 다른 파생값(예: myLiveWeeklySeconds)으로 갈아타 우연히 초록이 되는
         // 길을 막기 위해 소스로도 못 박는다. 주석을 걷어낸 뒤 CheckOverlayRootView 본문만 본다(하우스 규칙).

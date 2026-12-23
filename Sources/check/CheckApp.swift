@@ -512,6 +512,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 실행 중인 앱에서 창이 **실제로** 떴는지 밖에서 재기 위한 문(인자가 없으면 아무 일도 안 한다).
         // 이 저장소에서 창 검증은 CGWindowList 실측 없이는 성립하지 않는다 — 근거는 그 타입 주석 참고.
         CheckSettingsWindowProbe.startIfRequested()
+        // 클라우드 맥 '실제 조작 한 판' 시험의 문(인자가 없으면 아무 일도 안 한다 · 맥 앱스토어 판엔 없다 — 그 타입 주석).
+        CheckPlayProbe.startIfRequested(store: store)
     }
 
     /// 1:1 오목(v0.3.27)의 문들을 잇는다(실행당 1회). **넷 다 빠져도 컴파일·테스트는 조용히 초록이다** —

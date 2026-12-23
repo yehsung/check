@@ -44,11 +44,13 @@ extension WorkTimerStore {
                     try await self.service.santaBossState(accessToken: activeSession.accessToken, protocolNumber: protocolNumber)
                 }
                 guard generation == self.sessionGeneration else { return }
+                self.lastSantaBossFetchAt = self.clock()
                 self.applySantaBoss(response.state)
             } catch {
                 guard generation == self.sessionGeneration else { return }
                 // 함수가 없는 서버(바탕을 넣기 전) — 줄을 접는다. 망 오류는 마지막 값을 그대로 둔다(다음 박자가 다시 읽는다).
                 if let known = error as? SupabaseWorkServiceError, BlockReportRules.isMissingFunction(known) {
+                    self.lastSantaBossFetchAt = self.clock()
                     self.applySantaBoss(nil)
                 }
             }
@@ -56,6 +58,17 @@ extension WorkTimerStore {
         santaBossFetchTask = task
         return task
     }
+
+    /// 팝오버를 연 순간(12-23 — 오른쪽 줄 [산타] 칸이 홈에 서면서 생긴 길). 도전 미션 박자는 근무 밖에서 안 돌아, 로그인 때 못 읽었거나
+    /// 행사가 끝난 뒤에도 칸이 굳을 수 있다. 상태를 모르거나 행사 기간 중(서버가 잠깐 꺼 둔 때 포함)일 때만 묻고, 마지막 답에서 10분이 안
+    /// 지났으면 요청 0건이다. 실패한 읽기는 세지 않는다(다음에 열 때 바로 다시 묻는다).
+    func refreshSantaBossStateForMenu() {
+        if let state = santaBossState, state.phase != .open { return }
+        if let last = lastSantaBossFetchAt, clock().timeIntervalSince(last) < Self.santaBossMenuRefreshSeconds { return }
+        refreshSantaBossState()
+    }
+
+    static let santaBossMenuRefreshSeconds: TimeInterval = 600
 
     /// 상태 반영(바뀔 때만 대입 — 관찰 무효화를 만들지 않게).
     func applySantaBoss(_ state: SantaBossState?) {
@@ -70,6 +83,8 @@ extension WorkTimerStore {
 
     /// 시작(`event_boss_start`). 실패 낱말은 웹이 아는 넷 + net 으로 접는다(`SantaBossWire.startFailureStatus`).
     func santaBossStart() async -> SantaBossStartResult {
+        // 클라우드 맥 실제 조작 시험(`--check-play-probe santa`)에서만 — 서버 대신 시험 문이 답한다(맥 앱스토어 판 · 평소엔 nil).
+        if let fake = CheckPlaySanta.fakeStart() { return fake }
         guard session != nil else { return SantaBossStartResult(ok: false, status: "net", token: nil, tries: nil, owned: nil) }
         let protocolNumber = shopProtocolVersion
         do {
@@ -92,6 +107,7 @@ extension WorkTimerStore {
     /// 잡기(`event_boss_clear`). 망 오류면 **같은 표로** 두 번까지 다시 보낸다(1초 · 3초 — `SantaBoss.clearRetryDelays`).
     /// 첫 답이 유실된 뒤의 재시도는 `bad_token` 이지만 상태의 owned 가 참이다 — 웹이 owned 로 '잡았어요'를 가린다(BRIDGE §4-2).
     func santaBossClear(token: String, stats: [String: Int]) async -> (status: String, owned: Bool) {
+        if let fake = CheckPlaySanta.fakeClear(token: token, stats: stats) { return fake }
         let protocolNumber = shopProtocolVersion
         var attempt = 0
         while true {

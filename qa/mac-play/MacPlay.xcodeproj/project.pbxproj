@@ -1,0 +1,316 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		581AA0C74E43A8AC2CF07FA0 /* YutState.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4611217390A46079039C4E4 /* YutState.swift */; };
+		90008ED43169BF22D301B002 /* YutPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEECA223D28DFAB586A51EFB /* YutPolicy.swift */; };
+		95F3ACF2D07865878A6554A9 /* SantaPlayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AADF3D310379C695F67AAB09 /* SantaPlayUITests.swift */; };
+		AD1C0F4B85378A5C9890C983 /* YutPlayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0C80E4266FDE76403F3812 /* YutPlayUITests.swift */; };
+		C78841BAE84DFCA9BB92B356 /* SantaState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18F4EC2164DCEF10E1FFB5C9 /* SantaState.swift */; };
+		DE5C6C6C15E5D75C798C4785 /* TankState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 923CFF994EF1DB88CC0EFFB6 /* TankState.swift */; };
+		FF128A93C41BE499A2DABFA3 /* TankPlayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0087B0C6A8235C25BF1DE97F /* TankPlayUITests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0087B0C6A8235C25BF1DE97F /* TankPlayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TankPlayUITests.swift; sourceTree = "<group>"; };
+		18F4EC2164DCEF10E1FFB5C9 /* SantaState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SantaState.swift; sourceTree = "<group>"; };
+		3E44FC42121E9290128405FC /* CheckPlayUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CheckPlayUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B0C80E4266FDE76403F3812 /* YutPlayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YutPlayUITests.swift; sourceTree = "<group>"; };
+		923CFF994EF1DB88CC0EFFB6 /* TankState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TankState.swift; sourceTree = "<group>"; };
+		AADF3D310379C695F67AAB09 /* SantaPlayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SantaPlayUITests.swift; sourceTree = "<group>"; };
+		C4611217390A46079039C4E4 /* YutState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YutState.swift; sourceTree = "<group>"; };
+		FEECA223D28DFAB586A51EFB /* YutPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YutPolicy.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		17FA145EA606CBD23E619AB8 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				3E44FC42121E9290128405FC /* CheckPlayUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A0761397EE0E0A584D447F54 = {
+			isa = PBXGroup;
+			children = (
+				A3E21CEF51A2B36556018272 /* CheckPlayUITests */,
+				17FA145EA606CBD23E619AB8 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A3E21CEF51A2B36556018272 /* CheckPlayUITests */ = {
+			isa = PBXGroup;
+			children = (
+				AADF3D310379C695F67AAB09 /* SantaPlayUITests.swift */,
+				18F4EC2164DCEF10E1FFB5C9 /* SantaState.swift */,
+				0087B0C6A8235C25BF1DE97F /* TankPlayUITests.swift */,
+				923CFF994EF1DB88CC0EFFB6 /* TankState.swift */,
+				7B0C80E4266FDE76403F3812 /* YutPlayUITests.swift */,
+				FEECA223D28DFAB586A51EFB /* YutPolicy.swift */,
+				C4611217390A46079039C4E4 /* YutState.swift */,
+			);
+			path = CheckPlayUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DAD1348B05CE74B890FAF94D /* CheckPlayUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0AE0527B994F65AD7B1FBBE8 /* Build configuration list for PBXNativeTarget "CheckPlayUITests" */;
+			buildPhases = (
+				9F0729E50F680ADF2D8C3644 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CheckPlayUITests;
+			packageProductDependencies = (
+			);
+			productName = CheckPlayUITests;
+			productReference = 3E44FC42121E9290128405FC /* CheckPlayUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		07B3E1AB28713BE6CB974629 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					DAD1348B05CE74B890FAF94D = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = E1DA4AB7E5AB7EC9E1E47A38 /* Build configuration list for PBXProject "MacPlay" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = A0761397EE0E0A584D447F54;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 17FA145EA606CBD23E619AB8 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DAD1348B05CE74B890FAF94D /* CheckPlayUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		9F0729E50F680ADF2D8C3644 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				95F3ACF2D07865878A6554A9 /* SantaPlayUITests.swift in Sources */,
+				C78841BAE84DFCA9BB92B356 /* SantaState.swift in Sources */,
+				FF128A93C41BE499A2DABFA3 /* TankPlayUITests.swift in Sources */,
+				DE5C6C6C15E5D75C798C4785 /* TankState.swift in Sources */,
+				AD1C0F4B85378A5C9890C983 /* YutPlayUITests.swift in Sources */,
+				90008ED43169BF22D301B002 /* YutPolicy.swift in Sources */,
+				581AA0C74E43A8AC2CF07FA0 /* YutState.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		4A71C0DD0B8B48FC0317CDEE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.aingcheck.qa.CheckPlayUITests;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		84A2F8267FF4B5DB1AFDB56C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		8DDF7669679FF7100339EC4E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		C40C825F53104728333C5714 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.aingcheck.qa.CheckPlayUITests;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0AE0527B994F65AD7B1FBBE8 /* Build configuration list for PBXNativeTarget "CheckPlayUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C40C825F53104728333C5714 /* Debug */,
+				4A71C0DD0B8B48FC0317CDEE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E1DA4AB7E5AB7EC9E1E47A38 /* Build configuration list for PBXProject "MacPlay" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8DDF7669679FF7100339EC4E /* Debug */,
+				84A2F8267FF4B5DB1AFDB56C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 07B3E1AB28713BE6CB974629 /* Project object */;
+}

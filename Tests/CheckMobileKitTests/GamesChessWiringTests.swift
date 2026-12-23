@@ -54,7 +54,7 @@ import Testing
 
     /// 로비 "지금 대결 중" 한 줄(관전 입구).
     private nonisolated static func liveRow(nowMs: Int, id: String = watched) -> String {
-        #"{"match_id":"\#(id)","a":{"user_id":"\#(rival)","display_name":"체스라이벌","avatar_url":null,"character":null,"center":null},"b":{"user_id":"p-chess-b","display_name":"체스지유","avatar_url":null,"character":null,"center":null},"stake":5,"started_ms":\#(nowMs - 30_000)}"#
+        #"{"match_id":"\#(id)","a":{"user_id":"\#(rival)","display_name":"체스라이벌","avatar_url":null,"character":null,"center":null},"b":{"user_id":"p-chess-b","display_name":"체스호랑","avatar_url":null,"character":null,"center":null},"stake":5,"started_ms":\#(nowMs - 30_000)}"#
     }
 
     private nonisolated static func rankingJSON(nowMs: Int) -> String {
@@ -69,7 +69,7 @@ import Testing
     private nonisolated static func watchJSON(nowMs: Int, id: String = watched) -> String {
         let match = #"{"id":"\#(id)","status":"active","stake":5,"white":"\#(rival)","black":"p-chess-b","ply_count":2,"fen":"rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2","turn":"white","white_ms_left":590000,"black_ms_left":595000,"increment_ms":3000,"turn_started_ms":\#(nowMs - 2_000),"deadline_ms":\#(nowMs + 588_000),"started_ms":\#(nowMs - 30_000),"result":null,"end_reason":null,"winner":null,"draw_offer_by":null}"#
         let white = #"{"user_id":"\#(rival)","display_name":"체스라이벌","avatar_url":null,"character":null,"center":null}"#
-        let black = #"{"user_id":"p-chess-b","display_name":"체스지유","avatar_url":null,"character":null,"center":null}"#
+        let black = #"{"user_id":"p-chess-b","display_name":"체스호랑","avatar_url":null,"character":null,"center":null}"#
         return #"{"status":"ok","server_now_ms":\#(nowMs),"match":\#(match),"moves":[],"in_check":false,"white_user":\#(white),"black_user":\#(black)}"#
     }
 

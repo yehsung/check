@@ -1,5 +1,5 @@
 #!/bin/bash
-# 공개된 옛 판을 깔고 앱 안의 [지금 업데이트]를 눌러 새 판으로 바뀌는지 본다. 사용: run.sh <dmg|brew|untrusted|fresh|move> <옛 판> <새 판> <새 빌드>   (결과: $OUT)
+# 공개된 옛 판을 깔고 앱 안의 [지금 업데이트]를 눌러 새 판으로 바뀌는지 본다. 사용: run.sh <dmg|brew|untrusted|fresh|move|fixed|overlay> <옛 판> <새 판> <새 빌드>   (결과: $OUT)
 # 앱은 누구나 받는 공개 릴리스 그대로다. 앱의 서버 길을 셋으로 막고(가짜 서버 주소 · 프록시 · pf) 막힌 것을 확인한 뒤에만 켠다. 내려받기(GitHub)는 열어 둔다.
 set -uo pipefail
 MODE="$1"; UNTRUST=; [ "$MODE" = untrusted ] && { MODE=brew; UNTRUST=1; }; OLD="$2"; NEW="$3"; BUILD="$4"; HOST=xfnhfjvubetkdnfkfljg.supabase.co; APP=/Applications/aing-check.app; BUNDLE=kingcheck; REPO=yehsung/check
@@ -152,6 +152,43 @@ move_case() {   # move_case <off|on> <이미 있는 것: none|old|same|running|b
   for a in $a $v; do kill -KILL "$a"; done; sleep 1; hdiutil detach "$vol" -force > /dev/null
 }
 if [ "$MODE" = move ]; then for prior in none same old running broken; do for k in off on; do move_case "$k" "$prior"; done; done; fi
+
+# ── 5. 고친 앱 · 믿음이 없는 맥 ── 거절되면 곧바로 안내가 뜨는가, [명령 복사]의 글을 그대로 치면 올라가는가
+brew_at() {   # 홈페이지 명령으로 <판> 을 깐다
+  unset HOMEBREW_CASK_OPTS HOMEBREW_NO_INSTALL_FROM_API; brew analytics off; brew tap "$REPO"; TAP="$(brew --repository "$REPO")"
+  git -C "$TAP" reset -q --hard "$(git -C "$TAP" log --format=%H --fixed-strings --grep "aing-check $1" -1)"; HOMEBREW_NO_AUTO_UPDATE=1 brew install yehsung/check/aing-check; sleep 5; [ -z "$(pid)" ] || kill -KILL "$(pid)"
+}
+if [ "$MODE" = fixed ]; then
+  { brew_at "$OLD"; brew untrust --cask yehsung/check/aing-check; brew untrust yehsung/check; } > "$OUT/brew.txt" 2>&1 < /dev/null
+  mv "$APP" "$T/old/brew.app"; ditto "$APPS/on.app" "$APP"; /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $OLD" -c "Set :CFBundleVersion 155" "$APP/Contents/Info.plist"; codesign -s - --force --deep "$APP"
+  mkdir -p ~/Library/Caches/kingcheck; echo "error=download code=1" > ~/Library/Caches/kingcheck/update.state   # 지난 시도의 표식이 남은 맥
+  say "고친 앱을 옛 판 번호로 깔림 $(ver)"; open -a "$APP" & sleep 3
+  act "gatekeeper;login;start 업데이트 전;look 누르기 전" || result "고친 앱 로그인|안 됨"; P0="$(pid)"
+  ( for _ in $(seq 1 1200); do grep -q '^error=brew' ~/Library/Caches/kingcheck/update.state 2>/dev/null && { date +%s > "$T/refused"; break; }; sleep 0.5; done ) &
+  S0=$(date +%s); act "tap 지금 업데이트;wait 3;look 누른 직후" || true
+  for _ in $(seq 1 240); do [ -e "$T/refused" ] && break; sleep 0.5; done; sleep 2; act "look 거절된 뒤"
+  result "거절 뒤 안내|$(grep -a '화면 글' "$OUT/act$N.log" | grep -q '진행되지 않았어요' && echo 보임 || echo '안 보임')|누르기 시작부터 거절 표식까지 $(( $(cat "$T/refused" 2>/dev/null || echo 0) - S0 ))초(시험 도구 시간 포함)|pid $P0 → $(pid)"
+  brew trust > "$OUT/trust-before.txt" 2>&1 < /dev/null; grep -q yehsung "$OUT/trust-before.txt" && result "앱이 믿음을 등록함|예" || result "앱이 믿음을 등록함|아니오"
+  act "tap 명령 복사;wait 1;look 복사한 뒤"; pbpaste > "$OUT/copied.txt"; say "복사된 글: $(cat "$OUT/copied.txt")"
+  zsh -c "$(cat "$OUT/copied.txt")" > "$OUT/copied-run.txt" 2>&1 < /dev/null; rc=$?; sleep 8
+  result "복사한 명령 치기|rc $rc|$(ver)|프로세스 $([ -n "$(pid)" ] && echo 있음 || echo 없음)|홈브루 기록 $(brew list --cask --versions aing-check)"
+  brew trust > "$OUT/trust-after.txt" 2>&1 < /dev/null; cp ~/Library/Logs/aing-check-update.log "$OUT/update.log"
+  [ -n "$(pid)" ] || { open -a "$APP" & sleep 3; }; act "gatekeeper;look 올라간 뒤"
+fi
+
+# ── 6. 홈브루로 깐 맥에 설치 파일로 덮어 깔기 ── 0.4.10(홈브루) → 0.4.11(dmg) → [지금 업데이트]로 0.4.12
+if [ "$MODE" = overlay ]; then
+  brew_at 0.4.10 > "$OUT/brew.txt" 2>&1 < /dev/null; say "홈브루로 깔림 $(ver)"; open -a "$APP" & sleep 3
+  act "gatekeeper;login;start 덮기 전;wait 5;look 덮기 전" || result "덮기 전 로그인·근무|안 됨"; act "quit" && result "근무 중 앱 종료|됨" || result "근무 중 앱 종료|안 됨"; qa rows > "$OUT/rows-quit.json"; gone 10 || kill -KILL "$(pid)"
+  from_dmg "$OLD" "https://github.com/$REPO/releases/download/v$OLD/aing-check.dmg" mark; say "덮어 깔림 $(ver) · 홈브루 기록 $(brew list --cask --versions aing-check)"
+  open -a "$APP" & sleep 3; act "gatekeeper;wait 5;look 덮은 뒤"
+  result "덮은 뒤|$(ver)|로그인 $(grep -a '화면 글' "$OUT/act$N.log" | grep -q '로그아웃' && echo 이어짐 || echo 끊김)|앱 $(mdfind "kMDItemCFBundleIdentifier == '$BUNDLE'" 2>/dev/null | grep -vc "$T")개로 찾아짐 · 응용 프로그램 폴더 $(ls -d /Applications/aing-check*.app | wc -l | tr -d ' ')개 · 프로세스 $(pgrep -f 'aing-check.app/Contents/MacOS/' | wc -l | tr -d ' ')개"
+  qa rows > "$OUT/rows-overlay.json"; act "start 덮은 뒤;wait 6;look 덮은 뒤 근무" && result "덮은 뒤 근무 시작|됨" || result "덮은 뒤 근무 시작|안 됨"; qa rows > "$OUT/rows-resume.json"; act "stop 덮은 뒤" || result "덮은 뒤 근무 종료|안 됨"
+  P0="$(pid)"; S0=$(date +%s); act "tap 지금 업데이트"; while [ $(( $(date +%s) - S0 )) -lt 300 ]; do [ "$(info "$APP" CFBundleVersion)" = "$BUILD" ] && [ -n "$(pid)" ] && [ "$(pid)" != "$P0" ] && break; sleep 1; done
+  sleep 5; result "덮은 맥의 다음 업데이트|$(ver)|$(( $(date +%s) - S0 ))초|pid $P0 → $(pid)|홈브루 기록 $(brew list --cask --versions aing-check)"; cp ~/Library/Logs/aing-check-update.log "$OUT/update.log"
+  act "gatekeeper;start 새 판;wait 4;stop 새 판;look 새 판" && result "새 판에서 근무|됨" || result "새 판에서 근무|안 됨"
+  act "quit" || true; gone 10 || kill -KILL "$(pid)"; brew uninstall --cask yehsung/check/aing-check >> "$OUT/brew.txt" 2>&1 < /dev/null; result "홈브루로 지우기|rc $?|남은 앱 $(ls -d /Applications/aing-check*.app 2>/dev/null | wc -l | tr -d ' ')개"
+fi
 
 if sealed; then say "끝난 뒤 막기 확인: 운영 서버의 진짜 주소로 못 나감"; else result "막기|풀려 있음"; fi
 echo "막은 규칙과 센 수(States 0 = 이어진 연결 없음)" >> "$OUT/seal.txt"; sudo pfctl -v -s rules >> "$OUT/seal.txt" 2>/dev/null

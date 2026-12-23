@@ -197,7 +197,9 @@ final class Run {
             } while Date() < end && !app.statusItems.firstMatch.exists
             log("맥이 묻는 창 없음")
         case "close": app.typeKey(.escape, modifierFlags: []); pause(0.5)
-        case "quit": step("앱 종료 단추 \(rest)") { open(); guard power.exists else { return false }; power.click(); return app.wait(for: .notRunning, timeout: 15) }
+        case "quit": step("앱 종료 단추 \(rest)") { open(); guard power.exists else { return false }; power.click()
+            if find("끄기", .button).waitForExistence(timeout: 2) { snap("끄기 확인"); _ = click("끄기") }   // 근무 중이면 그 줄에서 한 번 묻는다
+            return app.wait(for: .notRunning, timeout: 15) }
         default: step("모르는 할 일 \(action)") { false }
         }
     }

@@ -16,7 +16,7 @@ printf '127.0.0.1 %s\n::1 %s\n' "$HOST" "$HOST" | sudo tee -a /etc/hosts > /dev/
 sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
 LOG="$OUT/server.jsonl"; : > "$LOG"; chmod 666 "$LOG"
 sudo /usr/bin/python3 -I "$HERE/fake_server.py" "$T/cert.pem" "$T/key.pem" "$LOG" > "$OUT/server.log" 2>&1 &
-sleep 4
+for _ in $(seq 1 30); do curl -s -m 2 "https://$HOST/anything" | grep -q fake_server && break; sleep 1; done
 curl -sS -m 5 "https://$HOST/anything" | grep -q fake_server || { echo "::error::가짜 서버가 답하지 않음"; cat "$OUT/server.log"; exit 1; }
 printf 'block return out quick proto { tcp udp } from any to { 104.16.0.0/13, 104.24.0.0/14, 172.64.0.0/13, 162.158.0.0/15, 188.114.96.0/20, 2606:4700::/32, 2a06:98c0::/29 }\n' > pf.conf
 sudo pfctl -q -f pf.conf; sudo pfctl -q -e 2>/dev/null
@@ -64,8 +64,8 @@ from_dmg() {   # 공개 dmg 를 받아 응용 프로그램 폴더에 넣는다(m
   mkdir -p "$T/mnt-$1"; hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$T/mnt-$1" "$f" > /dev/null || return 1
   [ -e "$APP" ] && mv "$APP" "$T/old/$(date +%s).app"
   ditto "$T/mnt-$1/aing-check.app" "$APP" || return 1; hdiutil detach "$T/mnt-$1" > /dev/null
-  # plain = 끌어다 놓고 이미 한 번 연 앱(표시 없음). mark = 방금 받아 처음 여는 앱.
-  if [ "$3" = mark ]; then xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$APP"; else xattr -dr com.apple.quarantine "$APP" 2>/dev/null; fi
+  # plain = 끌어다 놓고 이미 한 번 연 앱(표시 없음). mark = 방금 받아 Finder 로 끌어다 놓고 처음 여는 앱(0x100).
+  if [ "$3" = mark ]; then xattr -w com.apple.quarantine "0183;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$APP"; else xattr -dr com.apple.quarantine "$APP" 2>/dev/null; fi
   spctl --assess --type execute -v "$APP" 2>&1 | tee -a "$OUT/gatekeeper.txt"; codesign -dv "$APP" 2>&1 | grep TeamIdentifier | tee -a "$OUT/gatekeeper.txt"
 }
 
@@ -111,10 +111,12 @@ fresh() {   # fresh <판> <주소> <app|dmg>
     curl -fsSL --retry 3 -o "$T/v-$v.dmg" "$2"; xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$T/v-$v.dmg"
     hdiutil attach -noautoopen -mountpoint "/Volumes/aing-check-$v" "$T/v-$v.dmg" > /dev/null; say "연 판 $(info "/Volumes/aing-check-$v/aing-check.app" CFBundleShortVersionString)"; open "/Volumes/aing-check-$v/aing-check.app" &
   fi
-  sleep 2; act "gatekeeper;menubar;login;start 처음 켠 판;wait 4;look 처음 켠 판;stop 처음 켠 판"; rc=$?; p="$(pid)"
+  sleep 2; act "gatekeeper;moveprompt"
+  if [ "$way" = dmg ]; then for _ in $(seq 1 30); do pgrep -f "^$APP/Contents/MacOS/" > /dev/null && break; sleep 1; done; say "[옮기기] 뒤 응용 프로그램 폴더 $(ver) · 켜진 자리 $(ps -o comm= -p "$(pid)" 2>/dev/null)"; hdiutil detach "/Volumes/aing-check-$v" -force > /dev/null 2>&1; fi
+  act "gatekeeper;menubar;login;start 처음 켠 판;wait 4;look 처음 켠 판;stop 처음 켠 판"; rc=$?; p="$(pid)"
   say "프로세스 ${p:-없음} · $(ps -o comm= -p "${p:-0}" 2>/dev/null) · 새 충돌 기록 $(( $(crashes) - c0 ))개"
   result "$name|$([ $rc = 0 ] && [ -n "$p" ] && echo 됨 || echo '안 됨')|프로세스 $([ -n "$p" ] && echo 있음 || echo 없음)|새 충돌 기록 $(( $(crashes) - c0 ))개"
-  act "quit" || true; gone 10 || kill -KILL "$(pid)"; [ "$way" = dmg ] && { sleep 1; hdiutil detach "/Volumes/aing-check-$v" -force > /dev/null; }; sleep 2
+  act "quit" || true; gone 10 || kill -KILL "$(pid)"; sleep 2
 }
 if [ "$MODE" != brew ]; then
   for way in app dmg; do

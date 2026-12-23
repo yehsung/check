@@ -174,6 +174,17 @@ final class Run {
         case "look": open(); pause(1); snap(rest); log("본 화면 · \(rest)"); words()
         case "tap": step("누름: \(rest)") { open(); return click(rest) }
         case "menubar": step("메뉴 막대 아이콘") { app.statusItems.firstMatch.waitForExistence(timeout: 25) }
+        case "moveprompt":   // 디스크 이미지에서 켜면 앱이 묻는 창. 화면에서 글을 읽어 누른다(이때는 앱 자리를 시험 도구가 못 잡는다).
+            let menu = XCUIApplication(bundleIdentifier: "com.apple.finder").menuBars.firstMatch.coordinate(withNormalizedOffset: .zero), end = Date().addingTimeInterval(12)
+            repeat {
+                let lines = ScreenText.read()
+                if let (word, f) = ["옮기기", "설치된 앱 열기"].lazy.compactMap({ w in ScreenText.find(w, in: lines).map { (w, $0) } }).first {
+                    snap("앱이 묻는 창"); log("앱이 묻는 창 → [\(word)]")
+                    let at = menu.screenPoint; menu.withOffset(CGVector(dx: f.midX - at.x, dy: f.midY - at.y)).click(); pause(3); snap("[\(word)] 뒤"); return
+                }
+                pause(1)
+            } while Date() < end
+            log("앱이 묻는 창 없음")
         case "gatekeeper":   // '인터넷에서 받은 앱' 확인 창이 뜨면 사람처럼 연다. 안 떠도 정상이다.
             let agent = XCUIApplication(bundleIdentifier: "com.apple.coreservices.uiagent"), end = Date().addingTimeInterval(12)
             repeat {

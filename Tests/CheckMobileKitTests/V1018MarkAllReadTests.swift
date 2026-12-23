@@ -15,6 +15,7 @@ import Testing
     func marksEveryUnreadConversation() async {
         let h = await MessagesHarness.make { server in
             MessagesPokeLogStoreTests.serveConversationRead(server)
+            server.setSummary(MessagesStubServer.summary([(Self.peerA, 1)]))   // 진짜 서버처럼 이력과 같은 답
             MessagesPokeLogStoreTests.servePokes(
                 server,
                 messages: [.received("a1", from: Self.peerA, at: 0, unread: true)],
@@ -26,6 +27,8 @@ import Testing
         // 이력 왕복이 끝나 두 사람이 안 읽음으로 설 때까지(전체 시험의 부하에서 settle 이 왕복 시작 전에 끝나는 경합을 막는다).
         _ = await baseWaitUntil { h.store.sortUnreadPeerIDs.count == 2 }
         await h.settle()
+        // 요약이 이력보다 늦게 나가도 답이 같아야 한다(붐비면 순서가 뒤집힌다 — 스토어는 나중에 띄운 쪽을 쓴다).
+        await h.store.performLoadSummary()
         #expect(h.store.sortUnreadPeerIDs == [Self.peerA, Self.peerB], "전제: 두 사람이 안 읽음이다")
         h.store.markAllConversationsRead()
         h.store.markAllConversationsRead()

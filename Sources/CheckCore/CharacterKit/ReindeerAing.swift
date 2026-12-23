@@ -692,7 +692,13 @@ package nonisolated enum ReindeerDecorBake {
         c += look.tint * (pow(max(simd_dot(n, h), 0), look.gloss) * look.spec)
         let h2 = simd_normalize(fillLight + viewLight)
         c += look.tint * (pow(max(simd_dot(n, h2), 0), look.gloss * 1.4) * look.spec * 0.35)
-        if look.rim > 0 { c += (albedo * 1.8 + look.tint * 0.15) * (pow(1 - max(simd_dot(n, viewLight), 0), 3) * look.rim) }
+        if look.rim > 0 {
+            // 식을 둘로 나눴다 — 옛 컴파일러(GitHub 맥 러너 Xcode 26.6 릴리스 빌드)가 한 줄 식의 타입 검사를 시간 안에 못 끝냈다.
+            // 연산 순서는 그대로다((색) × (테 세기)) — 구운 값이 한 비트도 안 바뀐다.
+            let rimColor: SIMD3<Double> = albedo * 1.8 + look.tint * 0.15
+            let rimAmount: Double = pow(1 - max(simd_dot(n, viewLight), 0), 3) * look.rim
+            c += rimColor * rimAmount
+        }
         return simd_clamp(c, .zero, SIMD3(repeating: 1))
     }
 

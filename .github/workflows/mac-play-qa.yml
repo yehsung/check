@@ -1,0 +1,198 @@
+# 맥 게임 '실제 조작 한 판'(대표 #d_zOfZdIJc7LQD · 상시 규칙 r_aApYP6hSxReM) — GitHub 클라우드 맥에서 직원이 진짜 키보드 · 마우스로 한 판.
+#  ① XCUITest 로 혼자 탱크를 끝까지 둔다(키 누름 · 누르고 있기 · 마우스 겨눔 · 클릭 · 스페이스) + 화면 녹화
+#  ③ 앱을 직접 띄워 '화면 찍기 → 판단 → 진짜 입력' 고리가 러너에서 도는지 잰다(qa/mac-play/player)
+#  ② 판정은 사람이 아니라 직원(AI)이 내려받은 영상 · 화면 · 기록을 보고 한다(qa/mac-play/README.md).
+#  게임: 가지 이름에 santa 가 있으면 산타 보스전(#d_h7ztTnuhci5N), 아니면 혼자 탱크. 손으로 돌릴 때는 game 입력.
+#    산타 ① = 지는 판까지 모든 조작(XCUITest) · ③ = 이기는 판(← → 누르고 있기 · 스페이스 · 잡은 화면 [나가기] — 고리 도구).
+#    시작 · 잡기는 앱 안 시험 문이 서버 대신 답한다(운영 서버에 아무것도 안 간다 — Sources/check/CheckPlaySanta.swift).
+#  - 비밀값 0개. 토큰 권한은 읽기만. 액션은 커밋 SHA 로 고정(main-ci · aing-scan 과 같은 판).
+#    산타 ④ = 메뉴 막대 아이콘 → 오른쪽 줄 [산타] / 상점 [도전] 을 진짜 클릭으로 눌러 들어가 한 판씩(player/EntryPlayer.swift).
+#  - 운영 서버에 닿지 않는다: 열쇠는 가짜이고, 운영 서버 앞의 주소 덩이를 pf 로 막아 진짜 주소로 못 나가는 것을 본 뒤에만 앱을 켠다.
+#    공개 저장소라 기록 · 영상은 누구나 볼 수 있다 — 그래서 화면에 나오는 것은 모두 지어낸 값이다.
+#  - 실험 가지(qa/mac-play-*)에 올리면 돈다. main 에는 아직 안 넣는다.
+name: mac-play-qa
+
+on:
+  push:
+    branches: ['qa/mac-play-**']
+  workflow_dispatch:
+    inputs:
+      game:
+        description: 'tank | santa'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-play-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  play:
+    runs-on: macos-26
+    timeout-minutes: 100
+    env:
+      PLAY_GAME: ${{ inputs.game || (contains(github.ref_name, 'santa') && 'santa' || 'tank') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 가장 새 Xcode 고르기
+        run: |
+          set -euo pipefail
+          XCODE="$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)"
+          echo "Xcode: $XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+      - name: 도구 판 · 화면
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/play-out"
+          mkdir -p "$OUT"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+          { sw_vers; xcodebuild -version; swift --version; system_profiler SPDisplaysDataType | grep -E 'Resolution|Display Type|Main Display|Online' || true; } | tee "$OUT/tools.txt"
+      - name: 운영 서버 막기(주소 덩이째 · pf) · 막혔는지 확인
+        run: |
+          set -euo pipefail
+          # /etc/hosts 만으로는 앱(URLSession)이 건너뛰고 나갔다(12-22). 운영 서버 앞의 주소 덩이(Cloudflare)를 통째로 막고, 진짜 주소로 못 나가는 것을 본 뒤에만 앱을 켠다.
+          HOST=xfnhfjvubetkdnfkfljg.supabase.co
+          IPS="$(dig +short A "$HOST" @1.1.1.1; dig +short A "$HOST" @8.8.8.8)"
+          printf '127.0.0.1 %s\n::1 %s\n' "$HOST" "$HOST" | sudo tee -a /etc/hosts > /dev/null
+          sudo dscacheutil -flushcache
+          sudo killall -HUP mDNSResponder || true
+          printf 'block return out quick proto { tcp udp } from any to { 104.16.0.0/13, 104.24.0.0/14, 172.64.0.0/13, 162.158.0.0/15, 188.114.96.0/20, 2606:4700::/32, 2a06:98c0::/29 }\n' > "$RUNNER_TEMP/pf.conf"
+          sudo pfctl -q -f "$RUNNER_TEMP/pf.conf"; sudo pfctl -q -e 2>/dev/null || true
+          sudo pfctl -s rules | tee "$OUT/seal.txt"
+          REAL=
+          for ip in $IPS; do
+            case "$ip" in [0-9]*.[0-9]*.[0-9]*.[0-9]*) REAL=1
+              if curl -sS -k -m 5 -o /dev/null --noproxy '*' --connect-to "$HOST:443:$ip:443" "https://$HOST/" 2>/dev/null; then echo "::error::막기가 샜다 — 앱을 켜지 않는다"; exit 1; fi;;
+            esac
+          done
+          test -n "$REAL" || { echo "::error::운영 주소를 못 풀어 막혔는지 확인 못 함"; exit 1; }
+          echo "막기 확인: 운영 서버의 진짜 주소로 못 나감(정상)" | tee -a "$OUT/seal.txt"
+      - name: 앱 빌드(출시와 같은 스크립트 · 비밀값 없음)
+        run: |
+          set -euo pipefail
+          CHECK_SUPABASE_ANON_KEY=fake-key-for-play-test ./scripts/build-local.sh > "$OUT/build-app.log" 2>&1 || { tail -n 60 "$OUT/build-app.log"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' dist/aing-check.app/Contents/Info.plist
+      - name: 시험 꾸러미 · 고리 도구 빌드
+        run: |
+          set -euo pipefail
+          xcodebuild build-for-testing -project qa/mac-play/MacPlay.xcodeproj -scheme CheckPlayUITests \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" > "$OUT/build-uitest.log" 2>&1 \
+            || { tail -n 60 "$OUT/build-uitest.log"; exit 1; }
+          swiftc -O qa/mac-play/player/MacPlayer.swift -o "$RUNNER_TEMP/macplayer"
+          swiftc -O qa/mac-play/player/EntryPlayer.swift -o "$RUNNER_TEMP/entryplayer"
+      - name: 권한 상태(손쉬운 사용 · 이벤트 보내기 · 화면 기록)
+        run: |
+          "$RUNNER_TEMP/macplayer" perm | tee "$OUT/perm.txt"
+          sudo automationmodetool enable-automationmode-without-authentication 2>&1 | tee -a "$OUT/perm.txt" || true
+      - name: 첫 실행 안내 끄기(시험 기기 — 로그인 안 된 첫 실행에 저절로 뜨는 메뉴 막대 창이 게임 판을 가린다)
+        run: defaults write kingcheck check.firstRun.popoverShown -bool true
+      - name: ① 진짜 키보드 · 마우스로 한 판(XCUITest) + 화면 녹화
+        run: |
+          set +e
+          echo "게임: $PLAY_GAME"
+          if [ "$PLAY_GAME" = santa ]; then ONLY=CheckPlayUITests/SantaPlayUITests; CAP=480; else ONLY=CheckPlayUITests/TankPlayUITests; CAP=600; fi
+          # 녹화는 '글자 하나'로 멈춘다(screencapture -v). 백그라운드 셸은 SIGINT 를 무시시켜 kill -INT 로는 안 멈췄다(12-22 넷 번 다 25분).
+          # 표준 입력을 FIFO 로 주고 끝나면 글자를 보낸다. 안 멈추면 -V 한도(CAP 초)에서 저절로 끝난다.
+          FIFO="$RUNNER_TEMP/rec-play.fifo"; mkfifo "$FIFO"; exec 3<>"$FIFO"
+          screencapture -v -k -V "$CAP" "$OUT/play-screen.mov" <&3 > "$OUT/screencapture.log" 2>&1 &
+          REC=$!
+          sleep 3
+          TEST_RUNNER_CHECK_APP_PATH="$PWD/dist/aing-check.app" \
+          TEST_RUNNER_CHECK_PLAY_LOG="$OUT/play-state.jsonl" \
+            xcodebuild test-without-building -project qa/mac-play/MacPlay.xcodeproj -scheme CheckPlayUITests \
+              -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:"$ONLY" \
+              -resultBundlePath "$OUT/play.xcresult" > "$OUT/uitest.log" 2>&1
+          RC=$?
+          T0=$(date +%s); echo q >&3
+          for i in $(seq 1 20); do kill -0 "$REC" 2>/dev/null || break; sleep 1; done
+          kill -0 "$REC" 2>/dev/null && echo "녹화가 글자로 안 멈춤 — 한도까지 기다림" | tee -a "$OUT/screencapture.log"
+          wait "$REC"
+          echo "녹화 멈추는 데 $(( $(date +%s) - T0 ))초" | tee -a "$OUT/screencapture.log"
+          echo "UITEST_RC=$RC" >> "$GITHUB_ENV"
+          grep -E '^PLAY |error:|Test Case|Executed' "$OUT/uitest.log" | tail -n 80
+          ls -la "$OUT"
+      - name: ③ 화면 찍기 → 판단 → 진짜 입력 고리(앱을 직접 띄워)
+        if: always()
+        run: |
+          set +e
+          pkill -x check 2>/dev/null
+          sleep 2
+          APPBIN="$PWD/dist/aing-check.app/Contents/MacOS/check"
+          if [ "$PLAY_GAME" = santa ]; then
+            # 이기는 판: 맞아도 하트가 안 주게(--check-play-god) 두고 ← → 누르고 있기 · 스페이스로 잡는다. 이 판도 녹화한다.
+            FIFO="$RUNNER_TEMP/rec-loop.fifo"; mkfifo "$FIFO"; exec 4<>"$FIFO"
+            screencapture -v -k -V 300 "$OUT/loop-screen.mov" <&4 > "$OUT/screencapture-loop.log" 2>&1 &
+            REC=$!
+            sleep 2
+            "$APPBIN" --check-play-probe santa --check-play-god --check-play-log "$OUT/loop-state.jsonl" > "$OUT/loop-app.log" 2>&1 &
+            APP=$!
+            "$RUNNER_TEMP/macplayer" santa --log "$OUT/loop-state.jsonl" --out "$OUT/loop" --seconds 240 > "$OUT/loop.log" 2>&1
+            echo "LOOP_RC=$?" >> "$GITHUB_ENV"
+            sleep 2
+            kill "$APP" 2>/dev/null
+            echo q >&4
+            for i in $(seq 1 20); do kill -0 "$REC" 2>/dev/null || break; sleep 1; done
+            wait "$REC"
+          else
+            "$APPBIN" --check-play-probe tank --check-play-log "$OUT/loop-state.jsonl" > "$OUT/loop-app.log" 2>&1 &
+            APP=$!
+            "$RUNNER_TEMP/macplayer" loop --log "$OUT/loop-state.jsonl" --out "$OUT/loop" --seconds 150 > "$OUT/loop.log" 2>&1
+            echo "LOOP_RC=$?" >> "$GITHUB_ENV"
+            kill "$APP" 2>/dev/null
+          fi
+          tail -n 5 "$OUT/loop.log"
+      - name: ④ 메뉴 막대부터 진짜 클릭으로 들어가 한 판씩(오른쪽 줄 [산타] · 상점 [도전])
+        if: always()
+        run: |
+          set +e
+          [ "$PLAY_GAME" = santa ] || exit 0
+          APPBIN="$PWD/dist/aing-check.app/Contents/MacOS/check"
+          ENTRY_RC=0
+          for ENTRY in rail shop; do
+            pkill -x check 2>/dev/null; sleep 2
+            D="$OUT/entry-$ENTRY"; mkdir -p "$D"
+            screencapture -v -k -V 170 "$D/screen.mov" > "$D/screencapture.log" 2>&1 < /dev/null & REC=$!
+            sleep 2
+            "$APPBIN" --check-play-probe santa --check-play-entry --check-play-god --check-play-log "$D/state.jsonl" > "$D/app.log" 2>&1 &
+            APP=$!
+            "$RUNNER_TEMP/entryplayer" --pid "$APP" --entry "$ENTRY" --log "$D/state.jsonl" --out "$D" > "$D/entry.log" 2>&1
+            A=$?
+            B=9
+            if [ "$A" = 0 ]; then
+              "$RUNNER_TEMP/macplayer" santa --log "$D/state.jsonl" --out "$D/round" --seconds 130 > "$D/round.log" 2>&1
+              B=$?
+            fi
+            sleep 1
+            kill "$APP" 2>/dev/null
+            wait "$REC"
+            echo "들어가기 $ENTRY: 클릭 $A · 한 판 $B" | tee -a "$OUT/entry-result.txt"
+            tail -n 3 "$D/entry.log"; tail -n 1 "$D/round.log" 2>/dev/null
+            [ "$A" = 0 ] && [ "$B" = 0 ] || ENTRY_RC=1
+          done
+          echo "ENTRY_RC=$ENTRY_RC" >> "$GITHUB_ENV"
+      - name: 시험 화면 꺼내기
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path "$OUT/play.xcresult" --output-path "$OUT/attachments" > /dev/null 2>&1 \
+            || echo "첨부 꺼내기 실패 — xcresult 를 그대로 올린다"
+          ls "$OUT/attachments" 2>/dev/null | head -n 5
+          du -sh "$OUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac-play-${{ github.run_id }}
+          path: ${{ runner.temp }}/play-out
+          retention-days: 7
+          if-no-files-found: warn
+      - name: 결과
+        if: always()
+        run: |
+          echo "UI 시험: ${UITEST_RC:-없음} · 고리: ${LOOP_RC:-없음}"
+          echo "들어가기(메뉴 막대부터): ${ENTRY_RC:-해당 없음}"
+          test "${UITEST_RC:-1}" = 0 && test "${LOOP_RC:-1}" = 0
+          if [ "$PLAY_GAME" = santa ]; then test "${ENTRY_RC:-1}" = 0; fi

@@ -83,6 +83,8 @@ extension WorkTimerStore {
 
     /// 시작(`event_boss_start`). 실패 낱말은 웹이 아는 넷 + net 으로 접는다(`SantaBossWire.startFailureStatus`).
     func santaBossStart() async -> SantaBossStartResult {
+        // 클라우드 맥 실제 조작 시험(`--check-play-probe santa`)에서만 — 서버 대신 시험 문이 답한다(맥 앱스토어 판 · 평소엔 nil).
+        if let fake = CheckPlaySanta.fakeStart() { return fake }
         guard session != nil else { return SantaBossStartResult(ok: false, status: "net", token: nil, tries: nil, owned: nil) }
         let protocolNumber = shopProtocolVersion
         do {
@@ -105,6 +107,7 @@ extension WorkTimerStore {
     /// 잡기(`event_boss_clear`). 망 오류면 **같은 표로** 두 번까지 다시 보낸다(1초 · 3초 — `SantaBoss.clearRetryDelays`).
     /// 첫 답이 유실된 뒤의 재시도는 `bad_token` 이지만 상태의 owned 가 참이다 — 웹이 owned 로 '잡았어요'를 가린다(BRIDGE §4-2).
     func santaBossClear(token: String, stats: [String: Int]) async -> (status: String, owned: Bool) {
+        if let fake = CheckPlaySanta.fakeClear(token: token, stats: stats) { return fake }
         let protocolNumber = shopProtocolVersion
         var attempt = 0
         while true {

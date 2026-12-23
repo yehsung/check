@@ -12,6 +12,14 @@ aing-check 를 사용자에게 배포하는 경로는 세 가지입니다. 셋 �
 >
 > Cask 템플릿 `packaging/homebrew/aing-check.rb` 의 `url` 은 `__GH_OWNER__` 자리표시자를 쓰고(`homepage` 는 공식 페이지 `https://aing-check.com`(2026-12-17 부터 · 옛 주소는 새 주소로 넘어간다)), `release-brew.sh` 가 `__VERSION__`·`__SHA256__` 과 함께 치환합니다. 공증·brew 배포는 활성 상태입니다 — Developer ID 서명 + 공증 프로파일은 키체인 `check-notary`, 산출 앱은 유니버설(arm64+x86_64)입니다.
 
+## 공개될 글 훑기
+
+공개 저장소로 미는 커밋은 푸시 훅이 훑는다. 릴리스 노트, 홈브루 저장소, 실행 기록에 올리는 파일은 훅을 거치지 않으므로 올리기 전에 같은 도구로 따로 훑는다.
+
+- `release-brew.sh` 는 사전점검에서 노트와 Cask 를, tap 을 밀기 직전에 바뀐 내용과 커밋 글을 훑는다. 걸리거나 훑지 못하면 멈춘다.
+- 손으로 올리는 파일(실행 기록, 릴리스 글 고치기)은 `/usr/bin/python3 -I "$(git rev-parse --path-format=absolute --git-common-dir)/push-guard/scan-text.py" <파일>` 이 0 으로 끝날 때만 올린다.
+- 그림 속 글자는 훑지 못한다. 사람이 본다. 시험 자료에 쓰는 이름과 번호는 [test-data.md](test-data.md)를 따른다.
+
 ## 구성 요소
 
 | 이름 | 역할 |

@@ -597,6 +597,28 @@ func santaStart(log: String) -> Int32 {
     return 1
 }
 
+/// 창을 연 뒤 정한 때에 스페이스를 한 번만 누른다 — 첫 화면이 보이기 전에 누른 것이 판을 시작시키는지 본다(화면에 보인 때는 녹화로 견준다).
+func santaEarly(log: String, delay: Double) -> Int32 {
+    let end = Date().addingTimeInterval(40)
+    var pressed = false
+    while Date() < end {
+        let text = (try? String(contentsOfFile: log, encoding: .utf8)) ?? ""
+        if !pressed, let line = text.split(separator: "\n").first(where: { $0.contains("\"event\":\"opening\"") }),
+           let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], let at = object["at"] as? Double {
+            usleep(UInt32(max(0, at + delay - Date().timeIntervalSince1970) * 1_000_000))
+            let source = CGEventSource(stateID: .hidSystemState)
+            post(CGEvent(keyboardEventSource: source, virtualKey: 49, keyDown: true))
+            post(CGEvent(keyboardEventSource: source, virtualKey: 49, keyDown: false))
+            print("space \(Date().timeIntervalSince1970) delay \(delay)")
+            pressed = true
+        }
+        if pressed, text.contains("\"event\":\"timing\"") { return 0 }
+        usleep(5_000)
+    }
+    print(pressed ? "장면 시각이 안 옴" : "창이 안 열림")
+    return 1
+}
+
 // MARK: 진입
 
 let args = Array(CommandLine.arguments.dropFirst())
@@ -618,6 +640,9 @@ case "santa":
 case "fair":
     guard let log = flag("--log", args), let out = flag("--out", args) else { exit(64) }
     exit(santaFair(log: log, out: out, rounds: Int(flag("--rounds", args) ?? "") ?? 3, seconds: Double(flag("--seconds", args) ?? "") ?? 320))
+case "early":
+    guard let log = flag("--log", args), let delay = Double(flag("--delay", args) ?? "") else { exit(64) }
+    exit(santaEarly(log: log, delay: delay))
 case "start":
     guard let log = flag("--log", args) else { exit(64) }
     exit(santaStart(log: log))

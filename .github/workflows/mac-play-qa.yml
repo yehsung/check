@@ -178,7 +178,23 @@ jobs:
             kill "$APP" 2>/dev/null; wait "$APP" 2>/dev/null; sleep 1
           done
           wait "$REC"
-          echo "못 잰 것 $START_BAD / 32" | tee "$OUT/start-result.txt"
+          # 첫 화면 앞에 누르기: 창을 연 뒤 0.2~2.3초에 스페이스 한 번. 고침 끔 · 켬 여덟 번씩.
+          E="$OUT/early"; mkdir -p "$E"; date +%s > "$E/rec-start.txt"
+          screencapture -v -k -V 260 "$E/screen.mov" > "$E/screencapture.log" 2>&1 < /dev/null & REC=$!
+          sleep 3
+          for d in 0.2 0.5 0.8 1.1 1.4 1.7 2.0 2.3; do
+            for W in 0 1; do
+              [ "$W" = 0 ] && FLAG=--check-play-no-warm || FLAG=
+              L="$E/run-$d-warm$W.jsonl"
+              "$PWD/dist/aing-check.app/Contents/MacOS/check" --check-play-probe santa --check-play-god --check-play-cursor-fix --check-play-start --check-play-early $FLAG --check-play-log "$L" > /dev/null 2>&1 &
+              APP=$!
+              echo "== $d warm$W" >> "$E/player.log"
+              "$RUNNER_TEMP/macplayer" early --log "$L" --delay "$d" >> "$E/player.log" 2>&1 || START_BAD=$((START_BAD+1))
+              kill "$APP" 2>/dev/null; wait "$APP" 2>/dev/null; sleep 1
+            done
+          done
+          wait "$REC"
+          echo "못 잰 것 $START_BAD / 48" | tee "$OUT/start-result.txt"
           echo "START_BAD=$START_BAD" >> "$GITHUB_ENV"
       - name: ① 진짜 키보드 · 마우스로 한 판(XCUITest) + 화면 녹화
         if: ${{ !contains(github.ref_name, 'hover') }}

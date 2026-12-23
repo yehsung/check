@@ -31,10 +31,12 @@ enum CheckPlaySanta {
     /// 앱을 새로 띄워 첫 화면과 처음 시작의 멎음을 재는 시험(12-24) — 페이지에 장면 시각을 적는 글을 넣고, 판이 2초 돈 뒤 한 번 꺼낸다.
     static let startTiming = ProcessInfo.processInfo.arguments.contains("--check-play-start")
     static let noWarm = ProcessInfo.processInfo.arguments.contains("--check-play-no-warm")
+    private static let early = ProcessInfo.processInfo.arguments.contains("--check-play-early")
     private static var timingSent = false
     private static let warmText = "if(!cfg.touch){live=false;warm();}"
     private static let recorder = """
-    <script>(()=>{const r=window.__rt={load:Date.now(),f:[],p:[],down:[]};let last='';\
+    <script>(()=>{const r=window.__rt={load:Date.now(),f:[],p:[],down:[],key:[]};let last='';\
+    window.addEventListener('keydown',e=>{r.key.push([Date.now(),Math.round(performance.timeOrigin+e.timeStamp),window.__xg?__xg.st().phase:'none']);},true);\
     window.addEventListener('pointerdown',()=>{r.down.push(Date.now());},true);\
     const loop=()=>{const now=Date.now();if(r.f.length<3000)r.f.push(now);let q='none';try{q=window.__xg?__xg.st().phase:'none';}catch(_){}\
     if(q!==last){last=q;r.p.push([q,now]);}requestAnimationFrame(loop);};requestAnimationFrame(loop);})();</script>
@@ -277,7 +279,8 @@ enum CheckPlaySanta {
                 + " warn=\((o["warn"] as? [NSNumber] ?? []).map { $0.stringValue }.joined(separator: ",")) ebs=\(shots.joined(separator: ";"))"
         }
         if hover { state += await hoverFields(web: web, window: window) }
-        if startTiming, !timingSent, phase == "play", n("ft") > 2 {
+        // 이르게 누른 판(--check-play-early)은 시작되지 않는 것이 맞아서, 첫 화면이 4초 돈 때에도 꺼낸다.
+        if startTiming, !timingSent, (phase == "play" && n("ft") > 2) || (early && phase == "ready" && n("clk") > 4) {
             timingSent = true
             if let text = try? await web.evaluateJavaScript("JSON.stringify(window.__rt||{})") as? String { CheckPlayProbe.write(["event": "timing", "rt": text]) }
         }

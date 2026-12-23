@@ -149,6 +149,7 @@ enum CheckPlaySanta {
     private static let hoverScript = """
     JSON.stringify((function(){if(!window.__xg)return {};if(!window.__hv){window.__hv={n:0,x:-1,y:-1,f:0};\
     window.addEventListener('pointermove',function(e){if(e.isTrusted){__hv.n++;__hv.x=e.clientX;__hv.y=e.clientY;}else{__hv.f++;}},true);}\
+    var s=__xg.st();if(s.phase==='play'&&s.hp<s.max*0.5)__xg.setHp(s.max);\
     return {n:__hv.n,x:__hv.x,y:__hv.y,f:__hv.f,ptr:__xg.ptr()};})())
     """
 

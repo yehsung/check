@@ -53,13 +53,15 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
         // 시험 문(산타)에서는 고침을 켜라고 할 때만 — 끄고 · 켜고를 견준다. 출시 코드에는 이 줄이 없다.
         if CheckPlayProbe.isSanta, !CheckPlaySanta.cursorFix { return }
         settle = SantaBossCursorSettle()
+        // 지금 자리를 먼저 외운다 — 창을 열자마자 앱이 멎은 사이에 들어온 커서도 '움직였다'로 안다.
+        _ = settle.sample(NSEvent.mouseLocation, onGame: false)
         let timer = Timer(timeInterval: SantaBossCursorSettle.interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let window = self.window, NSEvent.pressedMouseButtons == 0 else { return }
                 let point = NSEvent.mouseLocation
                 // 창 밖에 있을 때도 자리는 외운다 — 그래야 창에 처음 들어온 것을 '움직였다'로 안다.
                 let onGame = window.isKeyWindow && NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == window.windowNumber
-                self.cursorSeen(at: point, onGame: onGame, keyAfterMouse: SantaBossCursorSettle.keyPressedAfterMouse())
+                self.cursorSeen(at: point, onGame: onGame)
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -67,8 +69,8 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
     }
 
     /// 커서를 한 번 봤다(화면 좌표). 움직이다 멎었고 판 위에 있으면 그 자리를 게임에 넣는다.
-    func cursorSeen(at screenPoint: NSPoint, onGame: Bool = true, keyAfterMouse: Bool) {
-        guard settle.sample(screenPoint, keyAfterMouse: keyAfterMouse), onGame, let window, let web = webView else { return }
+    func cursorSeen(at screenPoint: NSPoint, onGame: Bool = true) {
+        guard settle.sample(screenPoint, onGame: onGame), let window, let web = webView else { return }
         let p = web.convert(window.convertPoint(fromScreen: screenPoint), from: nil)
         guard web.bounds.contains(p) else { return }
         web.evaluateJavaScript(SantaBossCursorSettle.script(x: p.x, y: web.isFlipped ? p.y : web.bounds.height - p.y), completionHandler: nil)

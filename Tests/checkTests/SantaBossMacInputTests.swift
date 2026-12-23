@@ -247,19 +247,39 @@ enum SantaBossWindowTurn {
             let p = NSPoint(x: gameX * s, y: web.isFlipped ? gameY * s : web.bounds.height - gameY * s)
             return window.convertPoint(toScreen: web.convert(p, to: nil))
         }
-        controller.cursorSeen(at: screen(640, 440), keyAfterMouse: false)
-        controller.cursorSeen(at: screen(160, 330), keyAfterMouse: false)
+        controller.cursorSeen(at: screen(640, 440))
+        controller.cursorSeen(at: screen(160, 330))
         #expect(abs(SBInput.ptr(await SBInput.look(web)) - 500) < 3, "아직 움직이는 커서를 미리 넣었다")
-        controller.cursorSeen(at: screen(160, 330), keyAfterMouse: false)
+        controller.cursorSeen(at: screen(160, 330))
         let settled = await SBInput.until(web, seconds: 3) { abs(SBInput.ptr($0) - 160) < 3 }
         #expect(abs(SBInput.ptr(settled) - 160) < 3, "커서가 멎었는데 아잉이의 갈 곳이 안 바뀌었다 — \(SBInput.ptr(settled))")
-        // 멎은 [던지기] 단추 위 · 판 밖 · 키를 쓴 뒤에는 끌지 않는다
-        for (x, y, key) in [(skill[0].doubleValue, skill[1].doubleValue, false), (400.0, 460.0, false), (600.0, 300.0, true)] {
-            controller.cursorSeen(at: screen(x, y), keyAfterMouse: key)
-            controller.cursorSeen(at: screen(x, y), keyAfterMouse: key)
+        // 멎은 [던지기] 단추 위 · 판 밖에서는 끌지 않는다
+        for (x, y) in [(skill[0].doubleValue, skill[1].doubleValue), (400.0, 460.0)] {
+            controller.cursorSeen(at: screen(x, y))
+            controller.cursorSeen(at: screen(x, y))
         }
-        _ = await SBInput.js(web, "0")
-        #expect(abs(SBInput.ptr(await SBInput.look(web)) - 160) < 3, "단추 위 · 판 밖 · 키를 쓴 뒤의 커서가 아잉이를 끌었다")
+        #expect(abs(SBInput.ptr(await SBInput.look(web)) - 160) < 3, "단추 위 · 판 밖의 커서가 아잉이를 끌었다")
+        // 스페이스(던지기)를 누른 뒤에도 멎은 자리로 간다(입력 연결 검토 12-23)
+        controller.cursorSeen(at: screen(600, 300))
+        SBInput.key(window, code: 49, chars: " ", down: true)
+        SBInput.key(window, code: 49, chars: " ", down: false)
+        controller.cursorSeen(at: screen(600, 300))
+        let thrown = await SBInput.until(web, seconds: 3) { abs(SBInput.ptr($0) - 600) < 3 }
+        #expect(abs(SBInput.ptr(thrown) - 600) < 3, "스페이스로 던지자 멎은 자리를 안 넣었다 — \(SBInput.ptr(thrown))")
+        // 창이 앞이 아닐 때 멎은 자리는 남겨 두었다가 앞에 오면 넣는다
+        controller.cursorSeen(at: screen(240, 300), onGame: false)
+        controller.cursorSeen(at: screen(240, 300), onGame: false)
+        #expect(abs(SBInput.ptr(await SBInput.look(web)) - 600) < 3, "앞이 아닌 창에 커서 자리를 넣었다")
+        controller.cursorSeen(at: screen(240, 300))
+        let front = await SBInput.until(web, seconds: 3) { abs(SBInput.ptr($0) - 240) < 3 }
+        #expect(abs(SBInput.ptr(front) - 240) < 3, "창이 다시 앞에 왔는데 멎은 자리를 안 넣었다 — \(SBInput.ptr(front))")
+        // 옮기는 키(→)를 쓴 뒤에는 끌지 않는다 — 게임이 갈 곳을 비운다
+        SBInput.key(window, code: 124, chars: arrow, down: true)
+        _ = await SBInput.js(web, "for(let i=0;i<3;i++){if(__xg.paused())__xg.act();__xg.step(1/60);}0")
+        SBInput.key(window, code: 124, chars: arrow, down: false)
+        controller.cursorSeen(at: screen(700, 300))
+        controller.cursorSeen(at: screen(700, 300))
+        #expect(await SBInput.js(web, "__xg.ptr()===null") as? Bool == true, "옮기는 키를 쓴 뒤의 커서가 아잉이를 끌었다")
 
         // 4) 창이 키를 잃으면 판이 멈추고(앱 → 웹 pause), 스페이스로 이어 한다(던지지 않음)
         _ = await SBInput.js(web, "__xg.step(0.3);0")
@@ -328,15 +348,16 @@ enum SantaBossWindowTurn {
 @Suite struct SantaBossCursorSettleTests {
     @Test("커서가 멎으면 한 번만 — 처음 본 자리 · 움직이는 중 · 이미 알린 자리는 안 알린다")
     func settlesOnce() {
-        var s = SantaBossCursorSettle()
         let a = CGPoint(x: 10, y: 10), b = CGPoint(x: 90, y: 10)
-        #expect(!s.sample(a, keyAfterMouse: false))
-        #expect(!s.sample(a, keyAfterMouse: false), "가만히 있던 커서를 알렸다")
-        #expect(!s.sample(b, keyAfterMouse: false), "움직이는 중에 알렸다")
-        #expect(s.sample(b, keyAfterMouse: false), "멎은 자리를 안 알렸다")
-        #expect(!s.sample(b, keyAfterMouse: false), "같은 자리를 두 번 알렸다")
-        #expect(!s.sample(a, keyAfterMouse: false))
-        #expect(!s.sample(a, keyAfterMouse: true), "키를 쓴 뒤인데 알렸다")
-        #expect(!s.sample(a, keyAfterMouse: false), "넘긴 자리를 나중에 다시 알렸다")
+        let seen: [(point: CGPoint, onGame: Bool, tell: Bool, why: String)] = [
+            (a, true, false, "처음 본 자리"), (a, true, false, "가만히 있던 커서"),
+            (b, true, false, "움직이는 중"), (b, true, true, "멎은 자리"), (b, true, false, "이미 알린 자리"),
+            (a, false, false, "창 밖에서 움직이는 중"), (a, false, false, "창 밖에서 멎음"), (a, true, true, "창이 다시 앞에 옴"), (a, true, false, "다시 알린 뒤"),
+        ]
+        var settle = SantaBossCursorSettle()
+        for step in seen {
+            let told = settle.sample(step.point, onGame: step.onGame)
+            #expect(told == step.tell, "\(step.why): \(told ? "알렸다" : "안 알렸다")")
+        }
     }
 }

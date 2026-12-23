@@ -466,7 +466,8 @@ func santaFair(log: String, out: String, rounds: Int, seconds: Double) -> Int32 
 // MARK: 산타 — 커서를 창에 넣고 멈추기만 되풀이(12-23)
 //
 // 커서를 창 밖(아래)에 두었다가 판 안 한 자리로 보내고 멈춘다. 게임의 갈 곳(ptr)이 그 자리가 됐는지 본다.
-//   보내는 법 셋: jump(이벤트 하나) · cross(시험 도구처럼 0.03초에 네 점) · hand(사람 손처럼 0.3초에 서른 점)
+//   보내는 법 다섯: jump(이벤트 하나) · cross(시험 도구처럼 0.03초에 네 점) · hand(사람 손처럼 0.3초에 서른 점)
+//     · inside(이미 판 안에 있던 커서를 네 점으로) · space(cross 뒤 바로 스페이스로 던짐)
 //   멎음 셋: none · main(앱이 1.1초) · web(게임 화면이 1.1초) — 커서는 멎어 있는 동안 들어온다.
 // 안 되면 1.5초 더 기다려 보고, 2pt 만 더 움직여 풀리는지 따로 적는다. 끝 줄에 갈래마다 몇 번 가운데 몇 번 안 됐는지 적는다.
 func santaHover(log: String, out: String, trials: Int, seconds: Double) -> Int32 {
@@ -504,7 +505,7 @@ func santaHover(log: String, out: String, trials: Int, seconds: Double) -> Int32
     let outside = CGPoint(x: rect.maxX - 40, y: rect.maxY + 60)
     outer: for _ in 0..<trials {
         for stall in ["none", "main", "web"] {
-            for way in ["jump", "cross", "hand"] {
+            for way in ["jump", "cross", "hand", "inside", "space"] {
                 guard Date() < deadline else { broke = "시간이 다 됨"; break outer }
                 moveMouse(outside)
                 pause(0.35)
@@ -514,6 +515,15 @@ func santaHover(log: String, out: String, trials: Int, seconds: Double) -> Int32
                 id += 1
                 let x = id % 2 == 0 ? 192.0 : 700.0, y = 396.0
                 let target = CGPoint(x: rect.minX + x, y: rect.minY + y)
+                // inside: 커서가 이미 판 안(과녁 반대쪽)에 있다가 옮겨 간다. 나머지는 창 밖에서 들어온다.
+                var from = outside
+                if way == "inside" {
+                    from = CGPoint(x: rect.minX + (id % 2 == 0 ? 700 : 192), y: rect.minY + y)
+                    let t = Date().timeIntervalSince1970
+                    moveMouse(from); pause(0.12); moveMouse(CGPoint(x: from.x + 2, y: from.y))
+                    _ = wait(after: t, 1.5, { abs(num($0, "ptr") - Double(id % 2 == 0 ? 702 : 194)) <= 3 })
+                    from.x += 2
+                }
                 let hold = stall == "none" ? 0 : 1.1
                 if stall != "none" {
                     let before = Date().timeIntervalSince1970
@@ -522,12 +532,14 @@ func santaHover(log: String, out: String, trials: Int, seconds: Double) -> Int32
                     let limit = Date().addingTimeInterval(1.5)
                     while Date() < limit, let l = lastReading(log), Date().timeIntervalSince1970 - max(l.at, before) < 0.25 { usleep(10_000) }
                 }
-                let n = way == "jump" ? 1 : way == "cross" ? 4 : 30, step = way == "hand" ? 0.01 : 0.0075
+                let n = way == "jump" ? 1 : way == "hand" ? 30 : 4, step = way == "hand" ? 0.01 : 0.0075
                 for i in 1...n {
                     let k = Double(i) / Double(n)
-                    moveMouse(CGPoint(x: outside.x + (target.x - outside.x) * k, y: outside.y + (target.y - outside.y) * k))
+                    moveMouse(CGPoint(x: from.x + (target.x - from.x) * k, y: from.y + (target.y - from.y) * k))
                     if n > 1 { pause(step) }
                 }
+                // space: 멎은 사이 옮기고 손을 멈춘 채 바로 던진다(스페이스).
+                if way == "space" { pause(0.02); tapSpace() }
                 let sent = Date().timeIntervalSince1970
                 let good: (Reading) -> Bool = { abs(num($0, "ptr") - x) <= 3 }
                 let key = "\(stall)/\(way)"

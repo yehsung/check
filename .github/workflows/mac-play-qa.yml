@@ -144,7 +144,7 @@ jobs:
             sleep 2
             "$PWD/dist/aing-check.app/Contents/MacOS/check" --check-play-probe santa --check-play-hover --check-play-god $FLAG --check-play-log "$D/state.jsonl" > "$D/app.log" 2>&1 &
             APP=$!
-            "$RUNNER_TEMP/macplayer" hover --log "$D/state.jsonl" --out "$D" --trials 20 --seconds 700 > "$D/hover.log" 2>&1
+            "$RUNNER_TEMP/macplayer" hover --log "$D/state.jsonl" --out "$D" --trials 20 --seconds 1100 > "$D/hover.log" 2>&1
             A=$?
             kill "$APP" 2>/dev/null; wait "$REC"; sleep 2
             TEST_RUNNER_CHECK_APP_PATH="$PWD/dist/aing-check.app" TEST_RUNNER_CHECK_PLAY_LOG="$D/ui-state.jsonl" TEST_RUNNER_CHECK_PLAY_FIX="$FIX" TEST_RUNNER_CHECK_PLAY_TRIALS=60 \

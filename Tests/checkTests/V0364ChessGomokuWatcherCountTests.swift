@@ -142,9 +142,9 @@ private let wcChessWatchID = "9a7156f6-f055-4590-ba98-f537ead0a600"
 private let wcChessWatcher = "cc000000-0000-4000-8000-0000000000c3"   // 제3자 C(관전 픽스처를 부른 사람)
 private let wcChessPlayer = "aa000000-0000-4000-8000-0000000000a1"    // 백 A(대국 픽스처를 부른 사람)
 private let wcGomokuWatchID = "0a7c0000-0000-4000-8000-00000000a7c1"
-private let wcGomokuWatcher = "544e3837-f01c-4560-b82f-4d44c269f044"  // 제3자 C
-private let wcGomokuPlayer = "3e240c02-8972-478e-a674-014f498a641b"   // 흑 B
-private let wcGomokuLobbyWatcher = "785b5732-75fe-4a71-931a-2e3f06e63505"
+private let wcGomokuWatcher = "54111111-0000-4000-8000-0000000000c3"  // 제3자 C
+private let wcGomokuPlayer = "3e111111-0000-4000-8000-0000000000b2"   // 흑 B
+private let wcGomokuLobbyWatcher = "78111111-0000-4000-8000-0000000000e5"
 
 // MARK: - ① 로비 카드 (watchers 없으면 0 · 있으면 그 값)
 

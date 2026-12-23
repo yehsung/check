@@ -71,7 +71,7 @@ package struct TeamMemberStatus: Equatable, Identifiable {
     /// 서버 `work_sessions` 에 **실재하는** 이 사람의 열린 행(id + 시작시각). 공유 셀(`activeSessionID`)이 아니다.
     ///
     /// **왜 쌍인가.** id 와 시작시각이 **같은 행에서** 와야 "그 id 가 실재한다"가 성립한다. 따로 들면
-    /// 2026-10-09 사고 상태(셀=유령 `943df952`, 열린 행=`af5db2ec`)에서 `activeSessionID != nil &&
+    /// 2026-10-09 사고 상태(셀=유령 `94111111`, 열린 행=`af111111`)에서 `activeSessionID != nil &&
     /// currentSessionStartedAt != nil` 이 **둘 다 참**이라 유령이 사실로 세탁된다 — 두 값의 출처가 다르기
     /// 때문이다(셀은 `work_statuses`, 시작시각은 `work_sessions` 열린 행들의 min). 세션 **신원**을 묻는
     /// 자리는 전부 이 값을 쓴다. `activeSessionID` 는 "서버 셀에 뭐라고 적혀 있나"를 묻는 자리에만 남는다.

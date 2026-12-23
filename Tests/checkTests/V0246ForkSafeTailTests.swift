@@ -4,8 +4,8 @@ import Testing
 @testable import CheckCore
 
 // v0.2.46 — 서버 마이그레이션 계약(20260907140000_codex_fork_safe_tail.sql): 계정 스냅샷이 있는 사용자의 로컬 Codex 증거는
-// 포크 억제 빌드(codex_diag_build ≥ 52 = v0.2.43 CodexForkTracker) 기기에서만 센다. 2026-09-07 abto.app 사고(메인 맥 build 51 이
-// 하루 로컬 119.2억을 올려 순위판 146억)의 서버 쪽 방어다.
+// 포크 억제 빌드(codex_diag_build ≥ 52 = v0.2.43 CodexForkTracker) 기기에서만 센다. 옛 빌드 맥 한 대가
+// 부푼 로컬을 올려 순위판이 부푼 사고의 서버 쪽 방어다.
 //
 // 클라 `CodexEffectiveRule.month/day` 는 **자기 기기**(항상 현재 빌드 = 포크 안전) 의 로컬만 계정과 합치므로 이 게이트가 필요 없다 —
 // 변경하지 않는다. 게이트는 여러 기기의 로컬이 섞이는 서버 산식에만 있다.
@@ -57,7 +57,7 @@ func migrationContractCodexForkSafeTail() throws {
             "축소율 r 의 모집단이 꼬리(fork_safe)와 다르다")
     #expect(boardBody.contains("then least(d.today_total, coalesce(tc.claude_total, 0))"),
             "비안전 기기의 today 가 Claude 몫으로 잘리지 않는다")
-    #expect(!boardBody.contains("p.app_build"), "게이트는 프로필의 빌드(마지막 기기가 쓴 값)가 아니라 기기 행의 빌드여야 한다 — abto.app 은 프로필 54 · 메인 기기 51")
+    #expect(!boardBody.contains("p.app_build"), "게이트는 프로필의 빌드(마지막 기기가 쓴 값)가 아니라 기기 행의 빌드여야 한다 — 프로필과 기기 행이 다를 수 있다")
 
     // (ii) 꼬리·차분·미로그인이 전 기기 합(local_all/local_online/local_offline)을 쓰지 않는다.
     #expect(!boardBody.contains("x.local_all)"), "꼬리가 아직 전 기기 합을 쓴다 — 구빌드 로컬이 증거로 남는다")
@@ -85,7 +85,7 @@ func migrationContractCodexForkSafeTail() throws {
     #expect(boardBody.contains("(e.claude_total + e.codex_effective)::bigint as total"))
 
     // (iii-2) today_total 도 행 단위 선택(prefer_device)을 따른다. 종전 greatest(기기, 옛 표)는 구클라(≤ v0.2.42)가 옛 표에 쓴 같은 today 로
-    //         게이트를 우회했다(2026-09-07 abto: 월 합계 33.7억으로 잡힌 뒤에도 today 12,087,339,006 그대로 — 하네스 재현).
+    //         게이트를 우회했다(2026-09-07: 월 합계는 바로잡힌 뒤에도 today 는 부푼 값 그대로 — 하네스 재현).
     #expect(boardBody.contains("coalesce(case when prefer_device then d_today_total else g_today_total end, 0)::bigint as today_total"),
             "today_total 이 prefer_device 를 따르지 않는다")
     #expect(!boardBody.contains("greatest(coalesce(d_today_total"), "today_total 이 아직 두 출처의 큰 쪽이다 — 옛 표 today 로 게이트가 우회된다")

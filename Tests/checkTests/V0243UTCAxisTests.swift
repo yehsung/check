@@ -7,7 +7,7 @@ import Testing
 //
 // 배경: 계정 버킷(`account/usage/read` dailyUsageBuckets)은 UTC 날짜 키다. 로컬 일별 맵은 KST 날짜 키였고, 산식의 꼬리
 // (`day > lastDay`)와 마지막 날 차분을 **같은 문자열 키**로 견주면 KST 0~9시 몫이 전날 UTC 버킷과 겹쳐 항상 더해진다
-// (운영자 5월: UTC 정렬 오차 0.1M vs KST 키 28.6M(37%); 조영서 +41% 실례). 그래서 스캐너가 이벤트 timestamp 의 UTC 날짜로도
+// (UTC 로 맞추면 거의 없던 오차가 KST 키로는 크게 벌어진다). 그래서 스캐너가 이벤트 timestamp 의 UTC 날짜로도
 // 델타를 쌓고(`CodexFileProgress.dayContribUTC` → `TokenUsageMonthly.codexDailyUTC`), 일별 표에 `codex_utc_total` 로 올리며,
 // 규칙 호출측(내 박스·잔디 병합)은 UTC 맵을 쓴다. KST 맵(`codexDaily`)과 `todayTotal` 은 그대로다.
 //

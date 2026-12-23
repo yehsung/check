@@ -18,7 +18,7 @@ import Testing
 
     static let teamMine = """
     {"status":"ok","mode":"group","teams":[
-     {"team_id":"g-soma","name":"소마 15기","role":"member","visibility":"private","join_policy":"open","admin_managed":true,
+     {"team_id":"g-soma","name":"호두 연구소","role":"member","visibility":"private","join_policy":"open","admin_managed":true,
       "member_count":79,"weekly_goal_hours":30,"prefs":{"show_work":true,"notify_muted":true,"chat_muted":false,"celebrate":true},
       "pending_requests":0,"chat_unread":5},
      {"team_id":"g-w","name":"주말 스터디","role":"owner","visibility":"public","join_policy":"approval","admin_managed":false,

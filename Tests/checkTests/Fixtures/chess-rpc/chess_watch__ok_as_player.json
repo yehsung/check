@@ -99,14 +99,14 @@
     "user_id": "bb000000-0000-4000-8000-0000000000b2",
     "character": "shiba",
     "avatar_url": null,
-    "display_name": "체스지유"
+    "display_name": "체스호랑"
   },
   "white_user": {
     "center": null,
     "user_id": "aa000000-0000-4000-8000-0000000000a1",
     "character": "fox",
     "avatar_url": null,
-    "display_name": "체스예은"
+    "display_name": "체스다람"
   },
   "server_now_ms": 1791182749436
 }

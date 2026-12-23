@@ -18,6 +18,8 @@ package enum SantaBossCopy {
     package static let subtitle = "잡으면 내 캐릭터가 돼요"
     package static let subtitleOwned = "이미 잡았어요"
     package static let play = "도전"
+    /// 맥 팝오버 오른쪽 줄의 칸 이름(64pt 칸이라 짧게).
+    package static let railLabel = "산타"
     /// 잠긴 산타 칸(능력 번호 15 — 상점 · 고르기) 자물쇠 옆 짧은 줄 · 누를 때 안내.
     package static let lockedCaption = "산타 보스전"
     package static let lockedHint = "산타 보스를 잡으면 받아요"

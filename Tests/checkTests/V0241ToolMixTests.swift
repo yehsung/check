@@ -30,7 +30,7 @@ func compactKoreanAbbreviatesOnlyAboveTheManAndEokBoundaries() {
     // 억 경계: 99,999,999 는 아직 만이고 100,000,000 부터 억이다(경계는 >= 100_000_000).
     #expect(TokenNumberFormatter.compactKorean(99_990_000) == "9,999만")
     #expect(TokenNumberFormatter.compactKorean(100_000_000) == "1억")
-    // 억 단위는 소수 첫째 자리까지. 이슈에 나온 실측값(196.5896…억)이 196.6억으로 반올림된다.
+    // 억 단위는 소수 첫째 자리까지. 예: 196.5896…억이 196.6억으로 반올림된다.
     #expect(TokenNumberFormatter.compactKorean(19_658_964_272) == "196.6억")
     #expect(TokenNumberFormatter.compactKorean(640_000_000) == "6.4억")
     // 소수 첫째 자리가 0 이면 소수를 뗀다 — "200.0억" 은 좁은 캡션에서 두 글자를 헛되이 먹는다.

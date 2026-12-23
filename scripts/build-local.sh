@@ -139,6 +139,11 @@ if [[ ! -s "$SANTA_HTML" ]] || ! grep -q "window.SantaBoss=" "$SANTA_HTML"; then
   echo "error: 산타 보스전 게임 파일이 앱에 없다: $SANTA_HTML" >&2
   exit 1
 fi
+# 맥은 맥용 파일이다(0.4.12). 폰용 파일이 이름이 같아 바뀌어 들어가면 겉으로는 안 보이고 마우스 · 키보드만 옛 빠르기로 돈다.
+if ! grep -qF "pl.vx=Math.max(-SPD,Math.min(SPD,pl.vx))" "$SANTA_HTML" || ! grep -qF "const SPD=240;" "$SANTA_HTML"; then
+  echo "error: 앱에 든 산타 보스전 파일이 맥용(빠르기 240)이 아니다: $SANTA_HTML" >&2
+  exit 1
+fi
 
 if [[ -n "${CHECK_SUPABASE_ANON_KEY:-}" ]]; then
   CONFIG_PLIST="$RES_DIR/CheckConfig.plist"
@@ -167,9 +172,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.4.11</string>
+  <string>0.4.12</string>
   <key>CFBundleVersion</key>
-  <string>155</string>
+  <string>156</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>LSUIElement</key>

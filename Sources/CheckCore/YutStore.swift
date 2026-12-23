@@ -98,15 +98,29 @@ package nonisolated struct YutMoveOutcomeSummary: Equatable, Sendable {
     package var bonus: Bool
 }
 
+/// 자리 카드에 잠깐 뜨는 이모지 하나.
+package struct YutReactionBubble: Equatable, Sendable {
+    package let id: Int
+    package let face: String
+}
+
 @MainActor
 @Observable
 package final class YutStore {
     @ObservationIgnored package weak var host: (any YutStoreHost)?
 
     package internal(set) var lobby: YutLobbyResponse?
-    package private(set) var match: YutMatchState?
-    package internal(set) var practice: YutPracticeSession?
+    package private(set) var match: YutMatchState? { didSet { syncMatchPlayback() } }
+    package internal(set) var practice: YutPracticeSession? { didSet { syncPracticePlayback() } }
+    /// 화면이 보여 주는 판과 움직임(한 번에 하나씩 — `YutPlayback`). 화면은 `table` · `playing` 만 읽는다.
+    package internal(set) var playback = YutPlayback()
+    /// 재생기에 이미 넣은 서버 사건 번호.
+    @ObservationIgnored private var playedSeq = 0
     package internal(set) var ranking: YutRankingResponse?
+    /// 자리마다 지금 떠 있는 이모지(`reactionBubble(side:in:)` 로 읽는다). 새로 오면 갈아 끼우고 `reactionShowSeconds` 뒤 걷는다.
+    private var reactionBubbles: [Int: YutReactionBubble] = [:]
+    /// 이모지를 지금 보낼 수 있나 — 서버가 2초 안의 두 번째를 안 받으므로 그동안 단추를 흐리게 끈다.
+    package private(set) var canReact = true
     package internal(set) var notice: String?
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
     package var gameBlockHook: GameBlockHook?
@@ -135,9 +149,20 @@ package final class YutStore {
     // 시험이 바꾸는 박자.
     @ObservationIgnored package var pollStepSeconds: Double = 2
     @ObservationIgnored package var lobbyPollSeconds: Double = 20
-    @ObservationIgnored package var practiceDelaySeconds: Double = 0.9
+    /// 컴퓨터가 앞 움직임이 **다 끝난 뒤** 쉬는 짧은 사이(움직임 시간은 여기 없다 — 재생기가 잰다).
+    @ObservationIgnored package var practiceDelaySeconds: Double = 0.35
     @ObservationIgnored package var practiceRoll: () -> Int = { Int.random(in: 0..<16) }
     @ObservationIgnored package var clock: () -> Date = { Date() }
+    /// 움직임 재생 시계 — 뒤로 가지 않는 단조 시계(초). 벽시계로 재면 기기 시각이 뒤로 바뀌거나 멈춘 동안 움직임이 안 끝나 판이 선다
+    /// (12-22 시뮬레이터 · 에뮬레이터 손가락 한 판에서 잡음 — 데모 · 계측 앱은 벽시계를 세워 둔다).
+    @ObservationIgnored package var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    package var playNow: Date { Date(timeIntervalSinceReferenceDate: uptime()) }
+    /// 이모지가 떠 있는 시간.
+    @ObservationIgnored package var reactionShowSeconds: Double = 2.5
+    /// 서버 쿨다운(2초)에 오가는 시간의 흔들림을 더한 값 — 딱 2초면 두 번째가 서버에서 버려질 수 있다.
+    @ObservationIgnored package var reactionCooldownSeconds: Double = 2.3
+    /// 처음 볼 때 이보다 오래된 이모지는 안 띄운다(서버는 최근 10초를 싣는다 — 늦게 연 화면에 지난 것이 뜨지 않게).
+    package nonisolated static let reactionStaleSeconds: Double = 6
 
     @ObservationIgnored var resetGeneration = 0
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -149,6 +174,9 @@ package final class YutStore {
     @ObservationIgnored private var announcedMatchIDs: Set<String> = []
     @ObservationIgnored private var lastLobbyAt: Date?
     @ObservationIgnored private var inviteExpiryTask: Task<Void, Never>?
+    @ObservationIgnored private var reactionMatchID: String?
+    @ObservationIgnored private var seenReactions: Set<String> = []
+    @ObservationIgnored private var reactionSerial = 0
 
     package init() {}
 
@@ -169,8 +197,24 @@ package final class YutStore {
         return .lobby
     }
 
-    /// 지금 그릴 판(연습판이 있으면 연습판).
+    /// 지금 그릴 판 — 보이는 창이면 재생기가 보여 주는 판(움직임이 끝나야 다음 판으로 간다), 아니면 진짜 판.
     package var table: YutTable? {
+        guard let actual = actualTable else { return nil }
+        guard isWindowVisible, let shown = playback.shown, shown.matchID == actual.matchID else { return actual }
+        return shown
+    }
+
+    /// 지금 보여 주는 움직임(없으면 nil).
+    package var playing: YutPlaying? { isWindowVisible ? playback.playing : nil }
+
+    /// 결과 덮개를 띄워도 되나 — 마지막 말이 다 나간 뒤.
+    package var showsResult: Bool { table?.isFinished == true && (!isWindowVisible || playback.isIdle) }
+
+    /// 지금 누를 수 있나(줄 선 걸음이 없고 움직임이 멈췄다).
+    package var acceptsInput: Bool { !isWindowVisible || playback.acceptsInput(now: playNow) }
+
+    /// 진짜 판(연습판이 있으면 연습판) — 규칙 · 서버의 지금 값.
+    package var actualTable: YutTable? {
         if let practice { return Self.table(practice: practice) }
         guard let match, !match.isForming, !match.isClosedRoom, let game = match.gameState else { return nil }
         return Self.table(match: match, game: game)
@@ -285,15 +329,19 @@ package final class YutStore {
 
     /// 창 가림 통지(창 컨트롤러). 보이는 창에서만 뜻이 있다.
     package func windowOcclusionDidChange(visible: Bool) {
+        let was = isWindowOccluded
         isWindowOccluded = isWindowVisible && !visible
+        // 가려진 동안(폰: 앱을 나간 동안) 움직임은 멈춘다. 돌아오면 하던 것을 처음부터 — 못 본 채 지나가지 않게.
+        if isWindowOccluded { stopPlayback() } else if was { resumePlayback() }
     }
 
     package func windowDidShow() {
+        let wasPaused = !isWindowVisible || isWindowOccluded
         isWindowVisible = true
         isWindowOccluded = false
         startPolling()
         Task { await refreshAll() }
-        resumePracticeBotIfNeeded()
+        if wasPaused { resumePlayback() } else { startPlaybackIfNeeded() }
     }
 
     /// 최소화 — 폴링 · 컴퓨터만 멈춘다(판은 그대로).
@@ -483,9 +531,69 @@ package final class YutStore {
         await act { service, token in try await service.yutBack(accessToken: token, matchID: id) }
     }
 
+    // MARK: 이모지 — 누른 사람 자리 카드에 잠깐 뜬다(내 것은 누르자마자, 상대 것은 초인종 · 폴링 조회로)
+
+    /// `act` 로 보내지 않는다 — 이모지를 보내는 동안 [윷 던지기]가 꺼지면 안 된다.
     package func react(_ key: String) async {
-        guard let id = match?.id, match?.isActive == true, YutWire.reactionKeys.contains(key) else { return }
-        await act { service, token in try await service.yutReact(accessToken: token, matchID: id, key: key) }
+        guard canReact, let match, match.isActive, let seat = match.mySeat, let face = YutWire.reactionFaces[key] else { return }
+        let id = match.id
+        let generation = resetGeneration
+        canReact = false
+        Task { [weak self, reactionCooldownSeconds] in
+            try? await Task.sleep(for: .seconds(reactionCooldownSeconds))
+            guard let self, generation == self.resetGeneration else { return }
+            self.canReact = true
+        }
+        adoptReactions(matchID: id)
+        let shown = showReaction(face, seat: seat)
+        let result = await perform { service, token in try await service.yutReact(accessToken: token, matchID: id, key: key) }
+        handle(result)
+        if case .success(let response)? = result, response.status == .ok { return }
+        // 안 갔으면 내 화면에만 남겨 두지 않는다. 까닭은 안내 한 줄로 잠깐 — 차례 글을 계속 덮지 않게 걷는다.
+        if reactionBubbles[seat]?.id == shown { reactionBubbles[seat] = nil }
+        guard let failed = notice else { return }
+        Task { [weak self, reactionShowSeconds] in
+            try? await Task.sleep(for: .seconds(reactionShowSeconds))
+            guard let self, generation == self.resetGeneration, self.notice == failed else { return }
+            self.notice = nil
+        }
+    }
+
+    /// 그 편 카드에 띄울 이모지(같은 편이 둘이면 나중 것). 연습판에는 없다.
+    package func reactionBubble(side: Int, in table: YutTable) -> YutReactionBubble? {
+        guard !table.isPractice, reactionMatchID == table.matchID else { return nil }
+        return table.game.setup.seats(ofSide: side).compactMap { reactionBubbles[$0] }.max { $0.id < $1.id }
+    }
+
+    /// 서버 판에 실린 최근 이모지에서 처음 보는 상대 것만 띄운다(내 것은 누를 때 이미 띄웠다).
+    private func noteReactions(in state: YutMatchState) {
+        adoptReactions(matchID: state.id)
+        for row in (state.reactions ?? []).sorted(by: { ($0.atMs ?? 0) < ($1.atMs ?? 0) }) {
+            guard let seat = row.seatNo, seat != state.mySeat, let face = YutWire.reactionFaces[row.key],
+                  seenReactions.insert("\(seat)#\(row.key)#\(Int64(row.atMs ?? 0))").inserted else { continue }
+            if let at = row.atMs, estimatedServerNowMs - at > Self.reactionStaleSeconds * 1000 { continue }
+            showReaction(face, seat: seat)
+        }
+    }
+
+    private func adoptReactions(matchID: String) {
+        guard reactionMatchID != matchID else { return }
+        reactionMatchID = matchID
+        seenReactions = []
+        reactionBubbles = [:]
+    }
+
+    @discardableResult
+    private func showReaction(_ face: String, seat: Int) -> Int {
+        reactionSerial += 1
+        let id = reactionSerial
+        reactionBubbles[seat] = YutReactionBubble(id: id, face: face)
+        Task { [weak self, reactionShowSeconds] in
+            try? await Task.sleep(for: .seconds(reactionShowSeconds))
+            guard let self, self.reactionBubbles[seat]?.id == id else { return }
+            self.reactionBubbles[seat] = nil
+        }
+        return id
     }
 
     /// 끝난 판 화면에서 로비로.
@@ -523,7 +631,7 @@ package final class YutStore {
     /// 윷 던지기(연습판이면 로컬).
     package func throwSticks() async {
         if practice != nil { practiceThrow(); return }
-        guard let match, match.isMyTurn, match.phase == "throw" else { return }
+        guard acceptsInput, let match, match.isMyTurn, match.phase == "throw" else { return }
         let id = match.id, seq = match.seq
         await act { service, token in try await service.yutThrow(accessToken: token, matchID: id, seq: seq) }
     }
@@ -531,7 +639,7 @@ package final class YutStore {
     /// 움직임 하나(연습판이면 로컬).
     package func choose(_ move: YutMove) async {
         if practice != nil { practiceMove(move); return }
-        guard let match, match.isMyTurn, match.phase == "move" else { return }
+        guard acceptsInput, let match, match.isMyTurn, match.phase == "move" else { return }
         let id = match.id, seq = match.seq
         await act { service, token in
             try await service.yutMove(accessToken: token, matchID: id, seq: seq, result: move.result.rawValue, piece: move.piece)
@@ -551,6 +659,7 @@ package final class YutStore {
         let old = match?.id == state.id ? match : nil
         let wasFinished = old?.isFinished == true
         match = state
+        noteReactions(in: state)
         noteAttention(old: old, next: state)
         if state.isClosedRoom {
             match = nil
@@ -590,6 +699,79 @@ package final class YutStore {
         switch attention.kind {
         case .matchStarted: return true
         case .myTurn: return match.isMyTurn
+        }
+    }
+
+    // MARK: 재생 — 한 번에 한 움직임
+
+    private func syncPracticePlayback() {
+        guard practice != nil else {
+            if playback.target?.isPractice == true { playback.reset(to: nil) }
+            return
+        }
+        if let table = actualTable { feed([table]) }
+    }
+
+    private func syncMatchPlayback() {
+        guard practice == nil else { return }
+        guard let match, let table = actualTable else { playback.reset(to: nil); playedSeq = 0; return }
+        if let base = playback.target, base.matchID == table.matchID {
+            feed(YutPlayback.steps(from: base, to: table, events: match.events ?? [], after: playedSeq))
+        } else {
+            playback.reset(to: table)
+        }
+        playedSeq = match.seq
+    }
+
+    private func feed(_ tables: [YutTable]) {
+        playback.push(tables, now: playNow)
+        startPlaybackIfNeeded()
+    }
+
+    private func resumePlayback() {
+        playback.restart(now: playNow)
+        startPlaybackIfNeeded()
+    }
+
+    /// 화면이 알려 주는 '움직임 줄이기' 설정.
+    package func setReducesMotion(_ on: Bool) {
+        if playback.reducesMotion != on { playback.reducesMotion = on }
+    }
+
+    /// 화면에서 말을 골랐다 — 깔린 윷가락을 바로 걷는다.
+    package func didPickPiece() { playback.finishReading(now: playNow) }
+
+    func stopPlayback() {
+        botTask?.cancel()
+        botTask = nil
+    }
+
+    /// 재생 박자 하나 — 움직임이 끝날 때까지 기다렸다 다음 것을, 다 보여 줬으면 컴퓨터의 다음 걸음을 시작한다(이미 돌고 있으면 그대로).
+    /// 안 보이는 창은 재생하지 않는다(`practiceDelaySeconds == 0` 은 시험의 빠른 판).
+    func startPlaybackIfNeeded() {
+        guard botTask == nil, (isWindowVisible && !isWindowOccluded) || practiceDelaySeconds == 0 else { return }
+        guard !playback.isIdle || practiceBotShouldPlay else { return }
+        let generation = resetGeneration
+        botTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, generation == self.resetGeneration else { return }
+                if self.isWindowVisible, let left = self.playback.secondsLeft(now: self.playNow) {
+                    if left > 0 {
+                        try? await Task.sleep(for: .seconds(max(left, 0.005)))
+                        guard !Task.isCancelled else { return }
+                    }
+                    self.playback.advance(now: self.playNow)
+                    continue
+                }
+                guard self.practiceBotShouldPlay else { break }
+                try? await Task.sleep(for: .seconds(self.practiceDelaySeconds))
+                guard !Task.isCancelled, generation == self.resetGeneration else { return }
+                // 쉬는 사이 새 움직임이 들어왔으면 그것부터.
+                if self.isWindowVisible, !self.playback.isIdle { continue }
+                self.practiceBotStep()
+            }
+            guard !Task.isCancelled else { return }
+            self?.botTask = nil
         }
     }
 
@@ -650,10 +832,16 @@ package final class YutStore {
         isWorking = false
         updateRequired = false
         serverMissing = false
+        playback.reset(to: nil)
+        playedSeq = 0
         seenInviteIDs = []
         finishedSeen = []
         announcedMatchIDs = []
         lastLobbyAt = nil
+        reactionMatchID = nil
+        seenReactions = []
+        reactionBubbles = [:]
+        canReact = true
         isWindowOccluded = false
     }
 }

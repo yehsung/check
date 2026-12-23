@@ -21,8 +21,8 @@ PSQL = os.environ.get("HARNESS_PSQL", "/opt/homebrew/opt/postgresql@15/bin/psql"
 PORT = os.environ["HARNESS_PORT"]
 
 # 합성 계정 셋(5분 픽스처와 같은 uuid — 앱 쪽 테스트가 같은 사람으로 읽는다)
-A = "aa000000-0000-4000-8000-0000000000a1"  # 체스예은
-B = "bb000000-0000-4000-8000-0000000000b2"  # 체스지유
+A = "aa000000-0000-4000-8000-0000000000a1"  # 체스다람
+B = "bb000000-0000-4000-8000-0000000000b2"  # 체스호랑
 C = "cc000000-0000-4000-8000-0000000000c3"  # 체스관전자(한 판도 안 둔다)
 TEAM = "fa11fa11-0000-4000-8000-000000000001"
 LABEL = {A: "A", B: "B", C: "C"}
@@ -76,7 +76,7 @@ def main():
             os.remove(os.path.join(OUT, f))
     assert scalar("public.chess_initial_ms()") == "600000", "10분 마이그레이션이 올라가 있지 않다"
 
-    people = [(A, "체스예은", "fox"), (B, "체스지유", "shiba"), (C, "체스관전자", None)]
+    people = [(A, "체스다람", "fox"), (B, "체스호랑", "shiba"), (C, "체스관전자", None)]
     rows_u = ",\n".join("('%s', 'chess-fx-%s@example.invalid', jsonb_build_object('display_name', '%s'))"
                         % (uid, LABEL[uid].lower(), name) for uid, name, _ in people)
     rows_p = ",\n".join("('%s', 'chess-fx-%s@example.invalid', '%s', 96, 100, %s, false, false)"

@@ -45,18 +45,18 @@ final class AingCheckGroupPickerTests: XCTestCase {
 
     func testPickerOpensWithFiveGroups() {
         let app = launch(groups: "five")
-        let others = ["소마 15기", "새벽 커피단", "알고리즘 모각코", "독서실 메이트"]
+        let others = ["호두 연구소", "새벽 커피단", "알고리즘 모각코", "독서실 메이트"]
         assertPickerOpens(app, selected: "주말 스터디", others: others)
         // 마지막 그룹을 고르면 카드가 그 그룹으로 바뀌고 팝업이 닫힌다.
         buttons(app, label: "독서실 메이트").firstMatch.tap()
         XCTAssertTrue(buttons(app, label: "독서실 메이트").firstMatch.waitForExistence(timeout: 5), "고른 그룹으로 카드가 안 바뀌었다")
         XCTAssertFalse(buttons(app, label: "새벽 커피단").firstMatch.exists, "고른 뒤에도 팝업이 남아 있다")
         // 바뀐 카드에서 다시 열려야 한다(두 번째 열기).
-        assertPickerOpens(app, selected: "독서실 메이트", others: ["소마 15기", "주말 스터디", "새벽 커피단", "알고리즘 모각코"])
+        assertPickerOpens(app, selected: "독서실 메이트", others: ["호두 연구소", "주말 스터디", "새벽 커피단", "알고리즘 모각코"])
     }
 
     func testPickerOpensWithTwoGroups() {
         let app = launch(groups: "two")
-        assertPickerOpens(app, selected: "주말 스터디", others: ["소마 15기"])
+        assertPickerOpens(app, selected: "주말 스터디", others: ["호두 연구소"])
     }
 }

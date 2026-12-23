@@ -9,8 +9,8 @@ import Testing
 // 증상(전부 새 입력칸 `CheckTextEditor` 도입 이후):
 //   ① **자음·모음 분리**(운영자 직접): "특정 상황에서 메시지 보낼 때 한글 자음 모음이 다 분리되어서 하나씩
 //      입력됨. 아예 팝오버 창을 닫았다가 다시 돌아오면 정상 동작."
-//   ② **안내 문구와 글자가 겹친다**(기모찌 제보): "칸 안에 있는 '…입력하세요' 안내랑 글자랑 겹침, 초반에."
-//   ③ **마지막 한 글자가 사라진다**(기모찌 제보): "자꾸 뭐 쓸 때 뒤에 한 글자가 사라져요."
+//   ② **안내 문구와 글자가 겹친다**(제보): 칸을 처음 누를 때 안내 문구 위에 글자가 찍힌다.
+//   ③ **마지막 한 글자가 사라진다**(제보): 보낸 글의 끝 글자가 없다.
 //
 // ★ **이 파일이 확정된 원인이 아니라 "그 원인이 만든 값"을 잰다**는 것을 먼저 읽어라.
 //   증상 ①의 원인은 "팝오버가 앱 비활성·창 비-key 상태로 열려 입력 문맥(NSTextInputContext)이 안 켜진 것"이고,
@@ -351,7 +351,7 @@ func thePlaceholderFollowsWhatIsDrawnNotWhatIsStored() {
     #expect(CheckEditorPlaceholder.isVisible(storeText: "", editorRenderedEmpty: nil))
     #expect(!CheckEditorPlaceholder.isVisible(storeText: "안녕", editorRenderedEmpty: nil))
     // ② **조합 중** — 뷰에는 "안"이 떠 있는데 스토어는 비었다(표시 글자 구간에 textDidChange 가 안 온다).
-    //    스토어로 판정하면 안내 문구가 그 "안" 위에 겹친다 = 기모찌 제보 그 화면이다.
+    //    스토어로 판정하면 안내 문구가 그 "안" 위에 겹친다 = 제보 그 화면이다.
     #expect(!CheckEditorPlaceholder.isVisible(storeText: "", editorRenderedEmpty: false),
             "조합 중인 글자 위에 안내 문구가 겹친다")
     #expect(!CheckEditorPlaceholder.isVisible(storeText: "안녕하세", editorRenderedEmpty: false))
@@ -736,7 +736,7 @@ func theFeedbackSendButtonActionShipsTheComposingSyllable() async throws {
     // 사용자 글은 진단 아래에 붙으므로 화면이 쓰는 **같은 함수**로 되돌려 가른다.
     let parts = FeedbackDiagnostics.split(body)
     #expect(parts.body == "재현 순서요",
-            "제보 [보내기] 가 마지막 글자를 잃은 채 보냈다(= 기모찌 제보 v0.3.11): \(parts.body.debugDescription)")
+            "제보 [보내기] 가 마지막 글자를 잃은 채 보냈다(= 제보 v0.3.11): \(parts.body.debugDescription)")
 }
 
 @Test

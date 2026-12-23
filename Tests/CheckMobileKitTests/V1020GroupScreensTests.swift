@@ -43,9 +43,9 @@ import Testing
     private static func store(_ recorder: Recorder? = nil) -> GroupsStore {
         let store = GroupsStore()
         store.setVisible(true)
-        store.apply(items: [GroupChipItem(id: "g-soma", name: "소마 15기", memberCount: 79, chatUnread: 5),
+        store.apply(items: [GroupChipItem(id: "g-soma", name: "호두 연구소", memberCount: 79, chatUnread: 5),
                             GroupChipItem(id: "g-w", name: "주말 스터디", memberCount: 6, chatUnread: 3, pendingRequests: 2)],
-                    cards: [GroupCardState(groupID: "g-soma", name: "소마 15기", adminManaged: true, memberCount: 79, chatUnread: 5),
+                    cards: [GroupCardState(groupID: "g-soma", name: "호두 연구소", adminManaged: true, memberCount: 79, chatUnread: 5),
                             owner()])
         store.applyHomes([home(), GroupHomeState(groupID: "g-soma", memberLimit: nil)])
         store.applyChat(rows: [GroupChatRowState(id: "g-w", name: "주말 스터디", memberCount: 6, unread: 3)])
@@ -96,7 +96,7 @@ import Testing
         #expect(GroupsRules.leaveConfirm(member) == .member)
         #expect(GroupsRules.leaveConfirm(Self.owner(members: 6)) == .ownerMustTransfer)
         #expect(GroupsRules.leaveConfirm(Self.owner(members: 1)) == .ownerAlone)
-        let soma = GroupCardState(groupID: "s", name: "소마 15기", role: .owner, adminManaged: true, memberCount: 79)
+        let soma = GroupCardState(groupID: "s", name: "호두 연구소", role: .owner, adminManaged: true, memberCount: 79)
         #expect(GroupsRules.leaveConfirm(soma) == .adminManaged, "운영자 관리 그룹은 역할과 상관없이 소마 문구")
     }
 
@@ -196,12 +196,12 @@ import Testing
 
     @Test("나 탭: 프로필 소속 줄은 고른 그룹(+ '외 n') · 0개면 '그룹 없음' · '내 그룹' 줄은 이름들과 'n/5' · 0개면 '그룹에 들어 보세요'")
     func meTabLines() {
-        let items = [GroupChipItem(id: "a", name: "소마 15기"), GroupChipItem(id: "b", name: "주말 스터디")]
+        let items = [GroupChipItem(id: "a", name: "호두 연구소"), GroupChipItem(id: "b", name: "주말 스터디")]
         #expect(GroupsRules.meProfileLine(items: items, selectedID: "b") == "주말 스터디 외 1")
-        #expect(GroupsRules.meProfileLine(items: Array(items.prefix(1)), selectedID: "a") == "소마 15기")
-        #expect(GroupsRules.meProfileLine(items: items, selectedID: "gone") == "소마 15기 외 1", "고른 그룹이 없으면 첫 그룹")
+        #expect(GroupsRules.meProfileLine(items: Array(items.prefix(1)), selectedID: "a") == "호두 연구소")
+        #expect(GroupsRules.meProfileLine(items: items, selectedID: "gone") == "호두 연구소 외 1", "고른 그룹이 없으면 첫 그룹")
         #expect(GroupsRules.meProfileLine(items: [], selectedID: nil) == "그룹 없음")
-        #expect(GroupsRules.meRowDetail(items: items, max: 5) == "소마 15기 · 주말 스터디  2/5")
+        #expect(GroupsRules.meRowDetail(items: items, max: 5) == "호두 연구소 · 주말 스터디  2/5")
         #expect(GroupsRules.meRowDetail(items: [], max: 5) == "그룹에 들어 보세요")
     }
 

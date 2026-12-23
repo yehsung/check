@@ -214,7 +214,7 @@ func 새_RPC_응답의_center_는_화면_글자로_접혀_들어온다() throws 
     let poke = #"""
     [{"user_id":"u1","display_name":"이시험","avatar_url":null,"is_working":true,"center":"busan"},
      {"user_id":"u2","display_name":"솔","avatar_url":null,"is_working":false,"center":"seoul"},
-     {"user_id":"u3","display_name":"킹예성","avatar_url":null,"is_working":false,"center":null},
+     {"user_id":"u3","display_name":"킹도넛","avatar_url":null,"is_working":false,"center":null},
      {"user_id":"u4","display_name":"영식","avatar_url":null,"is_working":false,"center":"daejeon"}]
     """#
     let entries = try decoder.decode([PokeDirectoryRow].self, from: Data(poke.utf8))
@@ -587,7 +587,7 @@ func 센터는_순위를_가르지_않는다() {
     let people = [
         person("u1", "이시험", working: false, center: "부산"),
         person("u2", "솔", working: true, center: nil),
-        person("u3", "킹예성", working: true, center: "서울")
+        person("u3", "킹도넛", working: true, center: "서울")
     ]
     let plain = people.map { person($0.userID, $0.name, working: $0.isWorking, center: nil) }
     #expect(people.sortedForPokeDisplay(unreadPeerIDs: [], workKnown: true).map(\.userID)

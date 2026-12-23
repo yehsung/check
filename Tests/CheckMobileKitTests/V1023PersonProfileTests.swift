@@ -21,7 +21,7 @@ struct V1023PersonProfileTests {
     }
 
     static let weekend = GroupChipItem(id: "g-w", name: "주말 스터디", memberCount: 6)
-    static let soma = GroupChipItem(id: "g-soma", name: "소마 15기", memberCount: 79)
+    static let soma = GroupChipItem(id: "g-soma", name: "호두 연구소", memberCount: 79)
     static let algo = GroupChipItem(id: "g-algo", name: "알고리즘 모각코", memberCount: 31)
     static let boardNowText = "2026-09-17T05:05:00Z"
     static let boardNow = ISO8601DateFormatter().date(from: boardNowText)!
@@ -433,7 +433,7 @@ struct V1023PersonProfileTests {
         let store = GroupsStore()
         store.setVisible(true)
         store.apply(items: [weekend, soma], cards: [GroupCardState(groupID: "g-w", name: "주말 스터디", memberCount: 6),
-                                                   GroupCardState(groupID: "g-soma", name: "소마 15기", memberCount: 79)])
+                                                   GroupCardState(groupID: "g-soma", name: "호두 연구소", memberCount: 79)])
         store.applyBoard("g-w", decode(GroupBoard.self, storeBoard), at: boardNow)
         store.applyBoard("g-soma", decode(GroupBoard.self, storeBoard), at: boardNow)
         return store

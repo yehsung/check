@@ -622,7 +622,7 @@ package enum GroupsRules {
         return GroupsText.meProfileGroup(selected.name, others: items.count - 1)
     }
 
-    /// '내 그룹' 줄 오른쪽: "소마 15기 · 주말 스터디  2/5" · 0개면 "그룹에 들어 보세요".
+    /// '내 그룹' 줄 오른쪽: "호두 연구소 · 주말 스터디  2/5" · 0개면 "그룹에 들어 보세요".
     package static func meRowDetail(items: [GroupChipItem], max: Int) -> String {
         guard !items.isEmpty else { return GroupsText.meJoinPrompt }
         return items.map(\.name).joined(separator: " · ") + "  " + "\(items.count)/\(max)"

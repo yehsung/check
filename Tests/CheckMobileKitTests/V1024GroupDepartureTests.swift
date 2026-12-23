@@ -23,7 +23,7 @@ struct V1024GroupDepartureTests {
     static var somaOnly: GroupList {
         decode(GroupList.self, """
         {"status":"ok","mode":"group","teams":[
-         {"team_id":"g-soma","name":"소마 15기","role":"member","visibility":"private","join_policy":"open","admin_managed":true,
+         {"team_id":"g-soma","name":"호두 연구소","role":"member","visibility":"private","join_policy":"open","admin_managed":true,
           "member_count":79,"weekly_goal_hours":30,"pending_requests":0,"chat_unread":5}],"requests_out":[]}
         """)
     }

@@ -44,7 +44,7 @@ result() { echo "RESULT|$*" | tee -a "$OUT/result.txt" "$OUT/story.txt"; }
 
 # ── 도구 ──
 qa() { curl -sS -m 5 -X POST "https://$HOST/qa/$1"; }
-pid() { pgrep -f "^$APP/Contents/MacOS/|/AppTranslocation/.*/aing-check.app/Contents/MacOS/" | head -1; }
+pid() { pgrep -f "^$APP/Contents/MacOS/|/(AppTranslocation|Volumes)/.*/aing-check.app/Contents/MacOS/" | head -1; }
 gone() { for _ in $(seq 1 $(( $1 * 5 ))); do [ -z "$(pid)" ] && return 0; sleep 0.2; done; return 1; }
 ver() { [ -d "$APP" ] && echo "$(info "$APP" CFBundleShortVersionString)($(info "$APP" CFBundleVersion))"; }
 N=0
@@ -101,13 +101,26 @@ act "quit" || result "새 판 종료 단추|안 됨"; gone 10 || kill -KILL "$(p
 [ "$MODE" = brew ] && { brew list --cask --versions aing-check | tee -a "$OUT/brew.txt"; result "홈브루 기록|$(brew list --cask --versions aing-check)"; }
 fi
 
-# ── 3. 새로 받은 dmg 로 깔아 켜기 ──
-if [ "$MODE" != brew ]; then
+# ── 3. 새로 받은 dmg 로 처음 켜기 ── 두 판 × 두 길(응용 프로그램 폴더로 옮겨서 · dmg 안에서 바로)을 같은 순서로 밟아 견준다
+crashes() { find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports -name '*aing-check*' 2>/dev/null | wc -l | tr -d ' '; }
+fresh() {   # fresh <판> <주소> <app|dmg>
+  local v="$1" way="$3" name c0 rc p; [ "$way" = app ] && name="$v · 응용 프로그램 폴더" || name="$v · dmg 안에서 바로"
+  say "━━ $name"; c0=$(crashes); [ -e "$APP" ] && mv "$APP" "$T/old/$(date +%s)-f.app"
   defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false; qa reset > /dev/null
-  from_dmg "$NEW" "https://github.com/$REPO/releases/latest/download/aing-check.dmg" mark; say "새로 깖: $(ver)"
-  open -a "$APP" & sleep 2
-  if act "gatekeeper;login;start 새로 깐 판;wait 5;look 새로 깐 판;stop 새로 깐 판;quit"; then result "새로 받은 dmg 로 깔아 켜기|됨|$(ver)"; else result "새로 받은 dmg 로 깔아 켜기|안 됨|$(ver) pid $(pid)"; fi
-  [ -z "$(pid)" ] || kill -KILL "$(pid)"
+  if [ "$way" = app ]; then from_dmg "$v" "$2" mark; say "깔림 $(ver)"; open -a "$APP" & else
+    curl -fsSL --retry 3 -o "$T/v-$v.dmg" "$2"; xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$T/v-$v.dmg"
+    hdiutil attach -noautoopen -mountpoint "/Volumes/aing-check-$v" "$T/v-$v.dmg" > /dev/null; say "연 판 $(info "/Volumes/aing-check-$v/aing-check.app" CFBundleShortVersionString)"; open "/Volumes/aing-check-$v/aing-check.app" &
+  fi
+  sleep 2; act "gatekeeper;menubar;login;start 처음 켠 판;wait 4;look 처음 켠 판;stop 처음 켠 판"; rc=$?; p="$(pid)"
+  say "프로세스 ${p:-없음} · $(ps -o comm= -p "${p:-0}" 2>/dev/null) · 새 충돌 기록 $(( $(crashes) - c0 ))개"
+  result "$name|$([ $rc = 0 ] && [ -n "$p" ] && echo 됨 || echo '안 됨')|프로세스 $([ -n "$p" ] && echo 있음 || echo 없음)|새 충돌 기록 $(( $(crashes) - c0 ))개"
+  act "quit" || true; gone 10 || kill -KILL "$(pid)"; [ "$way" = dmg ] && { sleep 1; hdiutil detach "/Volumes/aing-check-$v" -force > /dev/null; }; sleep 2
+}
+if [ "$MODE" != brew ]; then
+  for way in app dmg; do
+    fresh "$OLD" "https://github.com/$REPO/releases/download/v$OLD/aing-check.dmg" "$way"
+    fresh "$NEW" "https://github.com/$REPO/releases/latest/download/aing-check.dmg" "$way"
+  done
 fi
 
 if sealed; then say "끝난 뒤 막기 확인: 운영 서버의 진짜 주소로 못 나감"; else result "막기|풀려 있음"; fi

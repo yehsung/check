@@ -173,6 +173,7 @@ final class Run {
         case "see": step("보임: \(rest)") { open(); return sees(rest, 25) }
         case "look": open(); pause(1); snap(rest); log("본 화면 · \(rest)"); words()
         case "tap": step("누름: \(rest)") { open(); return click(rest) }
+        case "menubar": step("메뉴 막대 아이콘") { app.statusItems.firstMatch.waitForExistence(timeout: 25) }
         case "gatekeeper":   // '인터넷에서 받은 앱' 확인 창이 뜨면 사람처럼 연다. 안 떠도 정상이다.
             let agent = XCUIApplication(bundleIdentifier: "com.apple.coreservices.uiagent"), end = Date().addingTimeInterval(12)
             repeat {

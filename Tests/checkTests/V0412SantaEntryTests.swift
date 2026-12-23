@@ -12,12 +12,13 @@ import WebKit
 // 없으면 초록으로 지나가는 결함:
 //  · 행사가 끝났거나 서버가 껐는데 칸 · 단추가 남는다 · 빈자리가 남는다 · 칸을 눌러도 창이 안 열린다 → `rail` · `railPixels` · `shopBar`
 //  · 근무 밖에서 끝난 행사가 칸에 굳는다 · 팝오버를 열 때마다 서버를 두드린다 → `menuRefresh`
+//  · 느린 맥에서 첫 화면이 임시 그림(빨간 동그라미 · 기본 글꼴)으로 먼저 뜬다 · 그림 하나가 안 오면 영영 안 뜬다 · 뜨기 전 누름이 판을 시작한다 → `firstScreenWaits`
 //  · 이름이 같은 폰용 게임 파일이 맥에 들어가 마우스 620 · 키보드 480 으로 돈다 → `macGameFile` · `realSpeed`
 
 @MainActor
 @Suite(.serialized) struct V0412SantaEntryTests {
-    /// 맥용 게임 파일(만드는 곳: .claude/xmas-game-1221/stick-1223/mk-mac.py). 폰용은 b8e1ef9d… 로 다르다.
-    static let macGameSHA256 = "6241a0579f8b33b1f8c0999a1facf725a39521fb5c7081702c74259fa7e28319"
+    /// 맥용 게임 파일(만드는 곳: .claude/xmas-game-1221/stick-1223/mk-mac.py). 폰용은 39a2add4… 로 다르다.
+    static let macGameSHA256 = "05ab51ac9fe96d73750285ae5d56aee6ceb71e2df277cbab14d5c1c9495a43e8"
     static let macSpeed = 240.0
     static let plainLabels = ["미니게임", "콕 / 메시지", "상점", "미션", "팀 현황", "내 기록", "제보", "설정"]
     static let santaLabels = ["미니게임", "콕 / 메시지", "상점", "미션", "팀 현황", "내 기록", "제보", "산타", "설정"]
@@ -240,6 +241,46 @@ import WebKit
         let url = try #require(CheckResources.bundle.url(forResource: SantaBoss.resourceName, withExtension: "html"))
         let digest = SHA256.hash(data: try Data(contentsOf: url)).map { String(format: "%02x", $0) }.joined()
         #expect(digest == Self.macGameSHA256, "맥용 산타 게임 파일이 아니다(\(digest)) — 폰용이 들어갔거나 다시 만든 뒤 지문을 안 고쳤다")
+    }
+
+    @Test("첫 화면은 그림이 다 준비된 뒤에 — ready 신호는 바로 · 그 전 시작은 버림 · 그림 하나가 끝내 안 와도 6초면 선다 · 창 바탕은 남색")
+    func firstScreenWaits() async throws {
+        final class Inbox: NSObject, WKScriptMessageHandler {
+            var texts: [String] = []
+            func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+                if let text = message.body as? String { texts.append(text) }
+            }
+        }
+        // 창 없는 웹뷰(닫은 뒤 미리 읽힌 페이지처럼 화면 박자가 안 돌 수 있다). 넷째 그림은 끝내 안 온다. 6초 한도는 시험이 쥐고 있다가 넘긴다(붐비는 맥에서 때를 놓치지 않게).
+        let inbox = Inbox(), config = WKWebViewConfiguration()
+        config.userContentController.add(inbox, name: SantaBoss.messageHandlerName)
+        config.userContentController.addUserScript(WKUserScript(source: """
+            (()=>{const d=HTMLImageElement.prototype.decode;let n=0;
+            HTMLImageElement.prototype.decode=function(){return n++===3?new Promise(()=>{}):d.call(this);};
+            const st=window.setTimeout;window.setTimeout=(f,ms,...a)=>ms===6000?(window.__limit=f,0):st(f,ms,...a);})();
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let web = WKWebView(frame: NSRect(origin: .zero, size: SantaBossWindowController.contentSize), configuration: config)
+        let url = try #require(CheckResources.bundle.url(forResource: SantaBoss.resourceName, withExtension: "html"))
+        web.loadHTMLString(try String(contentsOf: url, encoding: .utf8), baseURL: nil)
+        let waiting = await SBInput.until(web) { SBInput.phase($0) == "loading" }
+        try #require(SBInput.phase(waiting) == "loading", "그림이 안 왔는데 첫 화면이 섰다 — \(SBInput.phase(waiting))")
+        #expect(inbox.texts.contains { $0.contains("\"ready\"") }, "앱에 보내는 ready 가 그림을 기다린다")
+        _ = await SBInput.js(web, "__xg.act(); 0")
+        #expect(SBInput.phase(await SBInput.look(web)) == "loading", "첫 화면이 서기 전 누름이 판을 시작했다")
+        #expect(await SBInput.js(web, "typeof window.__limit") as? String == "function", "6초 한도가 안 걸렸다(화면 박자가 아니라 setTimeout 이어야 한다)")
+        _ = await SBInput.js(web, "window.__limit(); 0")
+        let shown = await SBInput.until(web) { SBInput.phase($0) == "ready" }
+        #expect(SBInput.phase(shown) == "ready", "그림 하나가 안 오면 첫 화면이 영영 안 선다")
+        #expect(!inbox.texts.contains { $0.contains("\"start\"") }, "버린 누름이 뒤늦게 판을 시작했다")
+
+        await SantaBossWindowTurn.take()
+        defer { SantaBossWindowTurn.release() }
+        let controller = SantaBossWindowController.shared
+        defer { controller.close() }
+        controller.show(store: V0355WeeklyStoreTests.store(host: V0355WeeklyStoreTests.host("v0412-first"), label: "v0412-first",
+                                                           clock: V0355Clock(V0355WeeklyStoreTests.t0)))
+        #expect(controller.webView?.isOpaque == false, "웹뷰가 제 바탕(회색)을 칠한다")
+        #expect(controller.window?.backgroundColor == SantaBossWindowController.background)
     }
 
     @Test("실제 창에서 잰 빠르기 — 마우스 · 키보드 모두 240(예전 620 · 480)")

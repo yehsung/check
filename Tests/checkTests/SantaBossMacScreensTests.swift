@@ -163,6 +163,8 @@ func sbFirstDiffRow(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> CGFloat? {
 
         // 1) 처음 화면 — 웹 ready → 앱 boot(platform mac · 터치 아님 · 기간 글).
         #expect(await sbWait(web, "window.__xg && __xg.cfg().platform === 'mac'"), "boot 가 안 왔다")
+        // 첫 화면은 그림 · 글꼴이 다 준비된 뒤에 선다(0.4.12) — 그 전의 시작은 버려진다.
+        #expect(await sbWait(web, "__xg.st().phase === 'ready'"), "첫 화면이 안 섰다")
         #expect(await sbEval(web, "__xg.cfg().touch") as? Bool == false)
         #expect(await sbEval(web, "__xg.cfg().until") as? String == "1월 4일까지")
         try await sbShot(web, "mac-3-ready.png")

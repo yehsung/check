@@ -78,6 +78,10 @@ final class AingCheckGroupPhotoServerTouchTests: XCTestCase {
     private func openCreateSheet() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AingCheckLocalServer", base]
+        // 앱 기본은 휴대폰과 상관없이 어둡다 — 모드를 앱에 직접 준다.
+        if let mode = ProcessInfo.processInfo.environment["AING_TOUCH_APPEARANCE"], !mode.isEmpty {
+            app.launchArguments += ["-aingcheck.appearance.mode", mode]
+        }
         app.launch()
         let create = app.buttons["새 그룹 만들기"].firstMatch
         let email = app.textFields["이메일"].firstMatch

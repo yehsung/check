@@ -174,6 +174,7 @@ final class Run {
         case "look": open(); pause(1); snap(rest); log("본 화면 · \(rest)"); words()
         case "tap": step("누름: \(rest)") { open(); return click(rest) }
         case "menubar": step("메뉴 막대 아이콘") { app.statusItems.firstMatch.waitForExistence(timeout: 25) }
+        case "read": snap(rest); log("화면에서 읽음 · \(rest): " + ScreenText.read().filter { $0.frame.minY > 24 }.map(\.text).prefix(14).joined(separator: " / "))
         case "moveprompt":   // 디스크 이미지에서 켜면 앱이 묻는 창. 화면에서 글을 읽어 누른다(이때는 앱 자리를 시험 도구가 못 잡는다).
             let menu = XCUIApplication(bundleIdentifier: "com.apple.finder").menuBars.firstMatch.coordinate(withNormalizedOffset: .zero), end = Date().addingTimeInterval(12)
             repeat {

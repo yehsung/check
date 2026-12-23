@@ -15,9 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: ['brew']
+        mode: ['brew', 'untrusted', 'move', 'fresh']
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,6 +27,14 @@ jobs:
           set -euo pipefail
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
           export OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          if [ "${{ matrix.mode }}" = move ]; then
+            export APPS="$RUNNER_TEMP/apps" CHECK_SUPABASE_ANON_KEY=qa-not-a-key; mkdir -p "$APPS"
+            F=Sources/check/MoveToApplications.swift; cp "$F" "$RUNNER_TEMP/on.swift"
+            curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/v0.4.12/$F" -o "$F"   # 고침 없음 = 공개된 0.4.12 의 파일
+            bash scripts/build-local.sh > "$OUT/build-off.log" 2>&1 || { tail -30 "$OUT/build-off.log"; exit 1; }; ditto dist/aing-check.app "$APPS/off.app"
+            cp "$RUNNER_TEMP/on.swift" "$F"
+            bash scripts/build-local.sh > "$OUT/build-on.log" 2>&1 || { tail -30 "$OUT/build-on.log"; exit 1; }; ditto dist/aing-check.app "$APPS/on.app"
+          fi
           bash qa/mac-upgrade/run.sh "${{ matrix.mode }}" 0.4.11 0.4.12 156
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

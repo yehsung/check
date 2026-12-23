@@ -114,6 +114,8 @@ enum MoveToApplicationsText {
     static let existingBody = "지금은 디스크 이미지에서 실행 중이에요. 설치된 앱으로 다시 열게요."
     static let openExisting = "설치된 앱 열기"
     static let later = "나중에"
+    static let openFailedTitle = "새로 켜지 못했어요"
+    static let openFailedBody = "앱은 응용 프로그램 폴더에 있어요. 그 폴더에서 aing-check 를 열어 주세요."
     static let failedTitle = "옮기지 못했어요"
     static let failedBody = "디스크 이미지 창에서 앱 아이콘을 응용 프로그램 폴더로 끌어다 놓은 뒤, 거기서 다시 열어 주세요."
 }
@@ -130,8 +132,10 @@ struct MoveToApplicationsEffects {
     var copy: @MainActor (_ from: URL, _ to: URL) throws -> Void
     /// 그 사본을 연다 — 참이면 열렸다.
     var open: @MainActor (URL) async -> Bool
-    /// 실패 안내.
+    /// 옮기지 못했을 때의 안내.
     var reportFailure: @MainActor () -> Void
+    /// 자리에는 있는데 켜지 못했을 때의 안내(이 실행은 그대로 남는다).
+    var reportOpenFailure: @MainActor () -> Void
     /// 이 실행을 끝낸다.
     var terminate: @MainActor () -> Void
 
@@ -161,9 +165,14 @@ struct MoveToApplicationsEffects {
         },
         open: { url in
             await withCheckedContinuation { continuation in
-                NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { app, error in
+                // 이름표(번들 ID)가 같은 앱이 이미 떠 있으면 맥은 새로 띄우지 않고 **지금 이 실행**을 돌려준다 — 그걸 '열렸다'로 믿고
+                // 끝내면 아무것도 안 남는다(0.4.12 까지의 고장). 새 프로세스를 띄우라고 못박고, 받은 것이 정말 그 자리의 새 실행인지 본다.
+                let configuration = NSWorkspace.OpenConfiguration()
+                configuration.createsNewApplicationInstance = true
+                NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, error in
                     if let error { MoveToApplications.logger.error("새 자리 사본을 열지 못함: \(error.localizedDescription, privacy: .public)") }
-                    continuation.resume(returning: app != nil && error == nil)
+                    let pid = app?.processIdentifier
+                    Task { @MainActor in continuation.resume(returning: await MoveToApplications.waitUntilRunning(pid: pid, at: url)) }
                 }
             }
         },
@@ -174,12 +183,46 @@ struct MoveToApplicationsEffects {
             NSApp.activate()
             alert.runModal()
         },
+        reportOpenFailure: {
+            let alert = NSAlert()
+            alert.messageText = MoveToApplicationsText.openFailedTitle
+            alert.informativeText = MoveToApplicationsText.openFailedBody
+            NSApp.activate()
+            alert.runModal()
+        },
         // `run` 은 Task 안(메인 큐 블록)에서 이 문을 부른다 — 근무 중이면 퇴근 정리가 교착하므로 런루프 블록으로 미룬다(`AppTerminationRequest`).
         terminate: { AppTerminationRequest.terminate() }
     ) }
 }
 
 extension MoveToApplications {
+    /// 새 자리 사본이 켜졌다고 믿을 때까지 기다리는 한도(초)와 다시 보는 간격.
+    static let openWaitSeconds: Double = 10
+    static let openPollSeconds: Double = 0.2
+
+    /// 받은 프로세스가 **이 실행이 아니고** 그 자리의 번들이며 켜지기를 마쳤는가.
+    static func isNewCopy(pid: pid_t, bundlePath: String?, finishedLaunching: Bool, isTerminated: Bool,
+                          myPID: pid_t, destination: URL) -> Bool {
+        pid != myPID && !isTerminated && finishedLaunching && bundlePath == SingleInstanceGuard.resolvedPath(destination)
+    }
+
+    /// `pid` 가 새 자리에서 켜질 때까지 기다린다. 이 실행을 받았거나, 한도 안에 안 켜지거나, 켜지다 꺼지면 false.
+    @MainActor
+    static func waitUntilRunning(pid: pid_t?, at destination: URL) async -> Bool {
+        let me = ProcessInfo.processInfo.processIdentifier
+        guard let pid, pid > 0, pid != me else { return false }
+        for _ in 0..<Int(openWaitSeconds / openPollSeconds) {
+            if let app = NSRunningApplication(processIdentifier: pid),
+               isNewCopy(pid: pid, bundlePath: app.bundleURL.map(SingleInstanceGuard.resolvedPath), finishedLaunching: app.isFinishedLaunching,
+                         isTerminated: app.isTerminated, myPID: me, destination: destination) {
+                return true
+            }
+            try? await Task.sleep(for: .seconds(openPollSeconds))
+        }
+        logger.error("새 자리 사본이 켜진 것을 확인하지 못함")
+        return false
+    }
+
     /// 판정을 실행에 옮긴다. 끝까지 가면 새 자리 사본이 열리고 이 실행은 끝난다. 묻지 않았거나 [나중에]면 false.
     @MainActor
     @discardableResult
@@ -206,7 +249,7 @@ extension MoveToApplications {
             return false
         }
         guard await effects.open(destination) else {
-            effects.reportFailure()
+            effects.reportOpenFailure()
             return false
         }
         effects.terminate()

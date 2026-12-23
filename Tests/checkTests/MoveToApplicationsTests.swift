@@ -99,8 +99,21 @@ struct MoveToApplicationsTests {
         #expect(copyFails.log == ["confirm", "copy \(dmg.path) → \(system.path)", "failure"])
         let openFails = MoveProbe(confirms: true, openSucceeds: false)
         #expect(await MoveToApplications.run(plan: .copy(to: system), bundleURL: dmg, effects: openFails.effects) == false)
-        #expect(openFails.log == ["confirm", "copy \(dmg.path) → \(system.path)", "open \(system.path)", "failure"])
+        #expect(openFails.log == ["confirm", "copy \(dmg.path) → \(system.path)", "open \(system.path)", "openFailure"], "옮겨진 뒤인데 '옮기지 못했다'고 말한다")
         #expect(!copyFails.log.contains("terminate") && !openFails.log.contains("terminate"))
+    }
+
+    /// 0.4.12 까지: 맥이 이미 떠 있는 자기 자신을 돌려주면 '열렸다'로 믿고 꺼져 아무것도 안 남았다(클라우드 맥 실측 2026-12-24).
+    @Test func 새_자리에서_새로_켜진_실행만_열렸다고_본다() async {
+        func ok(pid: pid_t = 20, path: String? = "/Applications/aing-check.app", done: Bool = true, dead: Bool = false) -> Bool {
+            MoveToApplications.isNewCopy(pid: pid, bundlePath: path, finishedLaunching: done, isTerminated: dead, myPID: 10, destination: system)
+        }
+        #expect(ok())
+        #expect(!ok(pid: 10), "이 실행 자신을 새 사본으로 믿는다")
+        #expect(!ok(path: dmg.path) && !ok(path: nil), "디스크 이미지 자리의 실행을 새 사본으로 믿는다")
+        #expect(!ok(done: false) && !ok(dead: true))
+        #expect(await MoveToApplications.waitUntilRunning(pid: ProcessInfo.processInfo.processIdentifier, at: system) == false)
+        #expect(await MoveToApplications.waitUntilRunning(pid: nil, at: system) == false)
     }
 
     // MARK: ③ 실제 파일
@@ -153,6 +166,8 @@ struct MoveToApplicationsTests {
         let move = moveCollapsed(try moveSource("MoveToApplications.swift"))
         #expect(move.contains("try FileManager.default.copyItem(at: from, to: to) MoveToApplications.removeQuarantine(at: to)"),
                 "복사 뒤 격리 속성을 걷지 않는다 — 새 자리 사본이 다시 임시 자리로 뜬다")
+        #expect(move.contains("configuration.createsNewApplicationInstance = true") && move.contains("await MoveToApplications.waitUntilRunning(pid: pid, at: url)"),
+                "새 프로세스를 띄우라고 하지 않거나 켜진 것을 확인하지 않고 끝낸다")
     }
 }
 
@@ -183,6 +198,7 @@ private final class MoveProbe {
             },
             open: { url in self.log.append("open \(url.path)"); return self.openSucceeds },
             reportFailure: { self.log.append("failure") },
+            reportOpenFailure: { self.log.append("openFailure") },
             terminate: { self.log.append("terminate") }
         )
     }

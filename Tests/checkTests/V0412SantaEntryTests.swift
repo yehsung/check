@@ -133,6 +133,11 @@ import WebKit
         #expect(sbFirstDiffRow(closed, open) != nil, "행사가 열렸는데 상점 단추가 그대로다")
         #expect(closed.pixelsHigh == open.pixelsHigh, "[도전] 때문에 상점 높이가 바뀌었다")
         sbSave(sbPNG(open), "mac-4-shop.png")
+
+        // 단추의 동작은 그림으로 못 잰다 — 연결 줄을 소스로 못 박는다(주석 제외). 실제 누름은 앱에서 해 보는 한 판의 몫이다.
+        let code = try String(contentsOf: CheckCoreSourceLayout.repoRoot.appendingPathComponent("Sources/check/CheckShopPanel.swift"), encoding: .utf8)
+            .components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
+        #expect(code.contains("ShopNavButton(title: SantaBossCopy.play) { store.openSantaBoss() }"), "상점 [도전]이 게임 창을 여는 문에 안 이어졌다")
     }
 
     @Test("팝오버를 열 때 — 모르면 묻고 · 10분 안엔 다시 안 묻고 · 칸이 서 있으면 10분 뒤 다시 물어 끝난 행사를 내린다 · 끝난 뒤엔 0건")
@@ -162,6 +167,36 @@ import WebKit
         clock.advance(3_600)
         await open()
         #expect(count() == 2, "끝난 행사를 계속 묻는다(\(count())건)")
+    }
+
+    @Test("팝오버는 서버를 안 기다린다 — 답이 늦어도 바로 열리고 · 기다리는 동안 또 안 묻고 · 실패하면 서 있던 칸을 그대로 둔다")
+    func menuOpensWithoutWaiting() async throws {
+        let host = V0355WeeklyStoreTests.host("v0412-slow")
+        GomokuStubProtocol.register(host: host) { rpc, _, index in
+            guard rpc == "event_boss_state" else { return nil }
+            return index == 0 ? .init(body: SBFixture.stateOK, delay: 1.0) : .init(status: 500, body: "{}")
+        }
+        let clock = V0355Clock(V0355WeeklyStoreTests.t0)
+        let store = V0355WeeklyStoreTests.store(host: host, label: "v0412-slow", clock: clock)
+        store.setMenuPresented(true)
+        // 같은 턴에서 본다 — 여기까지 기다림이 없다.
+        #expect(store.isMenuPresented, "팝오버가 안 열렸다")
+        #expect(store.santaBossFetchTask != nil && store.santaBossRow == nil, "전제: 답이 아직 안 왔다")
+        store.setMenuPresented(false)
+        clock.advance(601)
+        store.setMenuPresented(true)
+        await store.santaBossFetchTask?.value
+        #expect(GomokuStubProtocol.count(host: host, rpc: "event_boss_state") == 1, "답을 기다리는 동안 또 물었다")
+        #expect(store.santaBossRow != nil, "늦게 온 답이 칸을 안 세웠다")
+        store.setMenuPresented(false)
+
+        clock.advance(601)
+        store.setMenuPresented(true)
+        #expect(store.isMenuPresented && store.santaBossRow != nil, "다시 읽는 동안 칸이 사라졌다")
+        await store.santaBossFetchTask?.value
+        #expect(GomokuStubProtocol.count(host: host, rpc: "event_boss_state") == 2, "전제: 실패할 요청이 나갔다")
+        #expect(store.santaBossRow != nil, "한 번 실패했다고 칸이 사라졌다")
+        store.setMenuPresented(false)
     }
 
     @Test("앱에 든 게임 파일은 맥용이다 — 내용 지문")

@@ -156,20 +156,21 @@ case "work":
     press("[근무 시작]", "근무 시작", in: area)
     sleep(2)
     shot("started")
-    // 바탕을 눌러 팝오버를 닫고 마우스를 왼쪽 위 빈 곳에 둔다 — 캐릭터 위가 아니다.
-    click(CGPoint(x: 60, y: 200))
-    guard wait(5, { popover() == nil ? true : nil }) != nil else { giveUp("바탕을 눌러도 팝오버가 안 닫혔다") }
+    // 메뉴 막대 아이콘을 다시 눌러 팝오버를 닫고(바탕을 누르면 맥이 창을 다 치운다) 마우스를 왼쪽 빈 곳에 둔다 — 캐릭터 위가 아니다.
+    click(CGPoint(x: icon.midX, y: icon.midY))
+    guard wait(5, { popover() == nil ? true : nil }) != nil else { giveUp("아이콘을 다시 눌러도 팝오버가 안 닫혔다") }
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: 60, y: 400), mouseButton: .left)?.post(tap: .cghidEventTap)
     for i in 1...3 {
         sleep(4)
         shot("working-\(i)")
-        write(["event": "working", "n": i, "mouse": [60, 200], "windows": windows().map { [$0.layer, Int($0.bounds.minX), Int($0.bounds.minY), Int($0.bounds.width), Int($0.bounds.height)] }])
+        write(["event": "working", "n": i, "mouse": [60, 400], "windows": windows().map { [$0.layer, Int($0.bounds.minX), Int($0.bounds.minY), Int($0.bounds.width), Int($0.bounds.height)] }])
     }
     // 마우스를 캐릭터 창 위로 올렸다가 다시 뗀다 — 그대로 보여야 한다.
     if let body = windows().filter({ $0.bounds.width < 700 && $0.bounds.height > 60 }).max(by: { $0.bounds.maxY < $1.bounds.maxY }) {
         CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: body.bounds.midX, y: body.bounds.midY), mouseButton: .left)?.post(tap: .cghidEventTap)
         sleep(2)
         shot("over")
-        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: 60, y: 200), mouseButton: .left)?.post(tap: .cghidEventTap)
+        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: 60, y: 400), mouseButton: .left)?.post(tap: .cghidEventTap)
         sleep(2)
         shot("away")
     } else { giveUp("캐릭터 창이 화면에 없다") }

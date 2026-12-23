@@ -4415,7 +4415,8 @@ final class CheckOverlayController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         // 화면 공유·녹화에서 제외한다. 울트라는 화면 전체를 5초 덮는데, 발표·화상회의 중 근무자라면 그 장면이
         // 상대(클라이언트 포함)에게 그대로 중계된다 — 수신자가 막을 수단이 없으므로 최소한 캡처에는 안 잡히게 한다.
-        panel.sharingType = .none
+        // 시험 문(메뉴 막대부터 누르는 판)에서만 화면 사진에 찍히게 한다 — 출시 코드는 늘 .none.
+        panel.sharingType = CheckPlaySanta.isEntry ? .readOnly : .none
         // 테스트 실행일 때만 알파 0(프로덕션은 1 그대로). 창을 만들지도 띄우지도 않는 길은 없다 —
         // 이 파일의 검증이 전부 진짜 창 기하와 실제 표시에 매달려 있기 때문이다(위 타입 주석 참고).
         CheckPanelVisibility.apply(to: panel)

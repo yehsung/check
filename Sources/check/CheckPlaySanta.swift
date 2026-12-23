@@ -32,7 +32,7 @@ enum CheckPlaySanta {
     static let startTiming = ProcessInfo.processInfo.arguments.contains("--check-play-start")
     static let noWarm = ProcessInfo.processInfo.arguments.contains("--check-play-no-warm")
     private static var timingSent = false
-    private static let warmText = "if(!cfg.touch)try{for(const p of ['starting','play']){phase=p;draw();}}catch(_){}"
+    private static let warmText = "if(!cfg.touch){live=false;warm();}"
     private static let recorder = """
     <script>(()=>{const r=window.__rt={load:Date.now(),f:[],p:[],down:[]};let last='';\
     window.addEventListener('pointerdown',()=>{r.down.push(Date.now());},true);\

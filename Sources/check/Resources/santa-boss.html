@@ -52,7 +52,7 @@ function shuffle(a){for(let i=a.length-1;i>0;i--){const j=(R()*(i+1))|0;const t=
 
 let phase='loading',clk=0,ft=0,shake=0,endAt=-9,god=false,tries=0;
 let fx=[],texts=[],sfx=[];const keys={};let ptrX=null;
-let paused=false;let cfg={platform:'mac',touch:!!(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches),owned:false,until:''},req=0,waitAt=0,msg=null,clr=null,clrAt=0,hits=0,nshots=0,ownedAtStart=false;
+let paused=false,live=true;let cfg={platform:'mac',touch:!!(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches),owned:false,until:''},req=0,waitAt=0,msg=null,clr=null,clrAt=0,hits=0,nshots=0,ownedAtStart=false;
 // 다리: 웹 → 앱(맥·아이폰 webkit.messageHandlers.santa · 안드로이드 SantaAndroid.post). 서버 호출·표(token)는 앱이 쥔다.
 const HOST={send(m){const t=JSON.stringify(m);try{const wk=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.santa;if(wk){wk.postMessage(t);return;}
  if(window.SantaAndroid&&window.SantaAndroid.post){window.SantaAndroid.post(t);return;}if(window.__santaFake)window.__santaFake(m);}catch(_){}}};
@@ -68,7 +68,7 @@ function reset(){ft=0;shake=0;fx=[];texts=[];sfx=[];shots=[];eb=[];pats=[];win=n
  boss={x:W/2,y:140,tx:W/2,hp:HP,max:HP,chip:HP,chipT:0,ph:1,flash:0,rage:0,gap:1.0,last:'',shield:0,shieldCD:6,shWarn:0,glow:0,last15:false};
  pl={x:W/2,vx:0,inv:0,hearts:HEARTS,cd:0,q:0,hop:0,pop:0,th:0};}
 function start(){reset();paused=false;phase='play';hits=0;nshots=0;clr=null;ownedAtStart=cfg.owned;}
-function act(){if(phase==='loading')return;if(paused){paused=false;return;}if(phase==='play'){fire();return;}if(phase==='capture'||phase==='starting')return;if(phase==='won'&&!clr)return;if(phase==='blocked'&&!msg.retry)return;if(phase!=='ready'&&clk-endAt<0.9)return;ask();}
+function act(){if(phase==='loading'||!live)return;if(paused){paused=false;return;}if(phase==='play'){fire();return;}if(phase==='capture'||phase==='starting')return;if(phase==='won'&&!clr)return;if(phase==='blocked'&&!msg.retry)return;if(phase!=='ready'&&clk-endAt<0.9)return;ask();}
 function fire(){if(pl.cd>0){if(cfg.touch)pl.q=1;return;}pl.q=0;pl.cd=0.15;pl.th=0.12;nshots++;shots.push({x:pl.x,y:GROUND-82,dead:false});}
 function addText(x,y,s,c,sz){texts.push({x,y,s,c,sz:sz||16,life:0.9,l0:0.9});}
 function num(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
@@ -319,14 +319,18 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)hold();});
 window.addEventListener('resize',fit);
 let last=0;function frame(ts){const now=ts/1000;const dt=last?Math.min(0.05,Math.max(0,now-last)):0;last=now;if(phase!=='loading'){refit();step(dt);draw();}requestAnimationFrame(frame);}
 // 맥: 처음 [도전 시작]을 누를 때 처음 그리는 것(기다림 글 · 이름판 · 던지기 단추)을 첫 화면 바로 앞에 한 번 그려 둔다 — 느린 맥은 처음 그릴 때 1초쯤 멎는다(12-24). 같은 턴이라 화면에는 첫 화면만 보인다.
-function showUp(){if(phase!=='loading')return;if(!cfg.touch)try{for(const p of ['starting','play']){phase=p;draw();}}catch(_){}phase='ready';draw();}
+function warm(){const t=tries;try{for(const q of [0,1]){tries=q;phase='starting';draw();}phase='play';draw();}catch(_){fit();}tries=t;}
+// 멎은 사이에 누른 것은 줄을 섰다가 뒤늦게 온다 — 장면이 두 번 이어서 제때 돈 뒤에야 누름을 받는다(그 전 누름은 버린다 · 화면은 그대로 그린다). 장면이 안 돌면(가려진 창) 3초 뒤 받는다.
+function showUp(){if(phase!=='loading')return;if(!cfg.touch){live=false;warm();}phase='ready';draw();if(live)return;
+ let at=performance.now(),good=0,n=0;const open=()=>{live=true;};
+ const settle=()=>{const now=performance.now();good=now-at<100?good+1:0;at=now;if(good>=2||++n>=12)open();else requestAnimationFrame(settle);};requestAnimationFrame(settle);setTimeout(open,3000);}
 window.SantaBoss={onHost(m){try{if(typeof m==='string')m=JSON.parse(m);}catch(_){return;}if(!m||typeof m!=='object')return;
  if(m.t==='boot'){for(const k of ['platform','touch','owned','until'])if(k in m)cfg[k]=m[k];if(typeof m.tries==='number')tries=m.tries;fitX();fit();if(cfg.touch)ptrX=null;return;}
  if(m.t==='started'){if(m.req!==req||phase!=='starting')return;if(m.ok){if(typeof m.tries==='number')tries=m.tries;else tries++;if(typeof m.owned==='boolean')cfg.owned=m.owned;start();if(holdS)paused=true;holdS=false;}else block(m.status);return;}
  if(m.t==='cleared'){if((phase!=='capture'&&phase!=='won')||clr)return;clr={status:String(m.status||'net'),owned:!!m.owned};if(clr.owned)cfg.owned=true;if(phase==='won')endAt=clk;return;}
  if(m.t==='pause')hold();}};
 reset();fit();fitX();try{cv.focus();}catch(_){}requestAnimationFrame(frame);HOST.send({t:'ready'});Promise.all(WAIT).then(showUp);setTimeout(showUp,6000);
-window.__xg={touch:()=>({stick:{x:ST.x,y:ST.y,r:ST.r,v:ST.v,id:ST.id},skill:[P.x+SK.x*P.s,P.y+SK.y*P.s,SK.r*P.s],throwR:throwR(),P,O,spd:SPD,vx:pl.vx}),at:(x,y,over)=>{const T=over?O:P;return [T.x+x*T.s,T.y+y*T.s];},st:()=>({phase,clk,hp:boss.hp,max:boss.max,ph:boss.ph,hearts:pl.hearts,ft,bx:boss.x,plx:pl.x,shield:boss.shield,rage:boss.rage,cd:pl.cd,
+window.__xg={touch:()=>({stick:{x:ST.x,y:ST.y,r:ST.r,v:ST.v,id:ST.id},skill:[P.x+SK.x*P.s,P.y+SK.y*P.s,SK.r*P.s],throwR:throwR(),P,O,spd:SPD,vx:pl.vx}),at:(x,y,over)=>{const T=over?O:P;return [T.x+x*T.s,T.y+y*T.s];},st:()=>({phase:live?phase:'loading',clk,hp:boss.hp,max:boss.max,ph:boss.ph,hearts:pl.hearts,ft,bx:boss.x,plx:pl.x,shield:boss.shield,rage:boss.rage,cd:pl.cd,
  ebs:eb.map(b=>[b.x,b.y,b.vx,b.vy,b.g,b.k,b.hw||(22+b.r*0.4),b.bounces,b.r]),warn:pats.filter(p=>p.k==='canes'&&!p.fired).flatMap(p=>p.lanes),pats:pats.map(p=>p.k)}),
  act,ask,step,draw,keys,host:m=>window.SantaBoss.onHost(m),cfg:()=>cfg,clr:()=>clr,msg:()=>msg,tries:()=>tries,stats:()=>({hits,shots:nshots}),paused:()=>paused,ui:()=>{const o=scr();return {scr:o&&o.k,geo:geo(o),skill:[SK.x,SK.y,SK.r],stick:cfg.touch?[(ST.x-P.x)/P.s,(ST.y-P.y)/P.s,ST.r/P.s]:null};},chip:()=>boss.chip,ptr:()=>ptrX,setPtr:x=>{ptrX=x;},god:v=>{god=v;},setHearts:v=>{pl.hearts=v;},setFt:v=>{ft=v;},setHp:v=>{boss.hp=v;boss.chip=v;const q=v/boss.max;boss.ph=q>0.66?1:q>0.33?2:3;boss.last15=q<0.15;},force:k=>{if(k==='shield'){boss.shield=1.5;return;}pats=[newPat(k)];}};
 })();

@@ -180,6 +180,9 @@ package final class GamesStore {
     /// 아잉 언덕 드라이브 1:1 화면(로비 · 준비 · 3-2-1 · 판 · 결과)이 떠 있다. `appDidBecomeActive` 가 이 값으로 갈린다 — 거짓인데 `windowDidShow()` 를
     /// 부르면 **보이지 않는 판의 준비 보고**가 나간다(코어: 준비 = 창이 보일 때 첫 보고).
     package private(set) var isHillDuelScreenVisible = false
+    /// 〔12-21 · 대표 #d_DsRR0MIxBrlY〕 산타 보스전 판 화면(웹뷰 — `SantaBossScreen`)이 떠 있다. 떠 있는 동안 앱은 가로다(`rummyInterfaceOrientation`).
+    /// 여는 문은 미션 화면 산타 줄 하나(`MeStore.openSantaBoss`) — 입구가 열렸을 때만 선다.
+    package private(set) var isSantaBossScreenVisible = false
     /// 언덕 드라이브 1:1 판이 처음 진행 중으로 넘어간 순간(`onMatchStarted` — 코어는 판마다 **한 번만** 부른다) 앱이 뒤에 있어 화면을 못 쌓은 판 id.
     /// 돌아왔을 때 그 판이 아직 이 기기 판으로 흐르고 화면이 없으면 그때 쌓는다 — 안 그러면 판 화면이 끝내 안 서서 준비 보고가 안 나가고
     /// 준비 30초 뒤 no_show 로 닫힌다(사용자는 수락된 줄도 모른다). 맥은 창을 가려도 열어 두므로 이 장부가 없다.
@@ -202,8 +205,10 @@ package final class GamesStore {
     package private(set) var isTankDuelScreenVisible = false
     /// 탱크 1:1 판이 처음 진행 중으로 넘어간 순간 앱이 뒤에 있어 화면을 못 쌓은 판 id — 돌아오면 그때 쌓는다.
     package private(set) var pendingTankDuelPresentID: String?
-    /// 손가락이 쥔 이동 막대 비트(화면 값 — 코어 이동 키의 거울). 3-2-1 로 넘어간 첫 장에 `syncTankDuelMoves()` 가 다시 건넨다.
+    /// 손가락이 쥔 이동 막대 비트(화면 값 — 코어 이동 걸쇠의 거울). 코어가 키를 안 받던 때 버린 누름은 판 화면이 매 장 부르는 `syncTankDuelMoves()` 가 다시 누른다.
     @ObservationIgnored package private(set) var tankDuelHeldMoves = 0
+    /// 쥔 값이 속한 판(쥘 때 적는다 — 판 id · 코어 판 장부 번호). 판이 끝나거나 장부가 바뀌면(로비 · 다시 하기 · 새 판) 쥔 값은 손가락이 아니다.
+    @ObservationIgnored private var tankDuelHeldRun: TankDuelHoldRun?
     /// 컴퓨터와 연습(서버 없음 · 기기에 남는 값은 마지막 세기 하나 — RULES §3). 화면이 사라져도 판은 정지 상태로 남는다(다시 열면 이어하기).
     /// 〔GGL v2 · 12-11〕 연습(컴퓨터 상대)은 그룹이 막지 않는다(대표 #d_HrSigZXx2cNw) — v1 의 연습 입구 잠금은 없앴다.
     @ObservationIgnored package lazy var soccerPractice: GamesSoccerPracticeModel = {
@@ -241,7 +246,7 @@ package final class GamesStore {
     package var isAnyMatchScreenVisible: Bool {
         if isGomokuScreenVisible || isChessScreenVisible || isTetrisScreenVisible || isReversiScreenVisible || isCrossyDuelScreenVisible
             || isAlkkagiScreenVisible || isMahjongScreenVisible || isHillDuelScreenVisible || isYutScreenVisible || isTugScreenVisible
-            || isBumpSoccerScreenVisible || isTankDuelScreenVisible { return true }
+            || isBumpSoccerScreenVisible || isTankDuelScreenVisible || isSantaBossScreenVisible { return true }
         // 언덕 드라이브 1:1: 3-2-1 · 달리는 동안은 다른 탭에 있어도 미룬다(코어 `defersMegaphoneBanner` — 줄다리기 폰과 같은 대접).
         if context.hillDuel.defersMegaphoneBanner { return true }
         // 아잉 줄다리기: 카운트다운 · 20초 판(연습 포함)이 도는 동안은 다른 탭에서도 미룬다(박자를 덮지 않게 — 코어 `defersMegaphoneBanner`).
@@ -271,6 +276,8 @@ package final class GamesStore {
     package var rummyInterfaceOrientation: GamesRummyInterfaceOrientation {
         // 아잉 마작 판(루비 판 · 연습판)도 가로다(1.0.18 — 큐브와 같은 4인 패 게임 · 같은 '이 화면만 가로'). 로비 · 방은 세로.
         if mahjongWantsLandscape { return .landscape }
+        // 산타 보스전 판 화면도 가로다(12-21 — 게임 논리 800×450 · 16:9). 화면이 내려가면 그 순간 세로.
+        if isSantaBossScreenVisible { return .landscape }
         let rummy = context.rummy
         return GamesRummyOrientationRule.orientation(phase: rummy.phase,
                                                      isScreenVisible: isRummyScreenVisible && rummy.availability == .available,
@@ -373,6 +380,8 @@ package final class GamesStore {
     /// 데모 전용: 그 라우트를 푼 값(로비 · 판 진행 · 결과 — `MobileDemoTankDuelRoute`). 꺼내 비우지 않는다 · 로그아웃 `reset()` 이 비운다.
     #if DEBUG
     package var demoTankDuelRoute: MobileDemoTankDuelRoute?
+    /// 데모 전용: 손가락 시험 장면(`games/tank-duel/touch` — `MobileDemoTankDuelTouchRig`). 판 화면이 처음 보일 때 기기 안 판을 세운다.
+    package var demoTankDuelTouch = false
     #endif
 
     /// AI 대국의 수 선택기(코어 `aiMoveChooser` 에 끼운다). 사람 대국은 이것을 한 번도 부르지 않는다.
@@ -808,6 +817,7 @@ package final class GamesStore {
         isAlkkagiScreenVisible = false
         isMahjongScreenVisible = false
         isHillDuelScreenVisible = false
+        isSantaBossScreenVisible = false
         pendingHillDuelPresentID = nil
         hillDuelHeldPedals = []
         isYutScreenVisible = false
@@ -818,6 +828,7 @@ package final class GamesStore {
         isTankDuelScreenVisible = false
         pendingTankDuelPresentID = nil
         tankDuelHeldMoves = 0
+        tankDuelHeldRun = nil
         soccerPractice.quit()
         mahjongDismissedMatchID = nil
         rummyFinalBoardMatchID = nil
@@ -844,6 +855,7 @@ package final class GamesStore {
         demoReversiRoute = nil
         demoPhone1018Route = nil
         demoTankDuelRoute = nil
+        demoTankDuelTouch = false
         #endif
         syncAIThinker()
     }
@@ -1916,6 +1928,10 @@ package final class GamesStore {
         } else {
             Task { await duel.refreshAll() }
         }
+        #if DEBUG
+        // 손가락 시험 장면: 진짜 스토어에 기기 안 판을 세운다(서버 state 모양 · 메모리 판 채널 — `Demo/MobileDemoTankDuelTouchRig.swift`).
+        if demoTankDuelTouch { GamesTankDuelTouchRig.startIfNeeded(duel) }
+        #endif
     }
 
     /// 화면을 떠났다. 떠나기는 기권이 아니다(판은 흐르고 장 · 보고도 간다). 끝난 판은 접는다.
@@ -1935,22 +1951,55 @@ package final class GamesStore {
         router.push(GamesDestination.tankDuel, on: .games)
     }
 
-    /// 이동 막대 값(비트 0~3)을 코어에 건넨다. 이 기기 판이 아니면 버린다(코어가 거른다).
+    /// 이동 막대 값(비트 1 위 · 2 아래 · 4 왼 · 8 오른 — 막대 하나라 반대끼리는 함께 오지 않는다)을 코어에 건넨다.
+    /// 손을 뗀 방향은 놓고, 쥔 방향은 누른다(`pushTankDuelMoves`). 키를 안 받는 단계(준비 기다림 · 느린 연결)면 코어가 누름을 버린다 —
+    /// 쥔 값은 남아 3-2-1 첫 장부터 `syncTankDuelMoves()` 가 다시 누른다. 쥔 값은 지금 판(`holdsMoveStick` — 이 기기 판 · 안 끝남 · 끝 확정 전)의
+    /// 것으로만 적는다(판이 없거나 끝났으면 0).
     package func setTankDuelMoves(_ bits: Int) {
-        tankDuelHeldMoves = bits
-        context.tankDuel.syncMoves(physicallyDown: bits)
+        let run = bits == 0 ? nil : currentTankDuelHoldRun
+        tankDuelHeldMoves = run == nil ? 0 : bits
+        tankDuelHeldRun = run
+        pushTankDuelMoves(tankDuelHeldMoves)
     }
 
-    /// 쥔 이동을 코어에 다시 건넨다(키를 듣기 시작한 3-2-1 첫 장 — 코어가 앞서 버린 누름). 이미 같으면 코어가 아무것도 안 한다.
+    /// 판 화면이 매 장 부른다 — 쥔 이동을 코어가 듣는 지금 다시 건넨다(듣지 않던 때 버려진 누름). 코어 걸쇠가 이미 쥔 값과 같으면 아무것도 안 한다.
+    /// 〔12-22 입력 연결 검토 ①〕 쥔 값이 지금 판 것이 아니면(판 끝 · 로비 · 다시 하기 · 새 판) 누르지 않고 버린다. 판이 끝날 때 조작 띠가 결과 단추로
+    /// 바뀌면 손가락 뗌(`onMove(0)`)이 안 와 쥔 값이 남는다 — 그 값을 다음 판 3-2-1 에 누르면 손대지 않은 탱크가 그 방향으로 간다(상대 화면에도).
     package func syncTankDuelMoves() {
+        guard tankDuelHeldMoves != 0 else { return }
+        guard let held = tankDuelHeldRun, held == currentTankDuelHoldRun else {
+            tankDuelHeldMoves = 0
+            tankDuelHeldRun = nil
+            return
+        }
+        guard context.tankDuel.takesKeys else { return }
+        pushTankDuelMoves(tankDuelHeldMoves)
+    }
+
+    /// 쥔 값을 받아 둘 지금 판(판 id · 코어 판 장부 번호). 받지 않는 때(판 없음 · 끝남 · 끝 확정 · 다른 기기 판)는 nil.
+    private var currentTankDuelHoldRun: TankDuelHoldRun? {
         let duel = context.tankDuel
-        guard duel.takesKeys, tankDuelHeldMoves != 0 else { return }
-        duel.syncMoves(physicallyDown: tankDuelHeldMoves)
+        guard duel.holdsMoveStick, let match = duel.match else { return nil }
+        return TankDuelHoldRun(matchID: match.id, run: duel.runSerial)
+    }
+
+    /// 쥔 비트를 코어 이동 걸쇠에 맞춘다: 안 쥔 비트는 놓고(`syncMoves` — 놓기만 하는 안전망), 쥐었는데 걸쇠에 없는 비트는 누른다(`setMove(_:down: true)`).
+    /// 〔12-21 고침 · 두 폰 탱크 1:1 이 안 움직임〕 예전에는 `syncMoves` 만 불렀다. 그 함수는 코어 `TankMoveLatch.sync` — "안 눌린 비트는 놓는다.
+    /// 새로 누르지는 않는다" — 라 막대 누름이 한 번도 코어에 닿지 않았다(발사는 `pressFire` 라 됐다). 맥은 키보드가 `setMove` 로 눌러 괜찮았다.
+    /// 이미 걸쇠에 있는 비트는 다시 누르지 않는다(매 장 불려도 누른 순서가 흔들리지 않게 — 언덕 페달 `syncHillDuelPedals` 와 같은 꼴).
+    private func pushTankDuelMoves(_ bits: Int) {
+        let duel = context.tankDuel
+        duel.syncMoves(physicallyDown: bits)
+        for bit in [TankInput.up, TankInput.down, TankInput.left, TankInput.right]
+            where bits & bit != 0 && !duel.latch.move.held.contains(bit) {
+            duel.setMove(bit, down: true)
+        }
     }
 
     /// 모든 출구에서 쥔 이동을 놓는다(멱등).
     package func releaseTankDuelMoves() {
         tankDuelHeldMoves = 0
+        tankDuelHeldRun = nil
         context.tankDuel.releaseKeys()
     }
 
@@ -2805,4 +2854,24 @@ package enum GamesChessStakeSelection {
         guard let balance else { return true }
         return balance >= stake.rawValue
     }
+}
+
+// MARK: - 산타 보스전 판 화면(12-21 · 대표 #d_DsRR0MIxBrlY)
+
+extension GamesStore {
+    /// 판 화면을 세운다(미션 화면 산타 줄 [도전] — `MeStore.openSantaBoss` 가 입구를 확인한 뒤 부른다).
+    package func presentSantaBoss() {
+        if !isSantaBossScreenVisible { isSantaBossScreenVisible = true }
+    }
+
+    /// 판 화면을 내린다(웹 ✕ · 시스템이 덮개를 내림). 판은 버린다 — 서버 표는 30분 뒤 저절로 죽는다.
+    package func dismissSantaBoss() {
+        if isSantaBossScreenVisible { isSantaBossScreenVisible = false }
+    }
+}
+
+/// 쥔 이동 막대 값이 속한 판(판 id · 코어 판 장부 번호 `TankDuelStore.runSerial`). 가짜 서버처럼 판 id 가 같아도 장부가 새로 서면 다르다.
+private struct TankDuelHoldRun: Equatable {
+    let matchID: String
+    let run: Int
 }

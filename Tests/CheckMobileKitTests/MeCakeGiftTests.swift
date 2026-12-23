@@ -263,7 +263,7 @@ import Testing
         let sent = h.requests(rpc: "character_gift_pending")
         #expect(sent.count == 1)
         #expect(Set(sent.first?.jsonBody.keys.map { $0 } ?? []) == ["p_protocol"]
-                && sent.first?.jsonBody["p_protocol"] as? Int == ShopWire.snowmanShowcaseProtocol)
+                && sent.first?.jsonBody["p_protocol"] as? Int == ShopWire.santaBossProtocol)
         let sheet = try #require(store.cakeGiftSheet, "열린 선물인데 시트가 안 섰다")
         #expect(sheet.gift.options == [Self.strawberry, Self.choco] && sheet.phase == .choosing && sheet.selection == nil && !sheet.canConfirm)
         #expect(store.cakeGift?.id == Self.giftID && !store.showsCakeGiftReopen)
@@ -330,7 +330,7 @@ import Testing
         let body = try #require(h.requests(rpc: "claim_character_gift").last?.jsonBody)
         #expect(Set(body.keys) == ["p_gift", "p_character", "p_protocol"], "키 셋을 언제나 싣는다: \(body)")
         #expect(body["p_gift"] as? String == Self.giftID && body["p_character"] as? String == Self.strawberry
-                && body["p_protocol"] as? Int == ShopWire.snowmanShowcaseProtocol)
+                && body["p_protocol"] as? Int == ShopWire.santaBossProtocol)
         #expect(store.cakeGiftSheet?.phase == .received(characterID: Self.strawberry))
         #expect(CakeGiftText.received(name: MeCharacterName.display(Self.strawberry)) == "딸기 케이크 아잉이를 받았어요!")
         #expect(store.isOwned(Self.strawberry) && store.cakeGift == nil && !store.showsCakeGiftReopen)

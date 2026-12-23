@@ -29,6 +29,8 @@ final class TDDClock: @unchecked Sendable {
 final class TDDServer: @unchecked Sendable {
     /// 시험 전용: 서버 K4 막음(최종 보고 뒤 기권 거절)을 끈 옛 서버 흉내.
     var allowsResignAfterFinal = false
+    /// 시험 전용: 다음 신청 하나만 이 판 id 로 만든다(실서버처럼 [다시 하기] 새 판이 다른 id — 쓰고 나면 비운다). 없으면 늘 같은 id.
+    var nextMatchID: String?
     struct Player {
         var readyAt: Int?
         var rtt: Int?
@@ -126,7 +128,8 @@ final class TDDServer: @unchecked Sendable {
                 break
             }
             let opponent = ((args["p_opponent"] as? String) ?? "").lowercased()
-            let id = "5ccee000-0000-4000-8000-00000000b0b0"
+            let id = nextMatchID ?? "5ccee000-0000-4000-8000-00000000b0b0"
+            nextMatchID = nil
             match = Match(id: id, challenger: caller, opponent: opponent, stake: (args["p_stake"] as? Int) ?? 0, createdAt: now)
             object = ["status": "ok", "match_id": id, "expires_at_ms": now + 60_000, "server_now_ms": now] as [String: Any]
         case "tank_duel_cancel":

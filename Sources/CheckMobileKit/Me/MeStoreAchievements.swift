@@ -140,13 +140,13 @@ extension MeStore {
     /// 루트에 [미션] 줄을 세우는가 — 주간·도전 미션 **둘 중 하나라도** 그릴 것이 있을 때. 둘 다 없는 서버(옛 서버 ·
     /// 로그인 전)엔 줄이 없다: 1.0.12 까지 카드 둘이 통째로 빠지던 것과 **같은 규약**이라 빈 줄만 남지 않는다.
     package var showsMissionsRow: Bool {
-        showsWeeklyWork || achievementSection != .hidden || !eventMissionRows.isEmpty
+        showsWeeklyWork || achievementSection != .hidden || !eventMissionRows.isEmpty || santaBossRow != nil
     }
 
     /// 미션 화면이 둘 다 못 그리는가(서버에 둘 다 없다). 줄을 눌러 들어온 뒤 빈 화면이 되는 일은 없지만
     /// (줄 자체가 안 선다), 들어간 **뒤** 서버가 기능을 잃을 수는 있어 화면이 할 말을 갖는다.
     package var missionsPageIsEmpty: Bool {
-        !showsWeeklyWork && achievementSection == .hidden && eventMissionRows.isEmpty
+        !showsWeeklyWork && achievementSection == .hidden && eventMissionRows.isEmpty && santaBossRow == nil
     }
 
     /// 이 줄의 [받기]가 떠 있는가(흐려지고 눌리지 않는다). 전부 받기가 떠 있으면 낱개 줄도 떠 있는 것으로 본다.
@@ -201,8 +201,11 @@ extension MeStore {
     /// `achievements_status()` 한 번 **+ 꼬리**: 이 조회가 떠 있는 동안 판이 끝났으면(`achievementsRefetchAfterGame`) 끝난 뒤
     /// 정확히 한 번 더 묻는다(머리말 ⑥). 모든 조회 자리가 이 함수를 지나므로 깃발은 어느 박자로 들어와도 배수된다.
     package func loadAchievements() async {
+        // 〔12-21〕 산타 보스전 줄(미션 화면 맨 위 묶음)도 같은 박자로 읽는다 — 새 타이머 없음(`MeStoreSantaBoss.swift`).
+        async let santa: Void = loadSantaBossState()
         await performAchievementsFetch()
         drainAchievementsGameRefetch()
+        await santa
     }
 
     /// 실제 왕복. 세대(로그아웃) · 순번(겹친 조회) · 받기 가드.

@@ -185,6 +185,11 @@ struct MobileTabsView: View {
         .fullScreenCover(isPresented: consentCover) {
             GroupConsentScreen(groups: model.groups, me: model.me)
         }
+        // 〔12-21〕 산타 보스전 판(미션 화면 산타 줄 [도전] — 가로 · 웹뷰). 열고 닫는 값은 게임 스토어 하나(`isSantaBossScreenVisible`).
+        // 판이 떠 있는 동안은 위 확인 덮개가 서지 않는다(`isAnyMatchScreenVisible` 에 산타 화면이 든다).
+        .fullScreenCover(isPresented: santaBossCover) {
+            SantaBossScreen(me: model.me, games: model.games)
+        }
         // 대국·관전 화면을 떠나 **다른 탭으로** 갔다 — 미뤄 둔 축하 시트의 다음 기회다(요청 없음). 게임 탭 안의 이동(화면이 잠깐
         // 내려갔다 서는 것 포함)은 기다린다 — 그건 판을 떠난 것이 아니다.
         .onChange(of: model.games.isAnyMatchScreenVisible) { _, visible in
@@ -199,6 +204,14 @@ struct MobileTabsView: View {
             guard !Task.isCancelled, model.me.cakeGiftSheet != nil, !model.me.cakeGiftSheetOnScreen else { return }
             model.me.dismissCakeGiftSheet()
         }
+    }
+
+    /// 산타 보스전 판 덮개 바인딩. 시스템이 내리면(set false) 스토어 값도 내린다.
+    private var santaBossCover: Binding<Bool> {
+        Binding(
+            get: { model.games.isSantaBossScreenVisible },
+            set: { if !$0 { model.games.dismissSantaBoss() } }
+        )
     }
 
     /// 나이 · 약관 확인 덮개 바인딩. 판이 흐르는 동안(대결 화면 · 화면 꺼짐 방지가 걸린 판)은 세우지 않고, 판이 끝나면 다시 계산돼 선다.

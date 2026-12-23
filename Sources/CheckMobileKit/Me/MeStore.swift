@@ -259,6 +259,16 @@ package final class MeStore {
     /// 이벤트 묶음 아래 한 줄 — 받았어요(캐릭터 이름) · 응답 뒤 그 줄이 사라진 거절(받기 마감 뒤 등).
     package internal(set) var eventMissionNotice: String?
 
+    // MARK: 산타 보스전 (12-21 · 대표 #d_DsRR0MIxBrlY — MeStoreSantaBoss.swift)
+    /// 마지막으로 읽은 행사 상태(`event_boss_state` · 시작 · 잡기 응답이 갱신). nil = 모름 · 이 서버엔 행사 없음 → 줄 없음.
+    package internal(set) var santaBossState: SantaBossState?
+    /// 떠 있는 상태 읽기(같은 때 둘을 띄우지 않는다).
+    package internal(set) var santaBossFetchInFlight = false
+    /// 잡기 망 오류 뒤 다시 보내기 전 기다림(초 — `SantaBoss.clearRetryDelays`). 시험은 기다리지 않게 바꾼다.
+    @ObservationIgnored package var santaBossRetrySleep: @MainActor (Double) async -> Void = { seconds in
+        try? await Task.sleep(for: .seconds(seconds))
+    }
+
     // MARK: 프로필 편집
     package var displayNameDraft = ""
     /// 편집 화면이 떠 있는가(머리가 늦게 오면 그때 입력을 채운다).
@@ -510,6 +520,9 @@ package final class MeStore {
         eventMissionClaimsInFlight.removeAll()
         eventMissionClaimFailures = [:]
         eventMissionNotice = nil
+        // 산타 보스전 상태도 계정에 묶인다(앞 사람의 '잡았어요' · 도전 수가 남지 않게).
+        santaBossState = nil
+        santaBossFetchInFlight = false
         displayNameDraft = ""
         isProfileVisible = false
         displayNameNotice = nil

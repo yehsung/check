@@ -87,7 +87,7 @@ struct V1024EventMissionTests {
         let sent = harness.requests(rpc: "event_mission_claim")
         #expect(sent.count == 1, "떠 있는 동안 두 번째 누름이 또 보냈다")
         let body = try #require(sent.first?.jsonBody)
-        #expect(body["p_key"] as? String == Self.key && body["p_protocol"] as? Int == ShopWire.snowmanShowcaseProtocol, "\(body)")  // 1.0.27 = 14(눈사람 잠긴 칸 글자)
+        #expect(body["p_key"] as? String == Self.key && body["p_protocol"] as? Int == ShopWire.santaBossProtocol, "\(body)")  // 1.0.27 = 14(눈사람 잠긴 칸 글자)
         #expect(store.eventMissionRows.first?.rowState == .claimed)
         #expect(store.eventMissionNotice == EventMissionCopy.received(name: MeCharacterCards.displayName(for: Self.reindeer)))
         #expect(harness.requests(rpc: "shop_state").count > shopBefore, "받은 뒤 상점을 다시 읽지 않았다(고르기 칸이 잠긴 채)")

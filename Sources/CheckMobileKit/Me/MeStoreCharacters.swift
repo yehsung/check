@@ -16,7 +16,8 @@ extension MeStore {
     /// "숫자를 박지 않는" 근거는 `MeStore.drawableCharacterIDs` 주석에 있다. 번호가 3 이상이어야 서버가 무지개 행을, 4 여야 케이크 행과
     /// 생일 선물을 보낸다(`MeRainbowProtocolTests` · `MeCakeGiftTests` 가 번들 ⟺ 번호를 양방향으로 잰다).
     package var shopProtocolVersion: Int {
-        ShopWire.protocolVersion(drawableCharacterIDs: drawableCharacterIDs)
+        // 〔12-21〕 이 앱엔 산타 보스전 판 화면(`SantaBossScreen`)이 있다 — 14 에 닿으면 15(`ShopWire.santaBossProtocol`).
+        ShopWire.protocolVersion(drawableCharacterIDs: drawableCharacterIDs, santaBossScreen: true)
     }
 
     // MARK: 읽기
@@ -137,6 +138,8 @@ extension MeStore {
     /// 가진 것이므로 그때는 선다(상점보다 착용 조회가 먼저 도착한 창에서 입은 캐릭터가 목록에 없지 않게).
     package var pickerIDs: [String] {
         var ids = MeCharacterCards.knownIDs.filter { id in
+            // 〔12-21〕 산타는 보스전 보상 잠긴 칸이다(번호 15) — 서버 상점이 산타 행을 말했거나 가졌을 때 선다(눈사람 · 순록 칸과 같은 대접).
+            if CharacterCatalog.isSantaBossReward(id) { return isOwned(id) || isWearing(id) || shopCharacters.contains { $0.id == id } }
             if isGiftOnly(id) { return isOwned(id) || isWearing(id) }
             return !shopState.hasLoaded || !isGachaOnly(id) || isOwned(id) || shopCharacters.contains { $0.id == id }
         }
@@ -181,7 +184,10 @@ extension MeStore {
     /// 생일 선물로만 얻는 캐릭터인가(케이크 아잉이 둘 — **내장 id 는 표식과 무관하게 언제나**, 그 밖은 서버 `gift_only` 표식).
     /// 판정은 코어 한 곳(`CharacterCatalog.isGiftOnlyBuiltIn` · `ShopCharacterRow.isGiftOnly`)에서 가져온다.
     package func isGiftOnly(_ id: String) -> Bool {
-        CharacterCatalog.isGiftOnlyBuiltIn(id) || shopCharacters.first { $0.id == id }?.isGiftOnly == true
+        // 〔12-21〕 산타는 이 빌드(번호 15)에서 옛 '크리스마스 선물' 길이 아니라 보스전 보상이다(`isMissionLocked` — '산타 보스를 잡으면 받아요').
+        // 서버도 15 에게는 산타를 선물로 주지 않는다(BRIDGE §5). 선물 갈래가 먼저 가르면 잠긴 칸 안내가 선물 글로 선다.
+        if CharacterCatalog.isSantaBossReward(id) { return false }
+        return CharacterCatalog.isGiftOnlyBuiltIn(id) || shopCharacters.first { $0.id == id }?.isGiftOnly == true
     }
 
     /// 선물 전용 캐릭터를 주는 선물 종류 — 내장 id 면 그 종류(케이크 → 생일 · 이슬 → 술 한잔), 서버 표식으로만 선물 전용인 모르는 id 는

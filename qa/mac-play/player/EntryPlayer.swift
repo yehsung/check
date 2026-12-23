@@ -123,10 +123,14 @@ guard wait(30, { lastState().contains("phase=waiting") ? true : nil }) != nil el
 guard gameWindow() == nil else { giveUp("누르기 전에 게임 창이 이미 떠 있다") }
 
 // 1) 메뉴 막대 아이콘
+// 앱이 막 떴을 때는 다른 아이콘이 들고 나며 자리가 밀린다(12-23: 728 에서 재고 눌렀는데 아이콘은 768 로 가 있었다) — 1초 넘게 그대로일 때 누른다.
+var spot = CGRect.null, still = Date()
 guard let icon = wait(20, { () -> CGRect? in
-    guard let bar = attribute(app, "AXExtrasMenuBar") else { return nil }
-    return elements(bar as! AXUIElement, kAXChildrenAttribute).compactMap(frame).first
-}) else { giveUp("메뉴 막대 아이콘을 못 찾음") }
+    guard let bar = attribute(app, "AXExtrasMenuBar"),
+          let now = elements(bar as! AXUIElement, kAXChildrenAttribute).compactMap(frame).first else { return nil }
+    if now != spot { spot = now; still = Date(); return nil }
+    return Date().timeIntervalSince(still) >= 1.2 ? now : nil
+}) else { giveUp("메뉴 막대 아이콘을 못 찾았거나 자리가 안 멈춘다") }
 write(["event": "click", "step": "메뉴 막대 아이콘", "at": [Int(icon.midX), Int(icon.midY)]])
 click(CGPoint(x: icon.midX, y: icon.midY))
 guard let open = wait(10, popover) else { giveUp("아이콘을 눌러도 팝오버가 안 떴다") }

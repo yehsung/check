@@ -26,13 +26,17 @@ func write(_ d: [String: Any]) {
     static func saw(_ e: NSEvent, _ who: String, acts: Bool) {
         let enter = e.keyCode == 36 || e.keyCode == 76
         if e.keyCode == 125 || e.keyCode == 126 { picking = true } else if !enter { picking = false }
-        guard enter || picking else { return }
         write(["key": Int(e.keyCode), "who": who, "active": NSApp.isActive, "first": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "없음", "keyWindow": NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "없음"])
         guard enter, acts, !picking, done != e.timestamp else { return }
         done = e.timestamp; let before = sent
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if sent == before { send(who) } }
     }
-    static var windows = ""
+    static var windows = "", held = false
+    /// ↩ 가 눌려 있는지 기계에 바로 묻는다(공개된 방법). 앱에 사건이 안 와도 눌린 때를 안다 — 견주기용 기록만.
+    static func watchReturn() {
+        let down = CGEventSource.keyState(.hidSystemState, key: 36)
+        if down != held { held = down; write(["key": down ? "↩ 눌림" : "↩ 뗌", "상자": box != nil, "창": panel?.isKeyWindow ?? false, "앱의 글쇠 창": NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "없음"]) }
+    }
     static func watchWindows() {   // 창 · 글쇠를 받는 창이 바뀔 때마다 적는다
         let now = NSApp.windows.filter(\.isVisible).map { "\(type(of: $0))\($0.isKeyWindow ? "*" : "")[\($0.childWindows?.count ?? 0)]" }.joined(separator: " ")
         if now != windows {
@@ -82,8 +86,8 @@ struct Fields: View {
 }
 struct Root: View {
     @State private var fix = Keys.fix
-    let tick = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
-    var body: some View { Fields(fix: fix).id(fix).onReceive(tick) { _ in Keys.watchWindows(); if fix != Keys.fix { fix = Keys.fix } } }
+    let tick = Timer.publish(every: 0.02, on: .main, in: .common).autoconnect()
+    var body: some View { Fields(fix: fix).id(fix).onReceive(tick) { _ in Keys.watchReturn(); Keys.watchWindows(); if fix != Keys.fix { fix = Keys.fix } } }
 }
 @main struct MenuApp: App {
     init() { Keys.start() }

@@ -16,8 +16,11 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        mode: ['login-app', 'login-first-none', 'login-app2']
-    runs-on: macos-26
+        include:
+          - { mode: login-first-none, os: macos-26 }
+          - { mode: login-fast-none, os: macos-26 }
+          - { mode: login-app2, os: macos-15 }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
-          export OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          export OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"; sw_vers | tee "$OUT/sw_vers.txt"
           if [ "${{ matrix.mode }}" = move ] || [ "${{ matrix.mode }}" = hold ]; then
             export APPS="$RUNNER_TEMP/apps" CHECK_SUPABASE_ANON_KEY=qa-not-a-key; mkdir -p "$APPS"
             /usr/bin/sed -i '' 's/^\( *\)if look.rim > 0 { c += (albedo \* 1.8 + look.tint \* 0.15) \* (\(.*\)) }$/\1if look.rim > 0 { let rimLight: Double = \2; let rimColor: SIMD3<Double> = albedo * 1.8 + look.tint * 0.15; c += rimColor * rimLight }/' Sources/CheckCore/CharacterKit/ReindeerAing.swift; grep -q rimLight Sources/CheckCore/CharacterKit/ReindeerAing.swift   # 느린 러너의 컴파일러가 시간 안에 못 푸는 식 하나를 나눈다(값은 같다)

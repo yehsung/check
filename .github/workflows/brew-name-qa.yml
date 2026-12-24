@@ -8,24 +8,27 @@ permissions:
   contents: read
 jobs:
   names:
+    name: ${{ matrix.name }} · ${{ matrix.how }}
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ['짧은 이름', '온전한 이름']
+        how: ['그냥', '터미널']
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: 짧은 이름과 온전한 이름
         run: |
-          set -uo pipefail
+          set +e -uo pipefail   # 거절도 결과다 — 명령이 실패해도 끝까지 본다
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_COLOR=1; unset HOMEBREW_NO_REQUIRE_TAP_TRUST
           brew analytics off; brew update --quiet > /dev/null 2>&1; brew --version | head -1
-          clean() { brew untrust --cask yehsung/check/aing-check; brew untrust yehsung/check; brew untap yehsung/check; } > /dev/null 2>&1
           try() {   # try <이름> <그냥|터미널> <명령>
-            clean; echo "── $1 · $2"; echo "\$ $3"
-            if [ "$2" = 터미널 ]; then (sleep 25; printf y; sleep 5) | timeout 120 script -qec "$3" /dev/null > out.txt 2>&1; else timeout 120 bash -c "$3" > out.txt 2>&1 < /dev/null; fi; rc=$?
+            echo "── $1 · $2"; echo "\$ $3"
+            if [ "$2" = 터미널 ]; then (sleep 20; printf y; sleep 3) | timeout 120 script -qec "$3" /dev/null > out.txt 2>&1; else timeout 120 bash -c "$3" > out.txt 2>&1 < /dev/null; fi; rc=$?
             tr -d '\r' < out.txt | tail -25
             echo "RESULT|$1|$2|rc $rc|믿지 않아 거절 $(grep -q 'Refusing to load' out.txt && echo 예 || echo 아니오)|믿을지 물음 $(grep -q 'Do you want to proceed' out.txt && echo 예 || echo 아니오)|믿음에 등록 $(brew trust 2>/dev/null | grep -v -i untrusted | grep -v -i 'not trusted' | grep -q yehsung && echo 예 || echo 아니오)" | tee -a result.txt
           }
           echo "믿는 목록(처음):"; brew trust
-          for how in 그냥 터미널; do
-            try "짧은 이름" "$how" "brew tap yehsung/check && brew install --cask aing-check"
-            try "온전한 이름" "$how" "brew install yehsung/check/aing-check"
-          done
-          echo "── 결과"; cat result.txt
+          if [ "${{ matrix.name }}" = "짧은 이름" ]; then c="brew tap yehsung/check && brew install --cask aing-check"; else c="brew install yehsung/check/aing-check"; fi
+          try "${{ matrix.name }}" "${{ matrix.how }}" "$c"; brew trust
+          grep -q RESULT result.txt

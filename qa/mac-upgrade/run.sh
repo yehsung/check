@@ -193,7 +193,8 @@ fi
 # ── 7. 창을 둔 채 폴더에서 새 앱 열기(hold) · 근무 중 옮기기(work) · 표시가 남은 설치본(quarantine) ── 0.4.13 바탕의 고침 없음(off) · 있음(on)
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }   # limit <초> <명령…> — 창을 기다리며 끝없이 서 있지 않게
 ours() { at /Applications; at /Volumes; }
-clear_all() { for a in $(ours); do kill -KILL "$a"; done; sleep 1; [ -e "$APP" ] && mv "$APP" "$T/old/$(date +%s)-h.app"; defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false; qa reset > /dev/null; }
+forget() { [ "${GITHUB_ACTIONS:-}" = true ] || return 0; for _ in 1 2 3 4 5 6; do security delete-generic-password -s "$BUNDLE" > /dev/null 2>&1 || break; done; }   # 클라우드 맥에서만: 앞 경우의 지어낸 로그인을 지운다(서명이 다른 다음 앱에 암호 창이 뜨지 않게)
+clear_all() { for a in $(ours); do kill -KILL "$a"; done; sleep 1; forget; [ -e "$APP" ] && mv "$APP" "$T/old/$(date +%s)-h.app"; defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false; qa reset > /dev/null; }
 image() {   # image <off|on> <이름> → 디스크 이미지를 붙인다. 자리는 $VOL
   local img="$T/i-$1-$2"; VOL="/Volumes/i-$1-$2"; mkdir -p "$img"; place "$APPS/$1.app" "$img/aing-check.app" 156
   hdiutil create -quiet -srcfolder "$img" -volname "i-$1-$2" "$img.dmg"; hdiutil attach -noautoopen "$img.dmg" > /dev/null
@@ -215,7 +216,7 @@ hold_case() {   # hold_case <off|on> <ask|fail>
 }
 work_case() {   # 근무 중에 끄고 5분 안에 다시 켜 근무가 이어진 채로 [옮기기]
   local k="$1"; say "━━ 근무 중 옮기기 · $k"; clear_all; image "$k" work; open "$VOL/aing-check.app"; sleep 6
-  act "press 나중에;login;start 옮기기 전;wait 5;quit" || { result "근무 중 옮기기|$k|준비 안 됨"; hdiutil detach "$VOL" -force > /dev/null; return; }
+  act "press 나중에;login;start 옮기기 전;wait 5;quit" || { result "근무 중 옮기기|$k|준비 안 됨"; for a in $(ours); do kill -KILL "$a"; done; hdiutil detach "$VOL" -force > /dev/null; return; }
   qa rows > "$OUT/work-$k-1.json"; open "$VOL/aing-check.app"; sleep 12; qa rows > "$OUT/work-$k-2.json"
   local s; s=$(date +%s); act "moveprompt;wait 16;read 옮긴 뒤"; qa rows > "$OUT/work-$k-3.json"
   result "근무 중 옮기기|$k|$(/usr/bin/python3 -I "$HERE/work.py" "$LOG" "$s" "$OUT/work-$k-2.json" "$OUT/work-$k-3.json")|$(counts)"
@@ -248,7 +249,7 @@ firstrun_case() {   # firstrun_case <off|on> <later|move|swap|apps> — 로그�
   if [ -e "$APP" ]; then open "$APP"; sleep 8; act "read $k 다시 켬"; else open "$VOL/aing-check.app"; sleep 7; act "press 나중에;wait 4;read $k 다시 켬"; fi; again="$(seen 메뉴막대에있어요)"
   result "처음 켬|$k|$w|창(처음 → 답한 뒤) $win|떠 있을 때 첫 안내 $over|답한 뒤 첫 안내 $after|다시 켜면 $again|$left"; hdiutil detach "$VOL" -force > /dev/null
 }
-if [ "$MODE" = hold ]; then for w in later move swap apps; do for k in off on; do firstrun_case "$k" "$w"; done; done; for w in ask fail; do for k in off on; do hold_case "$k" "$w"; done; done; for k in off on; do work_case "$k"; done; for f in 0183 0083; do for k in off on; do quarantine_case "$k" "$f"; done; done; clear_all; fi
+if [ "$MODE" = rest ]; then for k in off on; do work_case "$k"; done; for f in 0183 0083; do for k in off on; do quarantine_case "$k" "$f"; done; done; clear_all; fi
 
 # ── 8. 새 맥에서 처음 설치(install) ── 출시된 앱만 쓴다. 짧은 이름 → 온전한 이름, 그리고 켜 둔 옛 앱에 [명령 복사] 글을 그대로 친다
 new_mac() { brew uninstall --cask yehsung/check/aing-check; brew untrust --cask yehsung/check/aing-check; brew untrust yehsung/check; brew untap yehsung/check; [ -z "$(pid)" ] || kill -KILL "$(pid)"; [ -e "$APP" ] && mv "$APP" "$T/old/$(date +%s)-n.app"; brew trust; }

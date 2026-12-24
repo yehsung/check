@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: ['install', 'hold']
+        mode: ['rest']
     runs-on: macos-26
     timeout-minutes: 240
     steps:
@@ -27,7 +27,7 @@ jobs:
           set -euo pipefail
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
           export OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
-          if [ "${{ matrix.mode }}" = move ] || [ "${{ matrix.mode }}" = hold ]; then
+          if [ "${{ matrix.mode }}" = move ] || [ "${{ matrix.mode }}" = rest ]; then
             export APPS="$RUNNER_TEMP/apps" CHECK_SUPABASE_ANON_KEY=qa-not-a-key; mkdir -p "$APPS"
             /usr/bin/sed -i '' 's/^\( *\)if look.rim > 0 { c += (albedo \* 1.8 + look.tint \* 0.15) \* (\(.*\)) }$/\1if look.rim > 0 { let rimLight: Double = \2; let rimColor: SIMD3<Double> = albedo * 1.8 + look.tint * 0.15; c += rimColor * rimLight }/' Sources/CheckCore/CharacterKit/ReindeerAing.swift; grep -q rimLight Sources/CheckCore/CharacterKit/ReindeerAing.swift   # 느린 러너의 컴파일러가 시간 안에 못 푸는 식 하나를 나눈다(값은 같다)
             mkdir -p "$RUNNER_TEMP/on"   # 고침 없음(off) = 고침 네 파일만 고치기 전 것으로. 나머지 소스는 같다

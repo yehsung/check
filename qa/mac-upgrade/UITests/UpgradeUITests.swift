@@ -223,6 +223,9 @@ final class Run {
                 case "esc": real("53"); real("36")
                 case "down": real("125,36")   // 아래 화살표 뒤 ↩
                 case "pad": real("76")
+                case "back": real("51")
+                case "oldv": real("o9,18,36")   // 예전 도구처럼: ⌘ 를 떼지 않은 뒤의 글쇠 둘
+                case "newv": real("c9,18,36")
                 case "hold": real("h36")
                 case "double": real("36,36")
                 case "empty": real("c0,51,w,36"); pause(1.5)

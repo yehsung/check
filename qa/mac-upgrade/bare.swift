@@ -29,7 +29,7 @@ func write(_ d: [String: Any]) {
     static func saw(_ e: NSEvent, _ who: String, acts: Bool) {
         let enter = e.keyCode == 36 || e.keyCode == 76
         if e.keyCode == 125 || e.keyCode == 126 { picking = true } else if !enter { picking = false }
-        write(["key": Int(e.keyCode), "who": who, "active": NSApp.isActive, "first": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "없음", "keyWindow": NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "없음"])
+        write(["key": Int(e.keyCode), "⌘": e.modifierFlags.contains(.command), "who": who, "active": NSApp.isActive, "first": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "없음", "keyWindow": NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "없음"])
         guard enter, acts, !picking, done != e.timestamp else { return }
         done = e.timestamp; let before = sent
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if sent == before { send(who) } }
@@ -53,7 +53,7 @@ func write(_ d: [String: Any]) {
         ear = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in MainActor.assumeIsolated { own(e) }; return e }
     }
     static func own(_ e: NSEvent) {
-        guard e.keyCode == 36 || e.keyCode == 76, !e.isARepeat, let panel else { return }
+        guard e.keyCode == 36 || e.keyCode == 76, !e.isARepeat, e.modifierFlags.isDisjoint(with: [.command, .control, .option]), let panel else { return }
         let ours = e.window == nil || e.window === panel || e.window?.parent === panel   // 이 창이나 이 창에 딸린 창
         write(["own": "옴", "온 창": e.window.map { String(describing: type(of: $0)) } ?? "없음", "우리 것": ours, "켜짐": panel.isKeyWindow, "도는 중": busy])
         guard ours, panel.isKeyWindow, length > 0, !busy else { return }

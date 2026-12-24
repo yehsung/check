@@ -1,8 +1,9 @@
 #!/bin/bash
-# 공개된 옛 판을 깔고 앱 안의 [지금 업데이트]를 눌러 새 판으로 바뀌는지 본다. 사용: run.sh <dmg|brew|untrusted|fresh|move|fixed|overlay|hold|install|login|cask> <옛 판> <새 판> <새 빌드>   (결과: $OUT)
+# 공개된 옛 판을 깔고 앱 안의 [지금 업데이트]를 눌러 새 판으로 바뀌는지 본다. 사용: run.sh <dmg|brew|untrusted|fresh|move|fixed|overlay|hold|install|login|cask|oldapp-판> <옛 판> <새 판> <새 빌드>   (결과: $OUT)
 # 앱은 누구나 받는 공개 릴리스 그대로다. 앱의 서버 길을 셋으로 막고(가짜 서버 주소 · 프록시 · pf) 막힌 것을 확인한 뒤에만 켠다. 내려받기(GitHub)는 열어 둔다.
 set -uo pipefail
 MODE="$1"; UNTRUST=; [ "$MODE" = untrusted ] && { MODE=brew; UNTRUST=1; }; OLD="$2"; NEW="$3"; BUILD="$4"; HOST=xfnhfjvubetkdnfkfljg.supabase.co; APP=/Applications/aing-check.app; BUNDLE=kingcheck; REPO=yehsung/check
+case "$MODE" in oldapp-*) OLD="${MODE#oldapp-}"; MODE=oldapp;; esac   # 예: oldapp-0.3.71
 HERE="$(cd "$(dirname "$0")" && pwd)"; T="$RUNNER_TEMP/up"; mkdir -p "$T/old" "$OUT/shots"; : > "$OUT/result.txt"
 info() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null; }
 xcodebuild build-for-testing -project "$HERE/MacUpgrade.xcodeproj" -scheme UITests -destination 'platform=macOS' -derivedDataPath "$T/dd" > "$OUT/build.log" 2>&1 || { tail -n 40 "$OUT/build.log"; exit 1; }
@@ -38,7 +39,7 @@ curl -sS -m 5 -x http://127.0.0.1:444 "https://$HOST/through-proxy" | grep -q fa
 sudo automationmodetool enable-automationmode-without-authentication > "$OUT/perm.txt" 2>&1 || true
 defaults write com.apple.dock autohide -bool true; killall Dock 2>/dev/null
 defaults write "$BUNDLE" check.work.autoStartEnabled -bool false
-screencapture -v -k -V 900 "$OUT/screen.mov" > "$OUT/screencapture.log" 2>&1 < /dev/null & REC=$!
+screencapture -v -k -V "$([ "$MODE" = oldapp ] && echo 1700 || echo 900)" "$OUT/screen.mov" > "$OUT/screencapture.log" 2>&1 < /dev/null & REC=$!
 T0=$(date +%s); say() { echo "[$(( $(date +%s) - T0 ))초] $*" | tee -a "$OUT/story.txt"; }
 result() { echo "RESULT|$*" | tee -a "$OUT/result.txt" "$OUT/story.txt"; }
 
@@ -282,6 +283,33 @@ if [ "$MODE" = cask ]; then
     P0="$(pid)"; next "$NEW.1"; tty "cask-up-$was" "brew update && brew upgrade --cask yehsung/check/aing-check"
     result "올리기 전 앱 $([ $was = on ] && echo 켜짐 || echo 꺼짐)|rc $(cat rc)|적힌 판 $(brew list --cask --versions aing-check 2>/dev/null)|pid ${P0:-없음} → $(pid)|$(shown "$OUT/cask-up-$was.txt")"; [ "$was" = off ] || act "gatekeeper;look 올라간 뒤"
   done
+fi
+
+# ── 8-3. 오래된 판에서 새 판으로(oldapp) ── 홈브루로 깐 맥 · 홈페이지 설치 파일로 깐 맥에서 각각 [지금 업데이트], 안 되면 새로 받아 덮어 깔기
+if [ "$MODE" = oldapp ]; then
+  qa gate_on > /dev/null
+  press() {   # press <이름> <기다릴 초> — 누르고 바뀔 때까지 본다. 중간 화면을 남긴다
+    P0="$(pid)"; S0=$(date +%s); act "tap 지금 업데이트;wait 8;look $1 누른 뒤" || result "$1|[지금 업데이트] 누르기 안 됨"; local seen=
+    while [ $(( $(date +%s) - S0 )) -lt "$2" ]; do P1="$(pid)"; [ "$(info "$APP" CFBundleVersion)" = "$BUILD" ] && [ -n "$P1" ] && [ "$P1" != "$P0" ] && break
+      [ -n "$seen" ] || [ $(( $(date +%s) - S0 )) -lt 120 ] || { seen=1; act "look $1 2분 뒤"; }; sleep 2; done
+    P1="$(pid)"; result "$1|[지금 업데이트]|$(ver)|pid ${P0:-없음} → ${P1:-없음}|$(( $(date +%s) - S0 ))초|서명 $(codesign --verify --deep --strict "$APP" 2>/dev/null && echo 맞음 || echo 틀림)"
+    cp ~/Library/Logs/aing-check-update.log "$OUT/update-$3.log" 2>/dev/null; cp ~/Library/Caches/kingcheck/update.state "$OUT/state-$3.txt" 2>/dev/null; act "gatekeeper;look $1 끝난 화면" || true; }
+  now() { act "gatekeeper;see 근무 시작;look $1" && result "$1|$(ver)|로그인 남음"  || result "$1|$(ver)|로그인된 첫 화면이 안 보임"; }
+  for way in dmg brew; do
+    { new_mac; } > "$OUT/old-$way.txt" 2>&1 < /dev/null; defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false
+    if [ "$way" = brew ]; then name="홈브루로 깐 $OLD"; { brew_at "$OLD"; brew untrust --cask yehsung/check/aing-check; brew untrust yehsung/check; } >> "$OUT/old-$way.txt" 2>&1 < /dev/null
+    else name="설치 파일로 깐 $OLD"; from_dmg "$OLD" "https://github.com/$REPO/releases/download/v$OLD/aing-check.dmg" plain; fi
+    say "━━ $name: $(ver)"; case "$(ver)" in "$OLD("*) ;; *) result "$name|깔기 안 됨"; continue;; esac
+    open -a "$APP" & sleep 4; act "gatekeeper;oldlogin;look $name 첫 화면" || result "$name|로그인 안 됨"
+    press "$name" "$([ $way = brew ] && echo 720 || echo 480)" "$way"
+    if [ "$(info "$APP" CFBundleVersion)" = "$BUILD" ]; then now "$name 올라간 뒤"; else
+      /usr/bin/python3 -I "$HERE/tty.py" 400 "brew update && brew upgrade --cask aing-check" > "$OUT/short.txt" 2>&1; result "$name|앱이 주는 명령을 터미널에서|rc $?|$(ver)|$(grep -a '^ASKED' "$OUT/short.txt")"
+      act "quit" || true; gone 25 || { say "안 꺼져 끔"; kill -KILL "$(pid)"; }
+      from_dmg "$NEW" "https://github.com/$REPO/releases/latest/download/aing-check.dmg" mark; open -a "$APP" & sleep 4; now "$name · 새로 받아 덮어 깐 뒤"
+      /usr/bin/python3 -I "$HERE/tty.py" 400 "brew update && brew upgrade --cask yehsung/check/aing-check" > "$OUT/after.txt" 2>&1; result "$name · 덮어 깐 뒤 홈브루 온전한 이름|rc $?|$(ver)|홈브루 기록 $(brew list --cask --versions aing-check 2>/dev/null)|$(grep -a '^ASKED' "$OUT/after.txt")"; sleep 8; now "$name · 그 뒤"
+    fi
+  done
+  qa gate_off > /dev/null
 fi
 
 # ── 9. 로그인 칸을 여러 방법으로(login) ── 출시된 앱과 빈 앱. 한 번에 하나씩만 바꾼다. 경우마다 앱을 새로 켠다

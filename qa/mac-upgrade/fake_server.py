@@ -286,6 +286,7 @@ def answer(method, url, raw):
         return (200, user) if path == "/auth/v1/user" else (204, None)
     if path.startswith("/qa/"):   # 시험이 부른다: 근무 줄 비우기 · 근무 줄 보기
         what = path[4:]
+        if what in ("gate_on", "gate_off"): GATE["on"] = what == "gate_on"
         if what == "reset": ROWS.clear(); STATUS.update(status="off_work", active_session_id=None, seen=time.time()); refresh()
         return 200, {"rows": [shown(x) for x in sorted(ROWS.values(), key=lambda x: x["start"])], "status": STATUS["status"]}
     if path.startswith("/rest/v1/rpc/"):
@@ -300,13 +301,22 @@ def note(**f):
     with lock, open(log_path, "a", encoding="utf-8") as log: log.write(json.dumps({"t": round(time.time(), 2), **f}, ensure_ascii=False) + "\n")
 
 
+GATE, NEW_BUILD = {"on": False}, 142   # /qa/gate_on 이면 이보다 낮은 맥 판에는 426 으로 답한다
+OPEN_PATHS = {"client_release", "app_latest_release", "app_current_notice", "app_current_notice_for", "delete_my_account", "team_preview", "check_display_name", "unregister_device"}
+def blocked(path, headers):
+    if not GATE["on"] or not path.startswith("/rest/v1/") or path[13:] in OPEN_PATHS and path.startswith("/rest/v1/rpc/"): return False
+    client = headers.get("x-aing-client") or ""
+    return not (client.startswith("macos/") and client[6:].isdigit() and int(client[6:]) >= NEW_BUILD)
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def any(self):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)); path = self.path.split("?")[0]
         try:
-            with lock: status, out = answer(self.command, self.path, raw)
+            shut = blocked(path, self.headers)
+            with lock: status, out = (426, {"code": "AING_UPDATE_REQUIRED", "message": "메뉴에서 새 버전으로 업데이트해 주세요", "details": None, "hint": None}) if shut else answer(self.command, self.path, raw)
             work = path == "/rest/v1/work_sessions" and self.command != "GET"
             made = len(out) if work and isinstance(out, list) else None
             note(method=self.command, path=path, status=status, client=(self.headers.get("x-aing-client") or self.headers.get("User-Agent") or "")[:40],

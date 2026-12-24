@@ -198,6 +198,15 @@ final class Run {
                 email.click(); email.typeText("qa@example.com"); app.typeKey(.tab, modifierFlags: []); app.typeText("aing-test-1234\r")
                 return find("근무 시작", .button).waitForExistence(timeout: 25)
             }
+        case "oldlogin":   // 오래된 판에 로그인(이미 되어 있으면 그대로). 보내기는 단추로
+            step("오래된 판 로그인") {
+                open(); let secret = app.secureTextFields.firstMatch
+                if secret.waitForExistence(timeout: 6) {
+                    app.textFields.firstMatch.click(); pause(1); app.typeText("qa@example.com"); secret.click(); pause(1); app.typeText("aing-test-1234"); pause(1)
+                    app.buttons.matching(NSPredicate(format: "label == '로그인' OR title == '로그인'")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click(); pause(6)
+                }
+                return !app.secureTextFields.firstMatch.exists
+            }
         case "fix":   // 켜 둔 빈 앱의 화면을 바꾼다
             let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults"); p.arguments = ["write", "com.aingcheck.qa.bare", "fix", rest]; try? p.run(); p.waitUntilExit(); pause(1.5); log("FIX \(rest)")
         case "signup":   // 가입 화면: 비밀번호 칸에서 ↩ 를 눌러 글이 나오는가, 안 나오면 단추로는 나오는가

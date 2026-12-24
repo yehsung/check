@@ -34,7 +34,9 @@ jobs:
       - name: 써 보기
         run: |
           export OUT="$RUNNER_TEMP/out"
-          bash qa/mac-ui/run.sh dist/aing-check.app Dark yut
+          APP="$GITHUB_WORKSPACE/dist/aing-check.app"   # 온전한 경로로 준다 — run.sh 가 폴더를 옮긴 뒤 앱을 놓는다
+          [ -d "$APP" ] || { echo "::error::만든 앱이 없음"; exit 1; }
+          bash qa/mac-ui/run.sh "$APP" Dark yut
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: 'mac-yut-${{ matrix.app }}', path: '${{ runner.temp }}/out', retention-days: 7 }

@@ -39,7 +39,7 @@ curl -sS -m 5 -x http://127.0.0.1:444 "https://$HOST/through-proxy" | grep -q fa
 sudo automationmodetool enable-automationmode-without-authentication > "$OUT/perm.txt" 2>&1 || true
 defaults write com.apple.dock autohide -bool true; killall Dock 2>/dev/null
 defaults write "$BUNDLE" check.work.autoStartEnabled -bool false
-screencapture -v -k -V 900 "$OUT/screen.mov" > "$OUT/screencapture.log" 2>&1 < /dev/null & REC=$!
+screencapture -v -k -V $([ "$MODE" = login ] && echo 240 || echo 900) "$OUT/screen.mov" > "$OUT/screencapture.log" 2>&1 < /dev/null & REC=$!
 T0=$(date +%s); say() { echo "[$(( $(date +%s) - T0 ))초] $*" | tee -a "$OUT/story.txt"; }
 result() { echo "RESULT|$*" | tee -a "$OUT/result.txt" "$OUT/story.txt"; }
 

@@ -230,12 +230,17 @@ quarantine_case() {   # quarantine_case <off|on> <표시> — 폴더에는 공�
   act "press 확인|OK|나중에" || true; hdiutil detach "$VOL" -force > /dev/null
 }
 seen() { grep -a '화면에서 읽음' "$OUT/act$N.log" | tail -1 | tr -d ' ' | grep -q "$1" && echo 보임 || echo '안 보임'; }
-firstrun_case() {   # firstrun_case <off|on> <later|move|swap> — 로그인한 적 없는 맥. 창과 첫 안내(팝오버 맨 위 한 줄)가 겹치는가, 답한 뒤 한 번 뜨는가
+order() {   # order <자리> <파일> — 0.2초마다 두 자리의 앱이 떠 있는지 적는다(새 앱이 켜진 뒤 옛 앱이 꺼지는 차례를 보려고)
+  while :; do echo "$(perl -MTime::HiRes=time -e 'printf "%.1f", time') $([ -n "$(at "$1")" ] && echo 1 || echo 0) $([ -n "$(at /Applications)" ] && echo 1 || echo 0)"; sleep 0.2; done > "$2"
+}
+firstrun_case() {   # firstrun_case <off|on> <later|move|swap|apps> — 로그인한 적 없는 맥. 창과 첫 안내(팝오버 맨 위 한 줄)가 겹치는가, 답한 뒤 한 번 뜨는가
   local k="$1" w="$2" win over after again; say "━━ 처음 켬 · $k · $w"; clear_all; image "$k" "first-$w"
-  open "$VOL/aing-check.app"; sleep 7; act "read $k 창이 떠 있을 때"; win="$(seen 옮길까요)"; over="$(seen 메뉴막대에있어요)"
+  [ "$w" = apps ] && { place "$APPS/$k.app" "$APP" 156; open "$APP"; } || open "$VOL/aing-check.app"; sleep 7; act "read $k 창이 떠 있을 때"; win="$(seen 옮길까요)"; over="$(seen 메뉴막대에있어요)"
   case "$w" in
     later) act "press 나중에;wait 4;read $k 나중에 뒤";;
-    move)  act "moveprompt;wait 16;read $k 옮긴 뒤";;
+    move)  order "$VOL" "$OUT/order-$k.txt" & act "moveprompt;wait 16;read $k 옮긴 뒤"; kill $!; wait $! 2>/dev/null
+           result "옮기는 차례|$k|$(awk '$3&&!n{n=$1} !$2&&!o{o=$1} $2+$3==0&&!z{z=$1} END{print (n?"새 앱 켜짐":"새 앱 안 켜짐") (!o?" · 옛 앱 남음":n?sprintf(" · 옛 앱은 새 앱이 켜지고 %.1f초 뒤 꺼짐",o-n):" · 옛 앱 꺼짐") (z?" · 둘 다 꺼진 순간 있음":" · 둘 다 꺼진 순간 없음")}' "$OUT/order-$k.txt")";;
+    apps)  ;;   # 응용 프로그램 폴더에서 처음 켜기 — 묻는 창 없이 첫 안내만
     swap)  place "$APPS/$k.app" "$APP" 156; open "$APP"; sleep 3; [ -n "$(at /Applications)" ] || open -n "$APP"; sleep 15; act "read $k 창을 둔 채 새 앱을 켠 뒤";;   # 답하지 않은 채 이 실행이 꺼지는 경우
   esac
   after="$(seen 메뉴막대에있어요)"; win="$win → $(seen 옮길까요)"; local left; left="$(counts)"
@@ -243,7 +248,7 @@ firstrun_case() {   # firstrun_case <off|on> <later|move|swap> — 로그인한 
   if [ -e "$APP" ]; then open "$APP"; sleep 8; act "read $k 다시 켬"; else open "$VOL/aing-check.app"; sleep 7; act "press 나중에;wait 4;read $k 다시 켬"; fi; again="$(seen 메뉴막대에있어요)"
   result "처음 켬|$k|$w|창(처음 → 답한 뒤) $win|떠 있을 때 첫 안내 $over|답한 뒤 첫 안내 $after|다시 켜면 $again|$left"; hdiutil detach "$VOL" -force > /dev/null
 }
-if [ "$MODE" = hold ]; then for w in later move swap; do for k in off on; do firstrun_case "$k" "$w"; done; done; for w in ask fail; do for k in off on; do hold_case "$k" "$w"; done; done; for k in off on; do work_case "$k"; done; for f in 0183 0083; do for k in off on; do quarantine_case "$k" "$f"; done; done; clear_all; fi
+if [ "$MODE" = hold ]; then for w in later move swap apps; do for k in off on; do firstrun_case "$k" "$w"; done; done; for w in ask fail; do for k in off on; do hold_case "$k" "$w"; done; done; for k in off on; do work_case "$k"; done; for f in 0183 0083; do for k in off on; do quarantine_case "$k" "$f"; done; done; clear_all; fi
 
 # ── 8. 새 맥에서 처음 설치(install) ── 출시된 앱만 쓴다. 짧은 이름 → 온전한 이름, 그리고 켜 둔 옛 앱에 [명령 복사] 글을 그대로 친다
 new_mac() { brew uninstall --cask yehsung/check/aing-check; brew untrust --cask yehsung/check/aing-check; brew untrust yehsung/check; brew untap yehsung/check; [ -z "$(pid)" ] || kill -KILL "$(pid)"; [ -e "$APP" ] && mv "$APP" "$T/old/$(date +%s)-n.app"; brew trust; }
@@ -251,12 +256,13 @@ if [ "$MODE" = install ]; then
   unset HOMEBREW_CASK_OPTS HOMEBREW_NO_INSTALL_FROM_API; brew analytics off; brew --version | head -1 | tee "$OUT/install.txt"
   for way in "brew tap yehsung/check && brew install --cask aing-check" "brew install yehsung/check/aing-check"; do
     new_mac >> "$OUT/install.txt" 2>&1 < /dev/null; echo "── \$ $way" >> "$OUT/install.txt"
-    limit 300 zsh -c "$way" >> "$OUT/install.txt" 2>&1 < /dev/null; rc=$?; sleep 5; result "처음 설치|$way|rc $rc|깔린 판 $(ver)"
+    /usr/bin/python3 -I "$HERE/tty.py" 400 "$way" > "$OUT/tty.txt" 2>&1; rc=$?; cat "$OUT/tty.txt" >> "$OUT/install.txt"; sleep 5
+    result "처음 설치|$way|rc $rc|깔린 판 $(ver)|켜진 앱 $([ -n "$(pid)" ] && echo 있음 || echo 없음)|$(grep -a '^ASKED' "$OUT/tty.txt")"
   done
   { new_mac; brew_at "$OLD"; brew untrust --cask yehsung/check/aing-check; brew untrust yehsung/check; } >> "$OUT/install.txt" 2>&1 < /dev/null
   open -a "$APP" & sleep 3; act "gatekeeper;login;start 명령 치기 전" || result "명령 치기 전 준비|안 됨"; P0="$(pid)"
-  limit 300 zsh -c "brew update && brew upgrade --cask yehsung/check/aing-check" > "$OUT/copied-run.txt" 2>&1 < /dev/null; rc=$?; sleep 8
-  result "켜 둔 앱에 복사한 명령|rc $rc|$(ver)|pid $P0 → $(pid)|서명 바뀜 경고 $(grep -c 'signer changed' "$OUT/copied-run.txt")"; act "gatekeeper;look 올라간 뒤"
+  /usr/bin/python3 -I "$HERE/tty.py" 400 "brew update && brew upgrade --cask yehsung/check/aing-check" > "$OUT/copied-run.txt" 2>&1; rc=$?; sleep 8
+  result "켜 둔 앱에 복사한 명령|rc $rc|$(ver)|pid $P0 → $(pid)|서명 바뀜 경고 $(grep -c 'signer changed' "$OUT/copied-run.txt")|$(grep -a '^ASKED' "$OUT/copied-run.txt")"; act "gatekeeper;look 올라간 뒤"
 fi
 
 if sealed; then say "끝난 뒤 막기 확인: 운영 서버의 진짜 주소로 못 나감"; else result "막기|풀려 있음"; fi

@@ -248,7 +248,7 @@ final class Run {
                 if !cleared, ScreenText.find("Applications", in: lines) == nil, let icon = lines.first(where: { ScreenText.find("aing-check", in: [$0]) != nil && $0.frame.midY > 200 && $0.frame.maxX < 450 })?.frame {
                     let at = menu.screenPoint; cleared = true; snap("메뉴 창이 가림"); menu.withOffset(CGVector(dx: icon.minX - 60 - at.x, dy: icon.midY - at.y)).click(); log("Finder 창의 빈 곳을 눌러 메뉴 창을 닫음"); pause(2); continue
                 }
-                if let to = lines.filter({ ScreenText.find("Applications", in: [$0]) != nil }).max(by: { $0.frame.midY < $1.frame.midY })?.frame,
+                if let to = lines.filter({ l in ["Applications", "응용 프로그램"].contains { ScreenText.find($0, in: [l]) != nil } }).max(by: { $0.frame.midY < $1.frame.midY })?.frame,
                    let from = lines.first(where: { ScreenText.find("aing-check", in: [$0]) != nil && abs($0.frame.midY - to.midY) < 14 && $0.frame.maxX < to.minX })?.frame {
                     snap("끌기 전"); spot(from).click(forDuration: 0.8, thenDragTo: spot(to), withVelocity: .slow, thenHoldForDuration: 1); pause(2); snap("끈 뒤"); log("Finder 로 끌어다 놓음"); pause(5); return
                 }
@@ -260,9 +260,10 @@ final class Run {
             var asked = false
             for n in 1...8 {
                 let lines = ScreenText.read(), all = lines.filter { $0.frame.minY > 24 }.map(\.text).joined(separator: " / ")
-                let blocked = all.contains("in use") || all.contains("be completed") || all.contains("be replaced")
-                if blocked || lines.contains(where: { $0.text.contains("Replace") }) { snap("Finder 창 \(n)"); log("FINDER|\(blocked ? "막는 창" : "묻는 창")|\(all.prefix(420))") }
-                guard let word = blocked ? "OK" : lines.contains(where: { $0.text.contains("Replace") }) ? "Replace" : nil,
+                let blocked = ["in use", "be completed", "be replaced", "사용 중", "완료할 수", "대치할 수 없"].contains { all.contains($0) }
+                let swap = ["Replace", "대치"].first { w in lines.contains { $0.text.contains(w) && $0.text.count < 30 } }, ok = lines.contains { $0.text.contains("OK") && $0.text.count < 30 } ? "OK" : "확인"
+                if blocked || swap != nil { snap("Finder 창 \(n)"); log("FINDER|\(blocked ? "막는 창" : "묻는 창")|\(all.prefix(420))") }
+                guard let word = blocked ? ok : swap,
                       let line = lines.last(where: { $0.text.contains(word) && $0.text.count < 30 }), let range = line.text.range(of: word) else { if asked { break }; pause(2); continue }
                 let unit = line.frame.width / CGFloat(line.text.count), x = line.frame.minX + unit * (CGFloat(line.text.distance(from: line.text.startIndex, to: range.lowerBound)) + CGFloat(word.count) / 2), at = menu.screenPoint
                 menu.withOffset(CGVector(dx: x - at.x, dy: line.frame.midY - at.y)).click(); log("FINDER|누름 [\(word)]"); asked = true; pause(5); if blocked { break }

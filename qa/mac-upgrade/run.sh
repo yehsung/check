@@ -3,6 +3,7 @@
 # 앱은 누구나 받는 공개 릴리스 그대로다. 앱의 서버 길을 셋으로 막고(가짜 서버 주소 · 프록시 · pf) 막힌 것을 확인한 뒤에만 켠다. 내려받기(GitHub)는 열어 둔다.
 set -uo pipefail
 MODE="$1"; UNTRUST=; [ "$MODE" = untrusted ] && { MODE=brew; UNTRUST=1; }; OLD="$2"; NEW="$3"; BUILD="$4"; HOST=xfnhfjvubetkdnfkfljg.supabase.co; APP=/Applications/aing-check.app; BUNDLE=kingcheck; REPO=yehsung/check
+case "$MODE" in *-ko) KO=1; MODE="${MODE%-ko}";; *) KO=;; esac   # 예: over-0.3.71-ko = 한국어 화면
 case "$MODE" in oldapp-*) OLD="${MODE#oldapp-}"; MODE=oldapp;; over-*) OLD="${MODE#over-}"; MODE=over;; esac   # 예: oldapp-0.3.71
 HERE="$(cd "$(dirname "$0")" && pwd)"; T="$RUNNER_TEMP/up"; mkdir -p "$T/old" "$OUT/shots"; : > "$OUT/result.txt"
 info() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null; }
@@ -318,7 +319,9 @@ if [ "$MODE" = over ]; then
   xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$f"
   mark() { xattr -p com.apple.quarantine "$1" 2>/dev/null | cut -d';' -f1,3 || true; }
   defaults write com.apple.WindowManager EnableStandardClickToShowDesktop -bool false   # 바탕을 눌러도 창이 밀려나지 않게
-  for pair in 'dmg off' 'brew off'; do way="${pair% *}"; st="${pair#* }"
+  if [ -n "$KO" ]; then defaults write -g AppleLanguages -array ko-KR en-US; defaults write -g AppleLocale ko_KR; killall cfprefsd SystemUIServer; sleep 3; fi
+  case "$OLD$KO" in 0.3.71*) set -- 'dmg on' 'dmg off';; *) set -- 'dmg on' 'dmg off' 'brew off';; esac
+  for pair in "$@"; do way="${pair% *}"; st="${pair#* }"
     killall Finder CoreServicesUIAgent; sleep 4   # 앞 경우의 창을 남기지 않는다
     [ -z "$(pid)" ] || kill -KILL "$(pid)"; sleep 1; new_mac > "$OUT/over-$way-$st.txt" 2>&1 < /dev/null; for _ in 1 2 3 4 5 6; do security delete-generic-password -s "$BUNDLE" > /dev/null 2>&1 || break; done
     defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false

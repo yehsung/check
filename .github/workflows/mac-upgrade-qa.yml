@@ -14,8 +14,9 @@ jobs:
     name: play-${{ matrix.mode }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        mode: ['over-0.3.71']
+        mode: ['over-0.3.71-ko', 'over-0.3.59', 'over-0.3.88']
     runs-on: macos-26
     timeout-minutes: 75
     steps:

@@ -17,16 +17,16 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { mode: login-step-none, os: macos-15, n: 1 }
-          - { mode: login-one-poll, os: macos-15, n: 1 }
+          - { mode: login-one-sweep, os: macos-15, n: 1 }
+          - { mode: login-one-sweep, os: macos-26, n: 1 }
+          - { mode: login-open-sweep, os: macos-15, n: 1 }
+          - { mode: login-open-sweep, os: macos-26, n: 1 }
+          - { mode: login-one-sweep, os: macos-15, n: 2 }
+          - { mode: login-one-sweep, os: macos-26, n: 2 }
+          - { mode: login-slow-sweep, os: macos-15, n: 1 }
           - { mode: login-one-poll, os: macos-26, n: 1 }
-          - { mode: login-one-off, os: macos-15, n: 1 }
           - { mode: login-open-lazy, os: macos-15, n: 1 }
           - { mode: login-one-seal, os: macos-15, n: 1 }
-          - { mode: login-step-none, os: macos-26, n: 1 }
-          - { mode: login-one-poll, os: macos-15, n: 2 }
-          - { mode: login-open-poll, os: macos-15, n: 1 }
-          - { mode: login-one-poll, os: macos-26, n: 2 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:

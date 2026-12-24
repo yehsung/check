@@ -93,6 +93,14 @@ func write(_ d: [String: Any]) {
         let from = since ?? Date(); since = from
         if Date().timeIntervalSince(from) < 1 { suggest(field, false) } else if !field.isAutomaticTextCompletionEnabled { suggest(field, true); refocus() }
     }
+    static var turn = 0
+    /// sweep 갈래: 비밀번호 칸에 글자가 있는데 권하는 상자가 떠 있으면 치운다(글쇠는 읽지 않는다). 창 종류 이름은 안 쓴다 — 스스로 글쇠를 못 받는다면서 켜진 딸린 창만. 0.1초마다.
+    static func sweep() {
+        turn += 1; guard fix == "sweep", turn % 5 == 0, focused, length > 0, let panel, let up = drop, !up.canBecomeKey else { return }
+        panel.removeChildWindow(up); up.orderOut(nil); panel.makeKey()
+        let e = (panel.firstResponder as? NSTextView)?.selectedRange()
+        write(["own": "상자 치움", "글자": length, "커서": e?.location ?? -1, "고른 글자": e?.length ?? -1, "창": panel.isKeyWindow])
+    }
     static func enter(_ from: String) {
         guard let panel else { return }
         pressed = Date(); used = false; if lag == "stall" { Thread.sleep(forTimeInterval: 0.8) }
@@ -154,7 +162,7 @@ struct Fields: View {
 struct Root: View {
     @State private var fix = Keys.fix
     let tick = Timer.publish(every: 0.02, on: .main, in: .common).autoconnect()
-    var body: some View { Fields(fix: fix).id(fix).onReceive(tick) { _ in Keys.poll(); Keys.calm(); Keys.watchWindows(); if fix != Keys.fix { fix = Keys.fix } } }
+    var body: some View { Fields(fix: fix).id(fix).onReceive(tick) { _ in Keys.poll(); Keys.calm(); Keys.sweep(); Keys.watchWindows(); if fix != Keys.fix { fix = Keys.fix } } }
 }
 @main struct MenuApp: App {
     init() { Keys.start() }

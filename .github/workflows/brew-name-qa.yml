@@ -1,0 +1,31 @@
+# 새 컴퓨터에서 홈브루가 짧은 이름 설치 명령을 받아 주는지 본다. 공개된 저장소와 명령만 쓴다(앱 코드 · 비밀값 없음).
+# 믿는 저장소인지는 앱 정보를 읽기 전에 따지므로 리눅스에서도 같은 판정이 난다. 맥에서 실제로 설치되는지는 여기서 보지 않는다.
+name: brew-name-qa
+on:
+  push:
+    branches: ['qa/brew-name-linux']
+permissions:
+  contents: read
+jobs:
+  names:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: 짧은 이름과 온전한 이름
+        run: |
+          set -uo pipefail
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_COLOR=1; unset HOMEBREW_NO_REQUIRE_TAP_TRUST
+          brew analytics off; brew update --quiet > /dev/null 2>&1; brew --version | head -1
+          clean() { brew untrust --cask yehsung/check/aing-check; brew untrust yehsung/check; brew untap yehsung/check; } > /dev/null 2>&1
+          try() {   # try <이름> <그냥|터미널> <명령>
+            clean; echo "── $1 · $2"; echo "\$ $3"
+            if [ "$2" = 터미널 ]; then (sleep 25; printf y; sleep 5) | timeout 120 script -qec "$3" /dev/null > out.txt 2>&1; else timeout 120 bash -c "$3" > out.txt 2>&1 < /dev/null; fi; rc=$?
+            tr -d '\r' < out.txt | tail -25
+            echo "RESULT|$1|$2|rc $rc|믿지 않아 거절 $(grep -q 'Refusing to load' out.txt && echo 예 || echo 아니오)|믿을지 물음 $(grep -q 'Do you want to proceed' out.txt && echo 예 || echo 아니오)|믿음에 등록 $(brew trust 2>/dev/null | grep -v -i untrusted | grep -v -i 'not trusted' | grep -q yehsung && echo 예 || echo 아니오)" | tee -a result.txt
+          }
+          echo "믿는 목록(처음):"; brew trust
+          for how in 그냥 터미널; do
+            try "짧은 이름" "$how" "brew tap yehsung/check && brew install --cask aing-check"
+            try "온전한 이름" "$how" "brew install yehsung/check/aing-check"
+          done
+          echo "── 결과"; cat result.txt

@@ -14,6 +14,7 @@ jobs:
   play:
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         app: [fixed, before, noguard]
     runs-on: macos-26
@@ -27,6 +28,7 @@ jobs:
           set -euo pipefail
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
           [ "${{ matrix.app }}" = fixed ] || cp "qa/mac-ui/yut-variants/${{ matrix.app }}.swift.txt" Sources/CheckCore/YutStore.swift
+          /usr/bin/sed -i '' 's/^\( *\)if look.rim > 0 { c += (albedo \* 1.8 + look.tint \* 0.15) \* (\(.*\)) }$/\1if look.rim > 0 { let rimLight: Double = \2; let rimColor: SIMD3<Double> = albedo * 1.8 + look.tint * 0.15; c += rimColor * rimLight }/' Sources/CheckCore/CharacterKit/ReindeerAing.swift; grep -q rimLight Sources/CheckCore/CharacterKit/ReindeerAing.swift   # 느린 러너의 컴파일러가 시간 안에 못 푸는 식 하나를 나눈다(값은 같다)
           mkdir -p "$RUNNER_TEMP/out"; git diff --stat | tee "$RUNNER_TEMP/out/variant.txt"
           CHECK_SUPABASE_ANON_KEY=fake-key-for-ui-test ./scripts/build-local.sh > "$RUNNER_TEMP/build.log" 2>&1 || { tail -n 60 "$RUNNER_TEMP/build.log"; exit 1; }
       - name: 써 보기

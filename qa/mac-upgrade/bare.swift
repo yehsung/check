@@ -11,7 +11,7 @@ func write(_ d: [String: Any]) {
 }
 @MainActor func send(_ from: String) {   // 빈 칸이거나 도는 중이면 안 보낸다. 답은 1.5초 뒤에 온 것으로 친다
     guard Keys.length > 0, !Keys.busy else { return write(["안 보냄": from]) }
-    Keys.sent += 1; Keys.busy = true; write(["path": "/auth/v1/token", "from": from]); DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { Keys.busy = false }
+    Keys.sent += 1; Keys.busy = true; write(["path": "/auth/v1/token", "from": from]); DispatchQueue.main.asyncAfter(deadline: .now() + (Keys.lag.isEmpty ? 1.5 : 0.05)) { Keys.busy = false }
 }
 @MainActor enum Keys {
     static var sent = 0, picking = false, late: Any?, done: TimeInterval = -1
@@ -38,18 +38,30 @@ func write(_ d: [String: Any]) {
     /// 창에 딸린 창 가운데 켜진 것(공개된 값만 본다).
     static var drop: NSWindow? { panel?.childWindows?.first { $0.isVisible && $0.isKeyWindow } }
     /// own 갈래: 비밀번호 칸을 쓰는 동안에만 이 앱의 이 창에 온 ↩(숫자판 포함)를 보고, 0.3초 안에 보내기가 안 불렸으면 부른다. 사건은 그대로 흘려보낸다.
-    static var ear: Any?
+    static var ear: Any? { didSet { if (ear == nil) != (oldValue == nil) { write(["글쇠 듣기": ear != nil]) } } }
+    /// 한 번 누름에 한 번만: 누름을 이미 썼으면 2초 안에 뒤따라온 같은 부름은 버린다. lag: late = 보통 길이 0.6초 늦게 옴 · stall = 누른 순간 화면이 0.8초 멈춤(둘 다 답은 바로 온 것으로 쳐서 '도는 중' 막음이 가리지 않게)
+    static var lag: String { store.string(forKey: "lag") ?? "" }
+    static var pressed = Date.distantPast, used = false
+    static func take(once from: String) {
+        if fix == "own", used, Date().timeIntervalSince(pressed) < 2 { return write(["안 보냄": from + " · 이미 씀"]) }
+        used = true; send(from)
+    }
+    static func submitted() { if lag == "late" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { take(once: "submit") } } else { take(once: "submit") } }
     static func listen(_ on: Bool) {
         if let ear { NSEvent.removeMonitor(ear) }; ear = nil
         guard on, fix == "own" else { return }
         ear = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in MainActor.assumeIsolated { own(e) }; return e }
     }
     static func own(_ e: NSEvent) {
-        guard e.keyCode == 36 || e.keyCode == 76, !e.isARepeat, let panel, e.window === panel, panel.isKeyWindow, length > 0, !busy else { return }
-        let had = drop, before = length, count = sent
+        guard e.keyCode == 36 || e.keyCode == 76, !e.isARepeat, let panel else { return }
+        let ours = e.window == nil || e.window === panel || e.window?.parent === panel   // 이 창이나 이 창에 딸린 창
+        write(["own": "옴", "온 창": e.window.map { String(describing: type(of: $0)) } ?? "없음", "우리 것": ours, "켜짐": panel.isKeyWindow, "도는 중": busy])
+        guard ours, panel.isKeyWindow, length > 0, !busy else { return }
+        pressed = Date(); used = false; if lag == "stall" { Thread.sleep(forTimeInterval: 0.8) }
+        let had = drop, before = length, mine = pressed
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            guard sent == count, ear != nil, panel.isKeyWindow, length == before, had == nil || drop === had else { return write(["안 보냄": "own"]) }
-            send("own")
+            guard !used, pressed == mine, ear != nil, panel.isKeyWindow, length == before, had == nil || drop === had else { return write(["안 보냄": "own"]) }
+            take(once: "own")
         }
     }
     static func watchWindows() {   // 창 · 글쇠를 받는 창이 바뀔 때마다 적는다
@@ -92,11 +104,11 @@ struct Fields: View {
     var body: some View {
         VStack {
             TextField("이메일", text: $email).focused($focus, equals: 1).onSubmit { focus = 2 }.textContentType(fix == "named" ? .username : nil)
-            SecureField("비밀번호", text: $password).focused($focus, equals: 2).onSubmit { send("submit") }
+            SecureField("비밀번호", text: $password).focused($focus, equals: 2).onSubmit { Keys.submitted() }
                 .textContentType(fix == "newpw" ? .newPassword : fix == "named" ? .password : nil)
             if fix == "default" || fix == "all" { Button("로그인") { send("button") }.keyboardShortcut(.defaultAction) } else { Button("로그인") { send("button") } }
         }.textFieldStyle(.plain).padding(20).frame(width: 300)
-            .onChange(of: focus) { _, new in Keys.listen(new == 2) }
+            .onChange(of: focus) { _, new in Keys.listen(new == 2) }.onDisappear { Keys.listen(false) }
             .onChange(of: password) { _, new in Keys.length = new.count; write(["글자 수": new.count]); Keys.relisten() }
     }
 }

@@ -307,18 +307,14 @@ I
   E="$BASE"; K="${BASE/by=enter/by=key}"; M="${BASE/go=tab/go=mouse}"; X="${BASE/esc=0/esc=1}"; B="${BASE/by=enter/by=button}"; D="$BASE,down=1"
   told() { grep -aE '^PLAY.*(SIGNIN|SIGNUP|FIX|BOXED)' "$OUT/act$N.log" | sed -E 's/^PLAY [0-9.]+ *//' | while IFS= read -r l; do result "$1|$l"; done; }
   # 상자는 맥 한 대에서 맨 처음 한 번만 뜬다 — 그 한 번을 무엇에 쓰는지가 VAR 다. first-<고침> = 빈 앱이 맨 먼저
-  FIX="${VAR#first-}"; list() { find ~/Library -type f -newer "$1" 2>/dev/null | sed "s|$HOME|~|" | sort; }; procs() { ps -axo comm= | sort -u; }
-  BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; procs > p0; touch t0; sleep 2; open Bare.app; sleep 4
-  act "boxed $FIX" || true; told "빈 앱 맨 처음"
-  procs > p1; list t0 > "$OUT/changed-files.txt"; comm -13 p0 p1 | tee "$OUT/new-procs.txt" | head -40
-  if [ "$FIX" = none ]; then   # 상자가 다시 뜨게 하는 길 찾기
-    for how in procs prefs wait; do pkill -x Bare; sleep 1
-      case $how in procs) grep -iE 'safari|autofill|password|credential|authentication' p1 | while IFS= read -r c; do pkill -KILL -x "$(basename "$c" | cut -c1-15)"; done;;
-        prefs) mkdir -p oldprefs; grep -iE 'safari|autofill|password|credential' "$OUT/changed-files.txt" | sed "s|^~|$HOME|" | while IFS= read -r f; do mv "$f" oldprefs/ 2>/dev/null; done; killall cfprefsd 2>/dev/null;; wait) sleep 150;; esac
-      sleep 2; open Bare.app; sleep 4; act "signin $E" || true; told "되돌린 뒤($how)"; done
-  fi
+  FIX="${VAR#first-}"; 
+  if [ "$VAR" = app ]; then   # 출시된 앱이 맨 먼저: 이어서 다섯 가지, 그다음 가입 화면
+    BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4; act "gatekeeper;boxed 출시 앱;signup" || true; told "출시 앱 맨 처음"
+  elif [ "$VAR" = signup ]; then
+    BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4; act "gatekeeper;signup" || true; told "출시 앱 가입이 맨 처음"
+  else BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; open Bare.app; sleep 4; act "boxed $FIX" || true; told "빈 앱 맨 처음"; fi
   pkill -x Bare
-  grep -aE '"key"|"from"' "$LOG" | cut -c1-400 > "$OUT/bare-keys.txt"
+  grep -aE '"key"|"from"|"창"|"글자 수"' "$LOG" | cut -c1-400 > "$OUT/bare-keys.txt"
   pkill -x Bare; BUNDLE="$REAL_BUNDLE"; kill "$KEYS"
 fi
 

@@ -200,9 +200,10 @@ final class Run {
             }
         case "boxed":   // 칸을 채운 채로 이어서: ↩ · 한 글자 더 치고 ↩ · 칸을 누르고 ↩ · 아래 화살표 뒤 ↩. 무엇이 보냈는지는 빈 앱의 기록에 남는다
             let secret = app.secureTextFields.firstMatch, box = app.windows["SafariPlatformSupportAutoCompleteWindow"], email = app.textFields.firstMatch
-            guard secret.waitForExistence(timeout: 6) else { log("BOXED|칸 없음"); return }
+            for _ in 0..<4 where !secret.waitForExistence(timeout: 4) { app.statusItems.firstMatch.click(); pause(1.5) }
+            guard secret.exists else { log("BOXED|칸 없음"); snap("칸 없음"); return }
             email.click(); pause(2); app.typeText("qa@example.com"); app.typeKey(.tab, modifierFlags: []); app.typeText("wrong-password"); pause(1.5)
-            for (what, before) in [("↩", { }), ("한 글자 더 치고 ↩", { self.app.typeText("x") }), ("칸을 누르고 ↩", { secret.click() }), ("Esc 뒤 ↩", { self.app.typeKey(.escape, modifierFlags: []) }), ("아래 화살표 뒤 ↩", { self.app.typeKey(.downArrow, modifierFlags: []) })] as [(String, () -> Void)] {
+            for (what, before) in [("↩", { }), ("다시 ↩", { }), ("한 글자 더 치고 ↩", { self.app.typeText("x") }), ("칸을 누르고 ↩", { secret.click() }), ("Esc 뒤 ↩", { self.app.typeKey(.escape, modifierFlags: []) }), ("아래 화살표 뒤 ↩", { self.app.typeKey(.downArrow, modifierFlags: []) })] as [(String, () -> Void)] {
                 let up = box.exists; before(); pause(1); snap("\(what) 앞"); let n = count("/auth/v1/token"), mid = box.exists; app.typeKey(.return, modifierFlags: []); let ok = reached("/auth/v1/token", after: n, 3)
                 snap("\(what) 뒤"); log("BOXED|\(rest)|\(what)|보냄 \(ok) \(count("/auth/v1/token") - n)번|상자 \(up) → \(mid) → \(box.exists)")
             }

@@ -160,7 +160,7 @@ final class Run {
 
     /// 로그인 칸 채우고 보내기를 정한 방법으로. go = tab|tabkey|mouse · gap = 쉬는 초 · into = app|field · join = 1 이면 글 끝에 ↩ · esc = 1 · by = enter|key|button
     func signin(_ o: [String: String]) {
-        let name = ["go", "gap", "into", "join", "esc", "by"].map { "\($0)=\(o[$0] ?? "-")" }.joined(separator: " ")
+        let name = ["go", "gap", "into", "join", "esc", "down", "by"].map { "\($0)=\(o[$0] ?? "-")" }.joined(separator: " ")
         for _ in 0..<3 where !app.secureTextFields.firstMatch.waitForExistence(timeout: 4) { app.statusItems.firstMatch.click(); pause(1.5) }
         let email = app.textFields.firstMatch, secret = app.secureTextFields.firstMatch, box = app.windows["SafariPlatformSupportAutoCompleteWindow"]
         guard email.exists, secret.exists else { log("SIGNIN|\(name)|칸 없음"); snap("칸 없음"); return }
@@ -173,6 +173,7 @@ final class Run {
         if o["join"] != "1" { pause(1.5) }
         let boxAtSecret = box.exists; snap("보내기 전 \(name)")
         if o["esc"] == "1" { app.typeKey(.escape, modifierFlags: []); pause(1) }
+        if o["down"] == "1" { app.typeKey(.downArrow, modifierFlags: []); pause(1); snap("고른 뒤 \(name)") }
         let boxAfterEsc = box.exists, still = secret.exists
         var how = "안 감"
         func sent(_ what: String) -> Bool { if reached("/auth/v1/token", after: before, 4) { how = what; return true }; return false }
@@ -197,6 +198,17 @@ final class Run {
                 email.click(); email.typeText("qa@example.com"); app.typeKey(.tab, modifierFlags: []); app.typeText("aing-test-1234\r")
                 return find("근무 시작", .button).waitForExistence(timeout: 25)
             }
+        case "fix":   // 켜 둔 빈 앱의 화면을 바꾼다
+            let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults"); p.arguments = ["write", "com.aingcheck.qa.bare", "fix", rest]; try? p.run(); p.waitUntilExit(); pause(1.5); log("FIX \(rest)")
+        case "signup":   // 가입 화면: 비밀번호 칸에서 ↩ 를 눌러 글이 나오는가, 안 나오면 단추로는 나오는가
+            find("가입하기", .button).click(); pause(1.5)
+            let email = app.textFields.matching(NSPredicate(format: "placeholderValue CONTAINS '이메일' OR label CONTAINS '이메일'")).firstMatch, box = app.windows["SafariPlatformSupportAutoCompleteWindow"]
+            guard email.exists else { log("SIGNUP|칸 없음"); snap("가입 칸 없음"); return }
+            func told() -> Bool { app.staticTexts.matching(NSPredicate(format: "value CONTAINS '필요' OR value CONTAINS '주세요' OR label CONTAINS '필요' OR label CONTAINS '주세요'")).count > notes }
+            email.click(); pause(2); app.typeText("qa@example.com"); app.typeKey(.tab, modifierFlags: []); app.typeText("wrong-password"); pause(1.5); snap("가입 보내기 전")
+            let notes = app.staticTexts.matching(NSPredicate(format: "value CONTAINS '필요' OR value CONTAINS '주세요' OR label CONTAINS '필요' OR label CONTAINS '주세요'")).count, up = box.exists
+            app.typeKey(.return, modifierFlags: []); pause(2); let one = told(); snap("가입 Enter 뒤")
+            log("SIGNUP|상자 \(up)|Enter 로 글 나옴 \(one)")
         case "signin": signin(Dictionary(uniqueKeysWithValues: rest.split(separator: ",").map { let p = $0.split(separator: "="); return (String(p[0]), String(p[1])) }))
         case "start": step("근무 시작 \(rest)") { open(); return find("근무 시작", .button).waitForExistence(timeout: 5) && click("근무 시작") && find("근무 종료", .button).waitForExistence(timeout: 10) }
         case "stop": step("근무 종료 \(rest)") { open(); return click("근무 종료") && find("근무 시작", .button).waitForExistence(timeout: 10) }

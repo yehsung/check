@@ -1,5 +1,5 @@
 #!/bin/bash
-# 공개된 옛 판을 깔고 앱 안의 [지금 업데이트]를 눌러 새 판으로 바뀌는지 본다. 사용: run.sh <dmg|brew|untrusted|fresh|move|fixed|overlay|hold|install|login> <옛 판> <새 판> <새 빌드>   (결과: $OUT)
+# 공개된 옛 판을 깔고 앱 안의 [지금 업데이트]를 눌러 새 판으로 바뀌는지 본다. 사용: run.sh <dmg|brew|untrusted|fresh|move|fixed|overlay|hold|install|login|cask> <옛 판> <새 판> <새 빌드>   (결과: $OUT)
 # 앱은 누구나 받는 공개 릴리스 그대로다. 앱의 서버 길을 셋으로 막고(가짜 서버 주소 · 프록시 · pf) 막힌 것을 확인한 뒤에만 켠다. 내려받기(GitHub)는 열어 둔다.
 set -uo pipefail
 MODE="$1"; UNTRUST=; [ "$MODE" = untrusted ] && { MODE=brew; UNTRUST=1; }; OLD="$2"; NEW="$3"; BUILD="$4"; HOST=xfnhfjvubetkdnfkfljg.supabase.co; APP=/Applications/aing-check.app; BUNDLE=kingcheck; REPO=yehsung/check
@@ -265,9 +265,28 @@ if [ "$MODE" = install ]; then
   result "켜 둔 앱에 복사한 명령|rc $rc|$(ver)|pid $P0 → $(pid)|서명 바뀜 경고 $(grep -c 'signer changed' "$OUT/copied-run.txt")|$(grep -a '^ASKED' "$OUT/copied-run.txt")"; act "gatekeeper;look 올라간 뒤"
 fi
 
+# ── 8-2. 다음 설치 파일(cask-next.rb)로 새로 깔기 · 올리기(cask) ── 공개된 설치 파일은 안 건드린다. 이 기계 안의 저장소 사본에만 커밋한다
+if [ "$MODE" = cask ]; then
+  unset HOMEBREW_CASK_OPTS HOMEBREW_NO_INSTALL_FROM_API; brew analytics off; brew --version | head -1 | tee "$OUT/cask.txt"
+  LT="$T/homebrew-check"; git clone -q https://github.com/yehsung/homebrew-check "$LT"; git -C "$LT" config user.name qa; git -C "$LT" config user.email qa@example.com; FIRST="$(git -C "$LT" rev-parse HEAD)"
+  SHA="$(sed -n 's/^  sha256 "\(.*\)"/\1/p' "$LT/Casks/aing-check.rb")"
+  next() {   # next <판 번호> — 새 설치 파일. 받는 앱은 공개된 새 판 그대로다(번호만 올려 적는다)
+    sed -e "s|__VERSION__|$1|g" -e "s|__SHA256__|$SHA|g" -e "s|__GH_OWNER__|yehsung|g" -e "s|/v#{version}/|/v$NEW/|" "$HERE/cask-next.rb" > "$LT/Casks/aing-check.rb"; git -C "$LT" commit -qam "aing-check $1"; }
+  shown() { echo "안내 $(grep -c '앱이 안 보이면 응용 프로그램에서 aing-check를 열어 주세요' "$1")번 · 못 연다는 오류 $(grep -c 'cannot be opened' "$1")번 · 다시 켬 $(grep -c 'Reopening' "$1")번 · 낡음 경고 $(grep -ciE 'deprecated|unreadable' "$1")번|$(grep -a '^ASKED' "$1")"; }
+  tty() { /usr/bin/python3 -I "$HERE/tty.py" 400 "$2" > "$OUT/$1.txt" 2>&1; echo $? > rc; sleep 8; }
+  { new_mac; } >> "$OUT/cask.txt" 2>&1 < /dev/null; next "$NEW"; brew tap yehsung/check "$LT" >> "$OUT/cask.txt" 2>&1
+  tty cask-fresh "brew install yehsung/check/aing-check"; result "새 설치|rc $(cat rc)|$(ver)|켜진 앱 $([ -n "$(pid)" ] && echo 있음 || echo 없음)|$(shown "$OUT/cask-fresh.txt")"
+  for was in on off; do
+    { new_mac; git -C "$LT" reset -q --hard "$FIRST"; brew tap yehsung/check "$LT"; HOMEBREW_NO_AUTO_UPDATE=1 brew install yehsung/check/aing-check; } >> "$OUT/cask.txt" 2>&1 < /dev/null
+    [ -z "$(pid)" ] || kill -KILL "$(pid)"; sleep 2; [ "$was" = off ] || { open -a "$APP" & sleep 3; act "gatekeeper;login" || result "올리기 전 준비|안 됨"; }
+    P0="$(pid)"; next "$NEW.1"; tty "cask-up-$was" "brew update && brew upgrade --cask yehsung/check/aing-check"
+    result "올리기 전 앱 $([ $was = on ] && echo 켜짐 || echo 꺼짐)|rc $(cat rc)|적힌 판 $(brew list --cask --versions aing-check 2>/dev/null)|pid ${P0:-없음} → $(pid)|$(shown "$OUT/cask-up-$was.txt")"; [ "$was" = off ] || act "gatekeeper;look 올라간 뒤"
+  done
+fi
+
 # ── 9. 로그인 칸을 여러 방법으로(login) ── 출시된 앱과 빈 앱. 한 번에 하나씩만 바꾼다. 경우마다 앱을 새로 켠다
 if [ "$MODE" = login ]; then
-  xcrun swiftc -O -o keys "$HERE/keys.swift" && xcrun swiftc -O -o Bare "$HERE/bare.swift" || exit 1
+  xcrun swiftc -O -o keys "$HERE/keys.swift" && xcrun swiftc -O -parse-as-library -swift-version 5 -o Bare "$HERE/bare.swift" || exit 1
   mkdir -p Bare.app/Contents/MacOS; mv Bare Bare.app/Contents/MacOS/Bare
   printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.aingcheck.qa.bare</string><key>CFBundleExecutable</key><string>Bare</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string></dict></plist>' > Bare.app/Contents/Info.plist; codesign -s - --force Bare.app 2>/dev/null
   defaults write com.aingcheck.qa.bare log "$LOG"
@@ -281,24 +300,26 @@ if let s = all.first(where: { name($0) == want }) { TISSelectInputSource(s) }
 print("입력기", name(TISCopyCurrentKeyboardInputSource().takeRetainedValue()))
 I
   xcrun swiftc -o ime ime.swift; IME=com.apple.keylayout.ABC; WHO=; REAL_BUNDLE="$BUNDLE"
-  # try <켜기> <방법> — 앱을 새로 켜고 한 번. 켜기: open = 맥의 보통 열기 · openko = 한국어로 지정해 열기 · tool = 시험 도구가 켜기 · toolko = 둘 다
-  try() {
-    local how="$1" bare=; [ "$BUNDLE" = "$REAL_BUNDLE" ] || bare=1
-    if [ -z "$bare" ]; then [ -z "$(pid)" ] || kill -KILL "$(pid)"; sleep 1; defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false; else pkill -x Bare; sleep 1; fi
-    ./ime "$IME" >> "$OUT/ime.txt"; BOOT=; BOOT_APP="$APP"; [ -z "$bare" ] || BOOT_APP="$PWD/Bare.app"
-    case "$how" in open) open -a "$BOOT_APP"; sleep 4;; openko) open -a "$BOOT_APP" --args -AppleLanguages '(ko)' -AppleLocale ko_KR; sleep 4;; *) BOOT="$how";; esac
-    act "signin $2" || true; BOOT=; result "$WHO|$how|$(grep -a '^PLAY.*SIGNIN' "$OUT/act$N.log" | sed 's/.*SIGNIN|//')"
-  }
-  BASE=go=tab,gap=2,into=app,join=0,esc=0,by=enter; IME=com.apple.inputmethod.Korean.2SetKorean
+  BASE=go=tab,gap=2,into=app,join=0,esc=0,by=enter; IME=com.apple.inputmethod.Korean.2SetKorean; ./ime "$IME" >> "$OUT/ime.txt"
   osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' > /dev/null 2>&1
-  from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 3; act "gatekeeper" || true
-  for WHO in "공개 서명" "임시 서명"; do
-    if [ "$WHO" = "임시 서명" ]; then [ -z "$(pid)" ] || kill -KILL "$(pid)"; codesign --force --deep --sign - "$APP" 2>/dev/null; codesign -dv "$APP" 2>&1 | grep '^Signature' | tee -a "$OUT/gatekeeper.txt"; fi
-    for how in open openko tool toolko; do try $how "$BASE"; done
-    for o in "${BASE/by=enter/by=button}" "${BASE/esc=0/esc=1}" "${BASE/go=tab/go=mouse}" "${BASE/gap=2/gap=0}" "${BASE/into=app/into=field}" "${BASE/by=enter/by=key}" "$BASE"; do try toolko "$o"; done
-  done
-  [ -z "$(pid)" ] || kill -KILL "$(pid)"; BUNDLE=com.aingcheck.qa.bare; WHO="빈 앱"; defaults write com.aingcheck.qa.bare style menu
-  for how in open tool toolko; do try $how "$BASE"; done; try toolko "${BASE/by=enter/by=button}"; try toolko "${BASE/go=tab/go=mouse}"
+  told() { grep -aE '^PLAY.*(SIGNIN|SIGNUP|FIX)' "$OUT/act$N.log" | sed -E 's/^PLAY [0-9.]+ *//' | while IFS= read -r l; do result "$1|$l"; done; }
+  E="$BASE"; K="${BASE/by=enter/by=key}"; M="${BASE/go=tab/go=mouse}"; X="${BASE/esc=0/esc=1}"; B="${BASE/by=enter/by=button}"; D="$BASE,down=1"
+  # ① 출시된 앱을 켜 둔 채 이어서
+  from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4
+  act "gatekeeper;signin $E;signin $E;signin $M;signin $X;signin $K;signin $B;signin $E" || true; told "출시 앱(켜 둔 채)"
+  [ -z "$(pid)" ] || kill -TERM "$(pid)"; sleep 3; open -a "$APP"; sleep 4; act "signup" || true; told "출시 앱 가입"; [ -z "$(pid)" ] || kill -TERM "$(pid)"
+  # ② 빈 앱을 켜 둔 채 화면만 바꿔 가며
+  BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix none; open Bare.app; sleep 4
+  act "signin $E;signin $M;signin $X;fix default;signin $E;signin $M;fix watch;signin $E;signin $M;fix newpw;signin $E;fix named;signin $E;signin $M;fix none;signin $E;signin $B" || true; told "빈 앱(켜 둔 채)"
+  # ③ 새로 켤 때마다 되돌리는 법을 바꿔 상자가 다시 뜨는지
+  for how in kill term helper name; do for k in 1 2; do
+    case $how in kill) pkill -KILL -x Bare;; term) pkill -TERM -x Bare;; helper) pkill -x Bare; pkill -KILL -f 'com.apple.SafariPlatformSupport.Helper'; pkill -KILL -i autofill;; name) pkill -x Bare; /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.aingcheck.qa.bare$k" Bare.app/Contents/Info.plist; codesign -s - --force Bare.app 2>/dev/null; BUNDLE=com.aingcheck.qa.bare$k; defaults write $BUNDLE log "$LOG";; esac
+    sleep 2; open Bare.app; sleep 4; act "signin $E" || true; told "빈 앱 새로($how $k)"; done; done
+  # ④ 출시된 앱을 새로 켜서(돕는 프로세스도 새로) · 상자를 못 뜨게 하는 설정 · 아래 화살표로 고르기는 맨 끝
+  BUNDLE="$REAL_BUNDLE"; for how in helper off down; do
+    [ -z "$(pid)" ] || kill -TERM "$(pid)"; sleep 2; pkill -KILL -f 'com.apple.SafariPlatformSupport.Helper'; [ $how != off ] || defaults write "$BUNDLE" NSAutoFillHeuristicControllerEnabled -bool false; [ $how != down ] || defaults delete "$BUNDLE" NSAutoFillHeuristicControllerEnabled
+    open -a "$APP"; sleep 4; if [ $how = down ]; then act "signin $D" || true; else act "signin $E;signin $M" || true; fi; told "출시 앱 새로($how)"; done
+  grep -aE '"key"|"from"' "$LOG" | cut -c1-400 > "$OUT/bare-keys.txt"
   pkill -x Bare; BUNDLE="$REAL_BUNDLE"; kill "$KEYS"
 fi
 

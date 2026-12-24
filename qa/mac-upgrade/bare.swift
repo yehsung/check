@@ -64,16 +64,34 @@ func write(_ d: [String: Any]) {
     /// poll 갈래: 비밀번호 칸을 쓰는 동안에만 ↩ 두 글쇠가 눌렸는지만 본다.
     static func poll() {
         guard fix == "poll", focused, NSApp.isActive, panel?.isKeyWindow == true else { wasDown = true; return }
-        let down = [CGKeyCode(36), 76].contains { CGEventSource.keyState(.combinedSessionState, key: $0) }
+        let seen = [CGEventSourceStateID.hidSystemState, .combinedSessionState].map { from in [CGKeyCode(36), 76].contains { CGEventSource.keyState(from, key: $0) } }, down = seen.contains(true)
         defer { wasDown = down }
         guard down, !wasDown, CGEventSource.flagsState(.combinedSessionState).isDisjoint(with: [.maskCommand, .maskControl, .maskAlternate]) else { return }
-        write(["own": "눌림", "도는 중": busy]); if length > 0, !busy { enter("poll") }
+        write(["own": "눌림", "길": seen, "도는 중": busy]); if length > 0, !busy { enter("poll") }
     }
     /// quiet 갈래: 칸이 비었을 때만 맥이 채워 주기를 권하게 한다(애플이 공개한 칸 설정).
     static func quiet() {
-        guard fix == "quiet", let field = (panel?.firstResponder as? NSTextView)?.delegate as? NSTextField else { return }
-        let want = length == 0
+        guard ["quiet", "seal"].contains(fix), let field = (panel?.firstResponder as? NSTextView)?.delegate as? NSTextField else { return }
+        let was = field.isAutomaticTextCompletionEnabled; suggest(field, length == 0)
+        if fix == "seal", was, length > 0 { refocus(); write(["own": "다시 잡기", "글자": length]) }
+    }
+    static func suggest(_ field: NSTextField, _ want: Bool) {
         if field.isAutomaticTextCompletionEnabled != want { field.isAutomaticTextCompletionEnabled = want; write(["own": "권하기", "켬": want]) }
+    }
+    /// 비밀번호 칸을 놓았다 다시 잡는다. 커서는 글 끝에 둔다.
+    static func refocus() {
+        guard let panel, let field = (panel.firstResponder as? NSTextView)?.delegate as? NSTextField else { return }
+        panel.makeFirstResponder(nil); panel.makeFirstResponder(field)
+        field.currentEditor()?.selectedRange = NSRange(location: length, length: 0)
+    }
+    static func secret(_ v: NSView?) -> NSTextField? { (v as? NSSecureTextField) ?? v?.subviews.lazy.compactMap { secret($0) }.first }
+    static var since: Date?
+    /// off 갈래: 비밀번호 칸은 늘 권하지 않게. lazy 갈래: 잡은 뒤 1초 동안 비어 있을 때만 권하게 켜고 다시 잡는다.
+    static func calm() {
+        guard fix == "off" || fix == "lazy", let field = secret(panel?.contentView) else { return }
+        guard fix == "lazy", (panel?.firstResponder as? NSTextView)?.delegate === field, length == 0 else { since = nil; return suggest(field, false) }
+        let from = since ?? Date(); since = from
+        if Date().timeIntervalSince(from) < 1 { suggest(field, false) } else if !field.isAutomaticTextCompletionEnabled { suggest(field, true); refocus() }
     }
     static func enter(_ from: String) {
         guard let panel else { return }
@@ -104,6 +122,7 @@ func write(_ d: [String: Any]) {
         case "makekey": panel.makeKey()
         case "order": NSApp.activate(ignoringOtherApps: true); panel.makeKeyAndOrderFront(nil)
         case "focus": let r = (panel.firstResponder as? NSText)?.delegate as? NSView; panel.makeFirstResponder(nil); panel.makeFirstResponder(r)
+        case "offfocus": if let f = (panel.firstResponder as? NSTextView)?.delegate as? NSTextField { suggest(f, false); refocus() }
         case "hide": if let box { panel.removeChildWindow(box); box.orderOut(nil); panel.makeKey() }
         default: return
         }
@@ -135,7 +154,7 @@ struct Fields: View {
 struct Root: View {
     @State private var fix = Keys.fix
     let tick = Timer.publish(every: 0.02, on: .main, in: .common).autoconnect()
-    var body: some View { Fields(fix: fix).id(fix).onReceive(tick) { _ in Keys.poll(); Keys.watchWindows(); if fix != Keys.fix { fix = Keys.fix } } }
+    var body: some View { Fields(fix: fix).id(fix).onReceive(tick) { _ in Keys.poll(); Keys.calm(); Keys.watchWindows(); if fix != Keys.fix { fix = Keys.fix } } }
 }
 @main struct MenuApp: App {
     init() { Keys.start() }

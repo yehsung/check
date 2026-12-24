@@ -212,7 +212,7 @@ final class Run {
             for _ in 0..<4 where !secret.waitForExistence(timeout: 4) { app.statusItems.firstMatch.click(); pause(1.5) }
             guard secret.exists else { log("LADDER|칸 없음"); snap("칸 없음"); return }
             func length() -> Int { ((secret.value as? String) ?? "").count }
-            email.click(); pause(2); app.typeText("qa@example.com"); let typed = ["paste": "48,c9", "instant": "48,c9,36", "slow": "48,w,18,w,19,w,20,w", "blank": "48,w", "one": "48,18"], first = String(rest.prefix { $0 != "," }); real(typed[first] ?? "48,18,19,20"); pause(first == "slow" ? 8 : 3); log("LADDER|다 친 뒤|상자 \(box.exists)|글자 \(length())개|요청 \(count("/auth/v1/token"))개")
+            email.click(); pause(2); app.typeText("qa@example.com"); let typed = ["paste": "48,c9", "instant": "48,c9,36", "slow": "48,w,18,w,19,w,20,w", "blank": "48,w,w", "one": "48,18"], first = String(rest.prefix { $0 != "," }); real(typed[first] ?? "48,18,19,20"); pause(first == "slow" ? 8 : 3); log("LADDER|다 친 뒤|상자 \(box.exists)|글자 \(length())개|요청 \(count("/auth/v1/token"))개")
             for how in rest.split(separator: ",").map(String.init) where typed[how] == nil {
                 let up = box.exists, n = count("/auth/v1/token"); snap("\(how) 앞")
                 switch how {

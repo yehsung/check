@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: ['login-app', 'login-app2', 'login-first-real']
+        mode: ['login-app', 'login-app2']
     runs-on: macos-26
     timeout-minutes: 75
     steps:

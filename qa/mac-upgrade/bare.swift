@@ -8,7 +8,7 @@ func write(_ d: [String: Any]) {
     h.seekToEndOfFile(); h.write(j + Data("\n".utf8))
 }
 @MainActor func send(_ from: String) { Keys.sent += 1; write(["path": "/auth/v1/token", "from": from]) }
-/// 이 앱에 온 글쇠를 적는다. fix = watch 면 ↩ 뒤 0.2초 안에 보내기가 안 불렸을 때 대신 보낸다(↑↓ 로 고르는 중이면 그대로 둔다).
+/// 이 앱에 온 글쇠를 적는다. fix = watch · both 면 ↩ 뒤 0.2초 안에 보내기가 안 불렸을 때 대신 보낸다(↑↓ 로 고르는 중이면 그대로 둔다).
 @MainActor enum Keys {
     static var sent = 0, picking = false
     static func start() {
@@ -18,8 +18,8 @@ func write(_ d: [String: Any]) {
                 if e.keyCode == 125 || e.keyCode == 126 { picking = true } else if !enter { picking = false }
                 guard enter || picking else { return }
                 let editor = NSApp.keyWindow?.firstResponder as? NSTextView
-                write(["key": Int(e.keyCode), "first": "\(type(of: NSApp.keyWindow?.firstResponder as Any))", "windows": NSApp.windows.filter(\.isVisible).map { "\(type(of: $0))" }, "marked": editor?.hasMarkedText() ?? false])
-                guard enter, !picking, store.string(forKey: "fix") == "watch" else { return }
+                write(["key": Int(e.keyCode), "first": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "없음", "keyWindow": NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "없음", "windows": NSApp.windows.filter(\.isVisible).map { "\(type(of: $0))" }, "marked": editor?.hasMarkedText() ?? false])
+                guard enter, !picking, ["watch", "both"].contains(store.string(forKey: "fix") ?? "") else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if sent == before { send("watch") } }
             }
             return e
@@ -36,7 +36,7 @@ struct Fields: View {
             TextField("이메일", text: $email).focused($focus, equals: 1).onSubmit { focus = 2 }.textContentType(fix == "named" ? .username : nil)
             SecureField("비밀번호", text: $password).focused($focus, equals: 2).onSubmit { send("submit") }
                 .textContentType(fix == "newpw" ? .newPassword : fix == "named" ? .password : nil)
-            if fix == "default" { Button("로그인") { send("button") }.keyboardShortcut(.defaultAction) } else { Button("로그인") { send("button") } }
+            if fix == "default" || fix == "both" { Button("로그인") { send("button") }.keyboardShortcut(.defaultAction) } else { Button("로그인") { send("button") } }
         }.textFieldStyle(.plain).padding(20).frame(width: 300)
     }
 }

@@ -198,10 +198,18 @@ final class Run {
                 email.click(); email.typeText("qa@example.com"); app.typeKey(.tab, modifierFlags: []); app.typeText("aing-test-1234\r")
                 return find("근무 시작", .button).waitForExistence(timeout: 25)
             }
+        case "boxed":   // 칸을 채운 채로 이어서: ↩ · 한 글자 더 치고 ↩ · 칸을 누르고 ↩ · 아래 화살표 뒤 ↩. 무엇이 보냈는지는 빈 앱의 기록에 남는다
+            let secret = app.secureTextFields.firstMatch, box = app.windows["SafariPlatformSupportAutoCompleteWindow"], email = app.textFields.firstMatch
+            guard secret.waitForExistence(timeout: 6) else { log("BOXED|칸 없음"); return }
+            email.click(); pause(2); app.typeText("qa@example.com"); app.typeKey(.tab, modifierFlags: []); app.typeText("wrong-password"); pause(1.5)
+            for (what, before) in [("↩", { }), ("한 글자 더 치고 ↩", { self.app.typeText("x") }), ("칸을 누르고 ↩", { secret.click() }), ("Esc 뒤 ↩", { self.app.typeKey(.escape, modifierFlags: []) }), ("아래 화살표 뒤 ↩", { self.app.typeKey(.downArrow, modifierFlags: []) })] as [(String, () -> Void)] {
+                let up = box.exists; before(); pause(1); snap("\(what) 앞"); let n = count("/auth/v1/token"), mid = box.exists; app.typeKey(.return, modifierFlags: []); let ok = reached("/auth/v1/token", after: n, 3)
+                snap("\(what) 뒤"); log("BOXED|\(rest)|\(what)|보냄 \(ok) \(count("/auth/v1/token") - n)번|상자 \(up) → \(mid) → \(box.exists)")
+            }
         case "fix":   // 켜 둔 빈 앱의 화면을 바꾼다
             let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults"); p.arguments = ["write", "com.aingcheck.qa.bare", "fix", rest]; try? p.run(); p.waitUntilExit(); pause(1.5); log("FIX \(rest)")
         case "signup":   // 가입 화면: 비밀번호 칸에서 ↩ 를 눌러 글이 나오는가, 안 나오면 단추로는 나오는가
-            find("가입하기", .button).click(); pause(1.5)
+            find("가입하기", .button, contains: true).click(); pause(1.5)
             let email = app.textFields.matching(NSPredicate(format: "placeholderValue CONTAINS '이메일' OR label CONTAINS '이메일'")).firstMatch, box = app.windows["SafariPlatformSupportAutoCompleteWindow"]
             guard email.exists else { log("SIGNUP|칸 없음"); snap("가입 칸 없음"); return }
             func told() -> Bool { app.staticTexts.matching(NSPredicate(format: "value CONTAINS '필요' OR value CONTAINS '주세요' OR label CONTAINS '필요' OR label CONTAINS '주세요'")).count > notes }

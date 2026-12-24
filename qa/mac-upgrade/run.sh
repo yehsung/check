@@ -3,6 +3,7 @@
 # 앱은 누구나 받는 공개 릴리스 그대로다. 앱의 서버 길을 셋으로 막고(가짜 서버 주소 · 프록시 · pf) 막힌 것을 확인한 뒤에만 켠다. 내려받기(GitHub)는 열어 둔다.
 set -uo pipefail
 MODE="$1"; UNTRUST=; [ "$MODE" = untrusted ] && { MODE=brew; UNTRUST=1; }; OLD="$2"; NEW="$3"; BUILD="$4"; HOST=xfnhfjvubetkdnfkfljg.supabase.co; APP=/Applications/aing-check.app; BUNDLE=kingcheck; REPO=yehsung/check
+VAR=; case "$MODE" in login-*) VAR="${MODE#login-}"; MODE=login;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"; T="$RUNNER_TEMP/up"; mkdir -p "$T/old" "$OUT/shots"; : > "$OUT/result.txt"
 info() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null; }
 xcodebuild build-for-testing -project "$HERE/MacUpgrade.xcodeproj" -scheme UITests -destination 'platform=macOS' -derivedDataPath "$T/dd" > "$OUT/build.log" 2>&1 || { tail -n 40 "$OUT/build.log"; exit 1; }
@@ -304,21 +305,19 @@ I
   osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' > /dev/null 2>&1
   told() { grep -aE '^PLAY.*(SIGNIN|SIGNUP|FIX)' "$OUT/act$N.log" | sed -E 's/^PLAY [0-9.]+ *//' | while IFS= read -r l; do result "$1|$l"; done; }
   E="$BASE"; K="${BASE/by=enter/by=key}"; M="${BASE/go=tab/go=mouse}"; X="${BASE/esc=0/esc=1}"; B="${BASE/by=enter/by=button}"; D="$BASE,down=1"
-  # ① 출시된 앱을 켜 둔 채 이어서
-  from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4
-  act "gatekeeper;signin $E;signin $E;signin $M;signin $X;signin $K;signin $B;signin $E" || true; told "출시 앱(켜 둔 채)"
-  [ -z "$(pid)" ] || kill -TERM "$(pid)"; sleep 3; open -a "$APP"; sleep 4; act "signup" || true; told "출시 앱 가입"; [ -z "$(pid)" ] || kill -TERM "$(pid)"
-  # ② 빈 앱을 켜 둔 채 화면만 바꿔 가며
-  BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix none; open Bare.app; sleep 4
-  act "signin $E;signin $M;signin $X;fix default;signin $E;signin $M;fix watch;signin $E;signin $M;fix newpw;signin $E;fix named;signin $E;signin $M;fix none;signin $E;signin $B" || true; told "빈 앱(켜 둔 채)"
-  # ③ 새로 켤 때마다 되돌리는 법을 바꿔 상자가 다시 뜨는지
-  for how in kill term helper name; do for k in 1 2; do
-    case $how in kill) pkill -KILL -x Bare;; term) pkill -TERM -x Bare;; helper) pkill -x Bare; pkill -KILL -f 'com.apple.SafariPlatformSupport.Helper'; pkill -KILL -i autofill;; name) pkill -x Bare; /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.aingcheck.qa.bare$k" Bare.app/Contents/Info.plist; codesign -s - --force Bare.app 2>/dev/null; BUNDLE=com.aingcheck.qa.bare$k; defaults write $BUNDLE log "$LOG";; esac
-    sleep 2; open Bare.app; sleep 4; act "signin $E" || true; told "빈 앱 새로($how $k)"; done; done
-  # ④ 출시된 앱을 새로 켜서(돕는 프로세스도 새로) · 상자를 못 뜨게 하는 설정 · 아래 화살표로 고르기는 맨 끝
-  BUNDLE="$REAL_BUNDLE"; for how in helper off down; do
-    [ -z "$(pid)" ] || kill -TERM "$(pid)"; sleep 2; pkill -KILL -f 'com.apple.SafariPlatformSupport.Helper'; [ $how != off ] || defaults write "$BUNDLE" NSAutoFillHeuristicControllerEnabled -bool false; [ $how != down ] || defaults delete "$BUNDLE" NSAutoFillHeuristicControllerEnabled
-    open -a "$APP"; sleep 4; if [ $how = down ]; then act "signin $D" || true; else act "signin $E;signin $M" || true; fi; told "출시 앱 새로($how)"; done
+  told() { grep -aE '^PLAY.*(SIGNIN|SIGNUP|FIX|BOXED)' "$OUT/act$N.log" | sed -E 's/^PLAY [0-9.]+ *//' | while IFS= read -r l; do result "$1|$l"; done; }
+  # 상자는 맥 한 대에서 맨 처음 한 번만 뜬다 — 그 한 번을 무엇에 쓰는지가 VAR 다. first-<고침> = 빈 앱이 맨 먼저
+  FIX="${VAR#first-}"; list() { find ~/Library -type f -newer "$1" 2>/dev/null | sed "s|$HOME|~|" | sort; }; procs() { ps -axo comm= | sort -u; }
+  BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; procs > p0; touch t0; sleep 2; open Bare.app; sleep 4
+  act "boxed $FIX" || true; told "빈 앱 맨 처음"
+  procs > p1; list t0 > "$OUT/changed-files.txt"; comm -13 p0 p1 | tee "$OUT/new-procs.txt" | head -40
+  if [ "$FIX" = none ]; then   # 상자가 다시 뜨게 하는 길 찾기
+    for how in procs prefs wait; do pkill -x Bare; sleep 1
+      case $how in procs) grep -iE 'safari|autofill|password|credential|authentication' p1 | while IFS= read -r c; do pkill -KILL -x "$(basename "$c" | cut -c1-15)"; done;;
+        prefs) mkdir -p oldprefs; grep -iE 'safari|autofill|password|credential' "$OUT/changed-files.txt" | sed "s|^~|$HOME|" | while IFS= read -r f; do mv "$f" oldprefs/ 2>/dev/null; done; killall cfprefsd 2>/dev/null;; wait) sleep 150;; esac
+      sleep 2; open Bare.app; sleep 4; act "signin $E" || true; told "되돌린 뒤($how)"; done
+  fi
+  pkill -x Bare
   grep -aE '"key"|"from"' "$LOG" | cut -c1-400 > "$OUT/bare-keys.txt"
   pkill -x Bare; BUNDLE="$REAL_BUNDLE"; kill "$KEYS"
 fi

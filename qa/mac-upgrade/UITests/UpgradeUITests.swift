@@ -224,6 +224,8 @@ final class Run {
                 case "down": real("125,36")   // 아래 화살표 뒤 ↩
                 case "pad": real("76")
                 case "back": real("51")
+                case "burst": real("18,19,20,21"); pause(1.5)   // 상자가 뜬 빈 칸에 네 자를 이어서
+                case "clear": real("c0,51"); pause(2.5)   // 다 지우고 상자가 다시 뜨는지
                 case "oldv": real("o9,18,36")   // 예전 도구처럼: ⌘ 를 떼지 않은 뒤의 글쇠 둘
                 case "newv": real("c9,18,36")
                 case "hold": real("h36")

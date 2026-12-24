@@ -43,11 +43,12 @@ func write(_ d: [String: Any]) {
     static var lag: String { store.string(forKey: "lag") ?? "" }
     static var pressed = Date.distantPast, used = false
     static func take(once from: String) {
-        if fix == "own", used, Date().timeIntervalSince(pressed) < 2 { return write(["안 보냄": from + " · 이미 씀"]) }
+        if ["own", "poll"].contains(fix), used, Date().timeIntervalSince(pressed) < 2 { return write(["안 보냄": from + " · 이미 씀"]) }
         used = true; send(from)
     }
     static func submitted() { if lag == "late" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { take(once: "submit") } } else { take(once: "submit") } }
     static func listen(_ on: Bool) {
+        focused = on
         if let ear { NSEvent.removeMonitor(ear) }; ear = nil
         guard on, fix == "own" else { return }
         ear = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in MainActor.assumeIsolated { own(e) }; return e }
@@ -57,11 +58,30 @@ func write(_ d: [String: Any]) {
         let ours = e.window == nil || e.window === panel || e.window?.parent === panel   // 이 창이나 이 창에 딸린 창
         write(["own": "옴", "온 창": e.window.map { String(describing: type(of: $0)) } ?? "없음", "우리 것": ours, "켜짐": panel.isKeyWindow, "도는 중": busy])
         guard ours, panel.isKeyWindow, length > 0, !busy else { return }
+        enter("own")
+    }
+    static var focused = false, wasDown = false
+    /// poll 갈래: 비밀번호 칸을 쓰는 동안에만 ↩ 두 글쇠가 눌렸는지만 본다.
+    static func poll() {
+        guard fix == "poll", focused, NSApp.isActive, panel?.isKeyWindow == true else { wasDown = true; return }
+        let down = [CGKeyCode(36), 76].contains { CGEventSource.keyState(.combinedSessionState, key: $0) }
+        defer { wasDown = down }
+        guard down, !wasDown, CGEventSource.flagsState(.combinedSessionState).isDisjoint(with: [.maskCommand, .maskControl, .maskAlternate]) else { return }
+        write(["own": "눌림", "도는 중": busy]); if length > 0, !busy { enter("poll") }
+    }
+    /// quiet 갈래: 칸이 비었을 때만 맥이 채워 주기를 권하게 한다(애플이 공개한 칸 설정).
+    static func quiet() {
+        guard fix == "quiet", let field = (panel?.firstResponder as? NSTextView)?.delegate as? NSTextField else { return }
+        let want = length == 0
+        if field.isAutomaticTextCompletionEnabled != want { field.isAutomaticTextCompletionEnabled = want; write(["own": "권하기", "켬": want]) }
+    }
+    static func enter(_ from: String) {
+        guard let panel else { return }
         pressed = Date(); used = false; if lag == "stall" { Thread.sleep(forTimeInterval: 0.8) }
         let had = drop, before = length, mine = pressed
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            guard !used, pressed == mine, ear != nil, panel.isKeyWindow, length == before, had == nil || drop === had else { return write(["안 보냄": "own"]) }
-            take(once: "own")
+            guard !used, pressed == mine, focused, panel.isKeyWindow, length == before, had == nil || drop === had else { return write(["안 보냄": from]) }
+            take(once: from)
         }
     }
     static func watchWindows() {   // 창 · 글쇠를 받는 창이 바뀔 때마다 적는다
@@ -105,17 +125,17 @@ struct Fields: View {
         VStack {
             TextField("이메일", text: $email).focused($focus, equals: 1).onSubmit { focus = 2 }.textContentType(fix == "named" ? .username : nil)
             SecureField("비밀번호", text: $password).focused($focus, equals: 2).onSubmit { Keys.submitted() }
-                .textContentType(fix == "newpw" ? .newPassword : fix == "named" ? .password : nil)
+                .textContentType(fix == "newpw" || (fix == "kind" && !password.isEmpty) ? .newPassword : fix == "named" ? .password : nil)
             if fix == "default" || fix == "all" { Button("로그인") { send("button") }.keyboardShortcut(.defaultAction) } else { Button("로그인") { send("button") } }
         }.textFieldStyle(.plain).padding(20).frame(width: 300)
             .onChange(of: focus) { _, new in Keys.listen(new == 2) }.onDisappear { Keys.listen(false) }
-            .onChange(of: password) { _, new in Keys.length = new.count; write(["글자 수": new.count]); Keys.relisten() }
+            .onChange(of: password) { _, new in Keys.length = new.count; Keys.quiet(); write(["글자 수": new.count]); Keys.relisten() }
     }
 }
 struct Root: View {
     @State private var fix = Keys.fix
     let tick = Timer.publish(every: 0.02, on: .main, in: .common).autoconnect()
-    var body: some View { Fields(fix: fix).id(fix).onReceive(tick) { _ in Keys.watchWindows(); if fix != Keys.fix { fix = Keys.fix } } }
+    var body: some View { Fields(fix: fix).id(fix).onReceive(tick) { _ in Keys.poll(); Keys.watchWindows(); if fix != Keys.fix { fix = Keys.fix } } }
 }
 @main struct MenuApp: App {
     init() { Keys.start() }

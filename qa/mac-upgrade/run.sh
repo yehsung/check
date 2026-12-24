@@ -214,10 +214,10 @@ hold_case() {   # hold_case <off|on> <ask|fail>
   result "창 두기|$k|$w|새 앱 열기 $how|15초 뒤 $mid|창 닫은 뒤 $(counts)|남은 앱 $(ours | wc -l | tr -d ' ')개"
   hdiutil detach "$VOL" -force > /dev/null
 }
-work_case() {   # 근무 중에 끄고 5분 안에 다시 켜 근무가 이어진 채로 [옮기기]
+work_case() {   # 근무 중에 앱이 갑자기 꺼졌다 다시 켜져 근무가 열린 채로 [옮기기] — [앱 종료]로 끄면 근무가 닫혀 근무 중이 아니다
   local k="$1"; say "━━ 근무 중 옮기기 · $k"; clear_all; image "$k" work; open "$VOL/aing-check.app"; sleep 6
-  act "press 나중에;login;start 옮기기 전;wait 5;quit" || { result "근무 중 옮기기|$k|준비 안 됨"; for a in $(ours); do kill -KILL "$a"; done; hdiutil detach "$VOL" -force > /dev/null; return; }
-  qa rows > "$OUT/work-$k-1.json"; open "$VOL/aing-check.app"; sleep 12; qa rows > "$OUT/work-$k-2.json"
+  act "press 나중에;login;start 옮기기 전;wait 8" || { result "근무 중 옮기기|$k|준비 안 됨"; for a in $(ours); do kill -KILL "$a"; done; hdiutil detach "$VOL" -force > /dev/null; return; }
+  for a in $(ours); do kill -KILL "$a"; done; sleep 2; qa rows > "$OUT/work-$k-1.json"; open "$VOL/aing-check.app"; sleep 12; qa rows > "$OUT/work-$k-2.json"
   local s; s=$(date +%s); act "moveprompt;wait 16;read 옮긴 뒤"; qa rows > "$OUT/work-$k-3.json"
   result "근무 중 옮기기|$k|$(/usr/bin/python3 -I "$HERE/work.py" "$LOG" "$s" "$OUT/work-$k-2.json" "$OUT/work-$k-3.json")|$(counts)"
   act "look $k 옮긴 뒤 화면" || true; hdiutil detach "$VOL" -force > /dev/null
@@ -226,9 +226,26 @@ quarantine_case() {   # quarantine_case <off|on> <표시> — 폴더에는 공�
   local k="$1" flag="$2"; say "━━ 표시 $flag 남은 설치본 · $k"; clear_all
   from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" mark; xattr -w com.apple.quarantine "$flag;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$APP"
   image "$k" "q$flag"; open "$VOL/aing-check.app"; sleep 6
-  act "moveprompt;gatekeeper;wait 14;read $k $flag 누른 뒤"
-  result "표시 남은 설치본|$k|$flag|$(counts)|켜진 자리 $(ps -ax -o comm= | grep 'aing-check.app/Contents/MacOS' | sed 's#/private/var/folders/.*AppTranslocation#임시 자리#' | cut -c1-60 | paste -sd, -)|실패 창 $(grep -a '화면에서 읽음' "$OUT/act$N.log" | grep -q '켜지 못했어요\|옮기지 못했어요' && echo 뜸 || echo 없음)"
+  ( while :; do ps -ax -o comm= | grep 'aing-check.app/Contents/MacOS' | sed 's#^/private/var/folders/.*AppTranslocation/[^/]*#임시 자리#'; sleep 0.1; done > "$OUT/places-$k-$flag.txt" ) & local w=$!
+  act "moveprompt;gatekeeper;wait 14;read $k $flag 누른 뒤"; kill "$w"; wait "$w" 2>/dev/null; result "켜졌던 자리|$k|$flag|$(sort "$OUT/places-$k-$flag.txt" | uniq -c | awk '{n=$1; $1=""; printf "%s %d번 · ", $0, n}')"
+  result "표시 남은 설치본|$k|$flag|$(counts)|켜진 자리 $(ps -ax -o comm= | grep 'aing-check.app/Contents/MacOS' | sed 's#/private/var/folders/.*AppTranslocation#임시 자리#' | cut -c1-60 | paste -sd, -)|실패 창 $(grep -a '화면에서 읽음' "$OUT/act$N.log" | grep -q '켜지 못\|새로 켜지\|옮기지 못' && echo 뜸 || echo 없음)"
   act "press 확인|OK|나중에" || true; hdiutil detach "$VOL" -force > /dev/null
+}
+flag() { xattr -p com.apple.quarantine "$APP" 2>/dev/null | cut -d';' -f1,3 || true; }
+spots() { : > "$1"; ( while :; do ps -ax -o comm= | grep 'aing-check.app/Contents/MacOS' | sed 's#^/private/var/folders/.*AppTranslocation/[^/]*#임시 자리#'; sleep 0.1; done > "$1" ) & W=$!; }
+spotted() { kill "$W"; wait "$W" 2>/dev/null; sort "$1" | uniq -c | awk '{n=$1; $1=""; printf "%s %d번 · ", $0, n}'; }
+drag_case() {   # drag_case <fresh|opened> — 인터넷에서 받은 표시가 있는 공개 dmg 를 열고 Finder 로 끌어다 놓는다. opened = 그 앱을 먼저 한 번 켜 본 뒤
+  local w="$1" f="$T/drag.dmg" a b; say "━━ Finder 로 끌어다 놓은 설치본 · $w"; clear_all
+  [ -e "$f" ] || { curl -fsSL --retry 3 -o "$f" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg"; xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$f"; }
+  open "$f"; sleep 10; act "dragapp"; for _ in $(seq 1 30); do [ -e "$APP/Contents/MacOS/check" ] && codesign --verify "$APP" 2>/dev/null && break; sleep 1; done
+  result "Finder 로 끌어다 놓음|$w|$(ver)|dmg 표시 $(xattr -p com.apple.quarantine "$f" | cut -d';' -f1,3)|처음 켜기 전 표시 $(flag)"; [ -e "$APP" ] || return
+  for v in /Volumes/aing-check*; do [ -d "$v" ] && hdiutil detach "$v" > /dev/null; done
+  if [ "$w" = opened ]; then
+    spots "$OUT/places-drag-open.txt"; open "$APP"; act "gatekeeper;wait 5;read $w 폴더에서 처음 켠 뒤"; result "끌어다 놓은 앱 처음 켜기|켜졌던 자리 $(spotted "$OUT/places-drag-open.txt")|켠 뒤 표시 $(flag)"; for a in $(ours); do kill -KILL "$a"; done; sleep 1
+  fi
+  image on "drag-$w"; open "$VOL/aing-check.app"; sleep 6; spots "$OUT/places-drag-$w.txt"; act "moveprompt;gatekeeper;wait 14;read $w 설치된 앱 열기 뒤"; b="$(spotted "$OUT/places-drag-$w.txt")"
+  result "끌어다 놓은 앱을 [설치된 앱 열기]로|$w|$(counts)|켜졌던 자리 $b|뒤 표시 $(flag)|실패 창 $(grep -a '화면에서 읽음' "$OUT/act$N.log" | grep -q '켜지 못\|새로 켜지\|옮기지 못' && echo 뜸 || echo 없음)"
+  for a in $(ours); do kill -KILL "$a"; done; hdiutil detach "$VOL" -force > /dev/null
 }
 seen() { grep -a '화면에서 읽음' "$OUT/act$N.log" | tail -1 | tr -d ' ' | grep -q "$1" && echo 보임 || echo '안 보임'; }
 order() {   # order <자리> <파일> — 0.2초마다 두 자리의 앱이 떠 있는지 적는다(새 앱이 켜진 뒤 옛 앱이 꺼지는 차례를 보려고)
@@ -249,7 +266,7 @@ firstrun_case() {   # firstrun_case <off|on> <later|move|swap|apps> — 로그�
   if [ -e "$APP" ]; then open "$APP"; sleep 8; act "read $k 다시 켬"; else open "$VOL/aing-check.app"; sleep 7; act "press 나중에;wait 4;read $k 다시 켬"; fi; again="$(seen 메뉴막대에있어요)"
   result "처음 켬|$k|$w|창(처음 → 답한 뒤) $win|떠 있을 때 첫 안내 $over|답한 뒤 첫 안내 $after|다시 켜면 $again|$left"; hdiutil detach "$VOL" -force > /dev/null
 }
-if [ "$MODE" = rest ]; then for k in off on; do work_case "$k"; done; for f in 0183 0083; do for k in off on; do quarantine_case "$k" "$f"; done; done; clear_all; fi
+if [ "$MODE" = rest ]; then for k in off on; do work_case "$k"; done; quarantine_case on 0083; for w in fresh opened; do drag_case "$w"; done; clear_all; fi
 
 # ── 8. 새 맥에서 처음 설치(install) ── 출시된 앱만 쓴다. 짧은 이름 → 온전한 이름, 그리고 켜 둔 옛 앱에 [명령 복사] 글을 그대로 친다
 new_mac() { brew uninstall --cask yehsung/check/aing-check; brew untrust --cask yehsung/check/aing-check; brew untrust yehsung/check; brew untap yehsung/check; [ -z "$(pid)" ] || kill -KILL "$(pid)"; [ -e "$APP" ] && mv "$APP" "$T/old/$(date +%s)-n.app"; brew trust; }

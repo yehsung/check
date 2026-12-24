@@ -186,6 +186,18 @@ final class Run {
                 pause(1)
             } while Date() < end
             log("앱이 묻는 창 없음")
+        case "dragapp":   // Finder 창에서 앱 아이콘을 응용 프로그램 폴더로 진짜로 끌어다 놓는다. 자리는 이름표 글로 찾는다(아이콘 128pt 는 이름표 위)
+            let menu = XCUIApplication(bundleIdentifier: "com.apple.finder").menuBars.firstMatch.coordinate(withNormalizedOffset: .zero), end = Date().addingTimeInterval(20)
+            func spot(_ f: CGRect) -> XCUICoordinate { let at = menu.screenPoint; return menu.withOffset(CGVector(dx: f.midX - at.x, dy: f.minY - 70 - at.y)) }
+            repeat {
+                let lines = ScreenText.read()
+                if let to = lines.filter({ ScreenText.find("Applications", in: [$0]) != nil }).max(by: { $0.frame.midY < $1.frame.midY })?.frame,
+                   let from = lines.first(where: { ScreenText.find("aing-check", in: [$0]) != nil && abs($0.frame.midY - to.midY) < 14 && $0.frame.maxX < to.minX })?.frame {
+                    snap("끌기 전"); spot(from).click(forDuration: 0.8, thenDragTo: spot(to), withVelocity: .slow, thenHoldForDuration: 1); pause(2); snap("끈 뒤"); log("Finder 로 끌어다 놓음"); pause(5); return
+                }
+                pause(1)
+            } while Date() < end
+            snap("끌 창 없음"); log("끌어다 놓을 창을 못 찾음: " + ScreenText.read().map(\.text).prefix(30).joined(separator: " / "))
         case "press":   // press 나중에|확인|OK — 화면에서 읽은 글자 하나를 누른다(앱을 앞으로 데려오지 않는다)
             let words = rest.split(separator: "|").map(String.init), end = Date().addingTimeInterval(8)
             let menu = XCUIApplication(bundleIdentifier: "com.apple.finder").menuBars.firstMatch.coordinate(withNormalizedOffset: .zero)

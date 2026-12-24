@@ -11,6 +11,7 @@
 // Android 경로(성공 뒤 이 기기 정리 · 로그인 화면)는 androidApp …/screens/account(AccountDeletionFlow)가 [onDelete] 로 넘긴다.
 package com.yehsung.aingcheck.ui.screens.settingscommon
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -83,7 +84,7 @@ fun AccountDeletionScreen(
     val gate by store.context.serverGate.stateFlow.collectAsState()
     // 시트가 닫히면 비밀번호와 실패 문구를 비운다(Swift onDisappear → accountDeletionDidDisappear).
     DisposableEffect(store) { onDispose { store.accountDeletionDidDisappear() } }
-    Column(modifier.background(colors.background)) {
+    Column(modifier.background(colors.background).imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(
                 onClick = { AccountDeletionRules.close(store, onClose) },

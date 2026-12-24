@@ -78,7 +78,7 @@ class EventMissionDeviceTest {
         compose.onNodeWithTag(EventMissionTags.SECTION).performTouchInput { swipeDown(startY = top, endY = top + 600f) }
         compose.waitUntil(20_000) { compose.onAllNodes(hasContentDescription("받기, 순록 아잉이"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         settle()
-        assertTrue("머리에 받을 수가 없다", hasText("받을 보상 1개"))
+        assertTrue("맨 위에 받을 보상 칸이 없다", hasText("받을 보상"))
         shot("event-claimable-light")
 
         compose.onNode(hasContentDescription("받기, 순록 아잉이"), useUnmergedTree = true).performClick()

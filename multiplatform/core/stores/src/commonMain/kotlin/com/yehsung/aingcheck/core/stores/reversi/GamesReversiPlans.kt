@@ -234,7 +234,7 @@ data class GamesReversiMatchChrome(
                 resignConfirmTitle = when {
                     isAI -> ReversiPhoneText.aiResignConfirmTitle
                     // 〔판 10〕 판돈 없는 판은 잃을 루비가 없다.
-                    match.stake <= 0 -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree
+                    match.stake <= 0 -> com.yehsung.aingcheck.core.stores.games.GomokuPhoneText.freeResignConfirm
                     else -> ReversiPhoneText.resignConfirmTitle
                 },
                 resignConfirmMessage = if (isAI) ReversiPhoneText.aiNoRecord else ReversiPhoneText.resignConfirmMessage,

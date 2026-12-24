@@ -34,7 +34,6 @@ import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.wire.SupabaseSession
 import com.yehsung.aingcheck.core.wire.models.PushPrefs
 import com.yehsung.aingcheck.testkit.vault.InMemoryTokenVault
-import com.yehsung.aingcheck.ui.screens.settingscommon.AppearanceStore
 import com.yehsung.aingcheck.ui.screens.settingscommon.NotificationTags
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import io.ktor.client.HttpClient
@@ -169,7 +168,7 @@ class NotificationPrefsRoundTripTest {
         val pushSaves = saves(session)
         compose.setContent {
             AingTheme(dark = false) {
-                SettingsRouteScreen(store, AppearanceStore(prefs), pushSaves, prefs, openBlockedPeople = {}, openAccountDeletion = {})
+                NotificationSettingsRouteScreen(store, pushSaves, prefs)
             }
         }
         val messageSwitch = hasAnyAncestor(hasTestTag(NotificationTags.row("message"))) and isToggleable()
@@ -207,7 +206,7 @@ class NotificationPrefsRoundTripTest {
         val prefs = Prefs()
         compose.setContent {
             AingTheme(dark = false) {
-                SettingsRouteScreen(store, AppearanceStore(prefs), PushPrefsSaves(port, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), prefs, openBlockedPeople = {}, openAccountDeletion = {})
+                NotificationSettingsRouteScreen(store, PushPrefsSaves(port, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)), prefs)
             }
         }
         val messageSwitch = hasAnyAncestor(hasTestTag(NotificationTags.row("message"))) and isToggleable()
@@ -237,7 +236,7 @@ class NotificationPrefsRoundTripTest {
         val shown = mutableStateOf(true)
         compose.setContent {
             AingTheme(dark = false) {
-                if (shown.value) SettingsRouteScreen(store, AppearanceStore(prefs), pushSaves, prefs, openBlockedPeople = {}, openAccountDeletion = {})
+                if (shown.value) NotificationSettingsRouteScreen(store, pushSaves, prefs)
             }
         }
         val messageSwitch = hasAnyAncestor(hasTestTag(NotificationTags.row("message"))) and isToggleable()

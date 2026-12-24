@@ -7,6 +7,8 @@
 // [당기기]는 손가락이 닿는 **순간** 센다(박자 판정 ±60ms). 판 루프 · 보고 · 방송은 코어 [TugStore].
 package com.yehsung.aingcheck.ui.games.tug
 
+import com.yehsung.aingcheck.ui.games.GamesRematchBar
+import com.yehsung.aingcheck.core.stores.games.rematching
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -90,6 +92,7 @@ import com.yehsung.aingcheck.ui.components.kit.AingButton
 import com.yehsung.aingcheck.ui.components.kit.ButtonKind
 import com.yehsung.aingcheck.ui.components.kit.ButtonSize
 import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
+import com.yehsung.aingcheck.ui.games.duel.ResignFailedLine
 import com.yehsung.aingcheck.ui.games.minigame.MiniGameFrameLoop
 import com.yehsung.aingcheck.ui.games.minigame.kit.TNUM
 import com.yehsung.aingcheck.ui.games.yuttug.YutTugSprites
@@ -171,7 +174,7 @@ internal fun Modifier.centerAt(x: Float, y: Float): Modifier = layout { measurab
  * [당기기]는 **닿는 순간** 센다 — 박자 판정이 ±60ms 라 손을 뗄 때까지 기다리면 늘 늦다.
  */
 @Composable
-fun GamesTugMatchView(tug: TugStore, refreshHz: Int, modifier: Modifier = Modifier, art: YutTugSprites = YutTugSprites.vector) {
+fun GamesTugMatchView(tug: TugStore, refreshHz: Int, modifier: Modifier = Modifier, art: YutTugSprites = YutTugSprites.vector, rematchBlocked: Boolean = false, rubyBalance: Long? = null) {
     val colors = AingTheme.colors
     val match = tug.match
     val live = match != null && !match.isFinished
@@ -180,9 +183,15 @@ fun GamesTugMatchView(tug: TugStore, refreshHz: Int, modifier: Modifier = Modifi
     @Suppress("UNUSED_VARIABLE") val redraw = frame
     val shot = tug.snapshot(tug.uptime())
     var confirmingResign by remember { mutableStateOf(false) }
-    LaunchedEffect(match?.id) { confirmingResign = false }
+    // [기권]이 서버에 닿지 못한 까닭(잠깐 뜨는 한 줄).
+    var resignNotice: String? by remember { mutableStateOf(null) }
+    LaunchedEffect(match?.id) {
+        confirmingResign = false
+        resignNotice = null
+    }
     val finished = shot.screen == TugScreen.finished
-    Column(modifier.padding(horizontal = AingDimens.sideMargin)) {
+    Box(modifier) {
+    Column(Modifier.fillMaxSize().padding(horizontal = AingDimens.sideMargin)) {
         TugScoreRow(shot, match?.opponentName ?: TugNoticeText.someone, Modifier.padding(top = 4.dp))
         TugTopBar(shot.position, Modifier.padding(top = 14.dp))
         Box(
@@ -192,7 +201,13 @@ fun GamesTugMatchView(tug: TugStore, refreshHz: Int, modifier: Modifier = Modifi
             TugFieldView(shot, art, Modifier.fillMaxSize().testTag(TugTags.FIELD))
             TugOverlay(tug, shot)
         }
-        if (finished) {
+        if (finished && match?.isPractice == false) {
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.padding(vertical = 12.dp)) {
+                GamesRematchBar(remember(tug) { tug.rematching() }, rematchBlocked, rubyBalance, onLobby = { tug.backToLobby() },
+                    lobbyTitle = TugNoticeText.backToLobby, lobbyTag = TugTags.BACK_TO_LOBBY, showsNotice = true)
+            }
+        } else if (finished) {
             Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AingButton(
@@ -222,6 +237,8 @@ fun GamesTugMatchView(tug: TugStore, refreshHz: Int, modifier: Modifier = Modifi
             }
         }
     }
+        ResignFailedLine(resignNotice.takeIf { !finished }) { resignNotice = null }
+    }
     if (confirmingResign) {
         ConfirmSheet(
             title = TugNoticeText.resignConfirm,
@@ -230,7 +247,8 @@ fun GamesTugMatchView(tug: TugStore, refreshHz: Int, modifier: Modifier = Modifi
             cancelText = TugNoticeText.keepPlaying,
             onConfirm = {
                 confirmingResign = false
-                tug.scope.launch { tug.resign() }
+                resignNotice = null
+                tug.scope.launch { if (!tug.resign()) resignNotice = tug.notice ?: TugNoticeText.checkConnection }
             },
             onDismiss = { confirmingResign = false },
         )

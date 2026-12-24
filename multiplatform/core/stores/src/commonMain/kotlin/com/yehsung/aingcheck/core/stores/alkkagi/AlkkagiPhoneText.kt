@@ -27,12 +27,12 @@ object AlkkagiPhoneText {
     const val loadingUsers = "상대 목록을 불러오고 있어요"
     val usersLoadFailed: String = AlkkagiNoticeText.checkConnection
     const val reloadUsers = "다시 시도"
-    const val challenge = "도전"
+    const val challenge = "신청"
     const val needsUpdate = "앱 업데이트 필요"
     const val inMatch = "대결 중"
     const val working = "근무 중"
     const val focused = "집중 모드"
-    const val available = "대결할 수 있어요"
+    const val notWorking = "근무 안 함"
     val unavailable: String = AlkkagiNoticeText.unavailable
     const val stakeTitle = "판돈"
     fun stakeLine(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLine(stake.toLong())
@@ -74,7 +74,7 @@ object AlkkagiPhoneText {
     fun record(record: AlkkagiRecord?): String = record?.let { "${it.wins}승 ${it.losses}패 ${it.draws}무" } ?: "0승 0패 0무"
     fun points(value: Int): String = "승점 ${if (value >= 0) "+" else ""}$value"
 
-    const val practiceButton = "연습하기"
+    const val practiceButton = "둘이 연습"
     const val practiceHelp = "루비·전적 없이 한 폰에서 둘이 번갈아 연습해요"
     const val practiceTitle = "알까기 연습"
     const val practiceSubtitle = "연습 판 · 루비·전적에 남지 않아요"
@@ -174,7 +174,7 @@ object AlkkagiPhoneText {
         !user.isCapable -> UserStatus(needsUpdate, false)
         user.inMatch -> UserStatus(inMatch, false)
         user.isFocused -> UserStatus(focused, false)
-        else -> UserStatus(if (user.isWorking) working else available, true)
+        else -> UserStatus(if (user.isWorking) working else notWorking, true)
     }
 }
 

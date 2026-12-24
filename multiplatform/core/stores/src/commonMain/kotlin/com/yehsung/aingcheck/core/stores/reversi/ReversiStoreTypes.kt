@@ -252,7 +252,7 @@ object ReversiNoticeText {
     /** 앞 착수·기권이 아직 왕복 중이라 잠긴 동안 또 눌렀다. */
     const val sending: String = "보내는 중이에요"
     const val busy: String = "이미 진행 중인 대국이 있어요"
-    const val targetBusy: String = "상대가 다른 대국 중이에요"
+    const val targetBusy: String = "상대가 다른 대결 중이에요"
 
     /** 상대 앱이 리버시 RPC 를 모른다(`target_outdated`). 서버 `reversi_android_min_build` 가 닫혀 있는 동안 안드로이드 상대가 이 갈래다. */
     const val targetOutdated: String = "상대 앱이 ${gameName}를 아직 몰라요"

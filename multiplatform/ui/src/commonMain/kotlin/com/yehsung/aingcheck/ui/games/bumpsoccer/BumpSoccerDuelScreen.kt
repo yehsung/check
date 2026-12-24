@@ -8,6 +8,8 @@
 // 화면 모델([BumpSoccerDuelView])은 순수 값이다 — 시험이 스토어 상태 하나로 덮개 · 단추 · 결과 카드를 잰다. 어두운 · 밝은 모드는 색 · 질감만 다르다.
 package com.yehsung.aingcheck.ui.games.bumpsoccer
 
+import com.yehsung.aingcheck.ui.games.duel.RESIGN_NOTICE_MS
+import com.yehsung.aingcheck.ui.games.duel.DuelLeaveLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -161,7 +163,17 @@ class BumpSoccerDuelFacts(
     var stakeTarget: BumpSoccerDuelUserRow? by mutableStateOf(null)
     var confirmingResign: Boolean by mutableStateOf(false)
 
-    /** 3-2-1 · 판(뒤로 가기를 숨기고 나가는 길은 [기권] 하나 — RULES §2.6). */
+    /** 〔판 20〕 판 중 뒤로 → '판을 나갈까요?'(1:1 테트리스 · 길건너와 같은 물음). 서버에 닿지 않아도 나갈 수 있다. */
+    var askingLeave: Boolean by mutableStateOf(false)
+
+    /** 〔판 20〕 [기권]이 서버에 닿지 못한 까닭 한 줄(몇 초 뒤 걷힌다). */
+    var resignNotice: String? by mutableStateOf(null)
+        internal set
+
+    /** 〔판 20〕 내 최종 점수를 보내고 결과만 기다린다 — 더 둘 것이 없어 [기권]이 없고, 묻지 않고 나간다. */
+    val awaitsResult: Boolean get() = store.playedOut
+
+    /** 3-2-1 · 판(뒤로는 먼저 묻는다 — [back]). */
     val isLive: Boolean
         get() {
             if (store.match == null) return false
@@ -187,9 +199,36 @@ class BumpSoccerDuelFacts(
         store.scope.launch { store.challenge(user.id) }
     }
 
+    /**
+     * 〔판 20〕 뒤로 한 번(머리 단추 · 시스템 뒤로가 함께 쓴다). 덮개를 먼저 닫는다 · 3-2-1 · 판 중에는 '판을 나갈까요?'를 묻는다 · 그 밖(준비 · 느린 연결 ·
+     * 결과 확인 중 · 결과 · 로비)은 나간다. 묻고 나가면 진다([leave]).
+     */
+    fun back(leave: () -> Unit, live: Boolean = isLive) {
+        when {
+            confirmingResign -> confirmingResign = false
+            askingLeave -> askingLeave = false
+            stakeTarget != null -> stakeTarget = null
+            store.match != null && live && !awaitsResult -> askingLeave = true
+            else -> leave()
+        }
+    }
+
+    /** '판을 나갈까요?'의 [나가기] — 뒤에서 기권을 한 번 보내고 화면은 바로 떠난다(서버에 닿지 않아도). */
+    fun leave(onLeft: () -> Unit) {
+        askingLeave = false
+        store.leaveMatch()
+        onLeft()
+    }
+
     fun resign() {
         confirmingResign = false
-        store.scope.launch { store.resign() }
+        resignNotice = null
+        store.scope.launch {
+            if (store.resign()) return@launch
+            resignNotice = BumpSoccerDuelText.checkConnection
+            delay(RESIGN_NOTICE_MS)
+            resignNotice = null
+        }
     }
 }
 
@@ -314,7 +353,7 @@ data class BumpSoccerDuelView(
                 DuelStage.countdown, DuelStage.playing -> when {
                     store.waitLevel == LockstepWaitLevel.curtain ->
                         Cover.Curtain(store.curtainIsMine, store.curtainSeconds(now), "${store.myGoals} : ${store.theirGoals}")
-                    store.finalSent || match.meFinalSent -> Cover.ResultChecking
+                    store.playedOut -> Cover.ResultChecking
                     store.waitLevel == LockstepWaitLevel.hint -> Cover.Hint
                     else -> Cover.None
                 }
@@ -589,7 +628,7 @@ internal fun BumpSoccerDuelMatchBody(
         Column(Modifier.fillMaxSize()) {
             GamesHeaderBar(
                 BumpSoccerPhoneText.title,
-                onBack = if (live) null else onBack,
+                onBack = { facts.back(onBack, live) }, // 〔판 20〕 판 중에도 뒤로가 있다(먼저 묻는다 — 탱크 1:1 과 같다).
                 trailingWidth = null,
                 trailing = if (!duel.canResign) null else ({
                     PillButton(
@@ -600,6 +639,8 @@ internal fun BumpSoccerDuelMatchBody(
             )
             DuelColumn(view, sprites, players, facts)
         }
+        DuelLeaveLayer(facts.resignNotice, facts.askingLeave, stillLive = live && !facts.awaitsResult,
+            onLeave = { facts.leave(onBack) }, onDismiss = { facts.askingLeave = false })
         if (facts.confirmingResign) ResignSheet(duel.match?.stake ?: 0, onResign = { facts.resign() }, onCancel = { facts.confirmingResign = false })
     }
 }

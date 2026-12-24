@@ -7,6 +7,17 @@
 //     설정: group 이면 스위치 여섯(토큰 · 미니게임 · 대결 × 그룹 · 전체), legacy 는 판 9 두 줄만(짝 게이트 — 스토어와 화면이 함께).
 package com.yehsung.aingcheck.ui.screens.rankings
 
+import androidx.compose.ui.test.hasAnyAncestor
+import com.yehsung.aingcheck.ui.screens.settingscommon.NotificationTags
+import com.yehsung.aingcheck.ui.screens.settingscommon.RankVisibilityScreen
+import com.yehsung.aingcheck.core.stores.me.MeText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -236,7 +247,7 @@ class RankingsGroupDesktopTest {
 
     // ---------------------------------------------------------------- 설정 스위치(짝 게이트)
 
-    private fun settings(mode: TestServerMode): MeStore {
+    private fun settings(mode: TestServerMode, tokenGlobal: Boolean = true): MeStore {
         lateinit var me: MeStore
         runTest {
             val h = ScreenHarness(this, DemoFixtures(DemoFixtures.me), scenario = "me")
@@ -244,7 +255,7 @@ class RankingsGroupDesktopTest {
             h.override = { r ->
                 when {
                     r.rpcName == "team_mine" && mode == TestServerMode.group -> teamMine
-                    r.rpcName == "my_account" -> """{"status":"ok","rank":${rank(tokenGlobal = true)}}"""
+                    r.rpcName == "my_account" -> """{"status":"ok","rank":${rank(tokenGlobal = tokenGlobal)}}"""
                     r.rpcName == "register_device_fcm" -> """{"status":"ok","device_id":"dev-1"}"""
                     r.path == "/rest/v1/profiles" && r.query.any { it.second.contains("minigame_public") } -> """[{"minigame_public":true}]"""
                     else -> null
@@ -264,25 +275,71 @@ class RankingsGroupDesktopTest {
 
     private val notifications = FixedNotificationSettings(NotificationPermission.Granted, PushPrefs(message = true, gomokuInvite = true, feedbackReply = true), emptySet())
 
-    // 없으면: 스토어는 여섯 길을 아는데 화면이 판 9 두 줄만 그리거나(짝 게이트), legacy 에 전체 · 대결 스위치가 샌다.
+    private val boards = listOf(RankBoardKind.token, RankBoardKind.minigame, RankBoardKind.duel)
+    private val scopes = listOf(RankScope.group, RankScope.global)
+
+    private fun rankPage(store: MeStore, fontScale: Float = 1f): @Composable () -> Unit = {
+        ScreenScene(false, art, Modifier.size(W.dp, 1200.dp)) { m ->
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { RankVisibilityScreen(store, m, scrollable = false) }
+        }
+    }
+
+    // 없으면: 스토어는 여섯 길을 아는데 화면이 판 9 두 줄만 그리거나(짝 게이트), 스위치가 이름 없이 읽히거나, 눌러도 다른 칸이 바뀐다.
     @Test
-    fun settingsShowsSixSwitchesInGroupAndTwoInLegacy() = runComposeUiTest {
+    fun rankPageIsATableOfSixNamedSwitches() = runComposeUiTest {
         val group = settings(TestServerMode.group)
-        setContent { ScreenScene(false, art, Modifier.size(W.dp, 1800.dp)) { SettingsScene(group, AingAppearanceMode.Light, notifications, it) } }
-        val boards = listOf(RankBoardKind.token, RankBoardKind.minigame, RankBoardKind.duel)
-        for (board in boards) for (scope in listOf(RankScope.group, RankScope.global)) onNodeWithTag(SettingsTags.rankSwitch(board, scope)).assertExists()
+        setContent(rankPage(group))
+        for (board in boards) for (scope in scopes) onNodeWithTag(SettingsTags.rankSwitch(board, scope)).assertExists()
+        for (header in listOf(MeText.rankTokenHeader, MeText.rankMiniGameHeader, MeText.rankDuelHeader)) for (column in listOf(MeText.rankColumnGroup, MeText.rankColumnGlobal)) {
+            onNodeWithContentDescription("$header, $column").assertExists()
+        }
+        onNodeWithTag(SettingsTags.rankSwitch(RankBoardKind.token, RankScope.global)).assertIsOn()
+        onNodeWithTag(SettingsTags.rankSwitch(RankBoardKind.duel, RankScope.global)).assertIsOff()
+        // 루비가 걸린 조건은 표가 돼도 남는다.
+        onNodeWithText("미니게임 상금도 켠 사람끼리 겨뤄요", substring = true).assertExists()
+        onAllNodesWithText(MeText.rankGroupTitle).assertCountEquals(0)
     }
 
     @Test
-    fun settingsLegacyKeepsTwoSwitches() = runComposeUiTest {
-        val legacy = settings(TestServerMode.legacy)
-        setContent { ScreenScene(false, art, Modifier.size(W.dp, 1800.dp)) { SettingsScene(legacy, AingAppearanceMode.Light, notifications, it) } }
-        onNodeWithText(com.yehsung.aingcheck.core.stores.me.MeText.tokenPublicTitle).assertExists()
-        onNodeWithText(com.yehsung.aingcheck.core.stores.me.MeText.miniGamePublicTitle).assertExists()
-        for (board in listOf(RankBoardKind.token, RankBoardKind.minigame, RankBoardKind.duel)) {
-            for (scope in listOf(RankScope.group, RankScope.global)) onAllNodesWithTag(SettingsTags.rankSwitch(board, scope)).assertCountEquals(0)
-        }
+    fun rankPageUnfoldsToSixRowsForLargeText() = runComposeUiTest {
+        val group = settings(TestServerMode.group)
+        setContent(rankPage(group, fontScale = 1.6f))
+        onAllNodesWithText(MeText.rankGroupTitle).assertCountEquals(3)
+        onAllNodesWithText(MeText.rankGlobalTitle).assertCountEquals(3)
+        for (board in boards) for (scope in scopes) onNodeWithTag(SettingsTags.rankSwitch(board, scope)).assertExists()
     }
+
+    @Test
+    fun rankPageLegacyKeepsTwoSwitches() = runComposeUiTest {
+        val legacy = settings(TestServerMode.legacy)
+        setContent(rankPage(legacy))
+        onNodeWithText(MeText.tokenPublicTitle).assertExists()
+        onNodeWithText(MeText.miniGamePublicTitle).assertExists()
+        for (board in boards) for (scope in scopes) onAllNodesWithTag(SettingsTags.rankSwitch(board, scope)).assertCountEquals(0)
+    }
+
+    /** 첫 화면에는 스위치가 없고 지금 값만 선다(토큰 전체만 켜 둔 계정 → '일부만'). */
+    @Test
+    fun firstScreenShowsOnlyTheRankValue() = runComposeUiTest {
+        val group = settings(TestServerMode.group)
+        setContent { ScreenScene(false, art, Modifier.size(W.dp, 1200.dp)) { SettingsScene(group, AingAppearanceMode.Light, notifications, it) } }
+        onNode(hasText("일부만") and hasAnyAncestor(hasTestTag(SettingsTags.ROW_RANK))).assertExists()
+        onNode(hasText("모두 켜짐") and hasAnyAncestor(hasTestTag(SettingsTags.ROW_NOTIFICATIONS))).assertExists()
+        onNode(hasText("라이트") and hasAnyAncestor(hasTestTag(SettingsTags.ROW_APPEARANCE))).assertExists()
+        for (board in boards) for (scope in scopes) onAllNodesWithTag(SettingsTags.rankSwitch(board, scope)).assertCountEquals(0)
+        onAllNodesWithTag(NotificationTags.row("message")).assertCountEquals(0)
+    }
+
+    private fun rankShot(dark: Boolean) {
+        fun page(store: MeStore): @Composable () -> Unit = { ScreenScene(dark, art, Modifier.size(W.dp, RANK_H.dp)) { RankVisibilityScreen(store, it, scrollable = false) } }
+        W4cDesktopSnapshots.check(
+            "screens/settingscommon", "settings-rank-${if (dark) "dark" else "light"}", W, RANK_H,
+            page(settings(TestServerMode.group)), page(settings(TestServerMode.group, tokenGlobal = false)),
+        )
+    }
+
+    @Test fun rankPageLight() = rankShot(false)
+    @Test fun rankPageDark() = rankShot(true)
 
     // ---------------------------------------------------------------- 〔WP-10 검토〕 대결 순위 [전체] 켜기 안내
 
@@ -324,5 +381,6 @@ class RankingsGroupDesktopTest {
     private companion object {
         const val W = 380
         const val H = 660
+        const val RANK_H = 360
     }
 }

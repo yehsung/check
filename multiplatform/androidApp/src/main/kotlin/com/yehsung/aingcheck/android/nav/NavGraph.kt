@@ -8,6 +8,10 @@
 // 딥링크는 셸이 AingRoute 로 풀어 [ShellNavigator.open] 으로 연다(MainActivity 는 singleTask — 매니페스트).
 package com.yehsung.aingcheck.android.nav
 
+import androidx.compose.foundation.layout.consumeWindowInsets
+import com.yehsung.aingcheck.core.stores.messages.FocusScheduleText
+import com.yehsung.aingcheck.core.wire.models.WeeklyGoalText
+import com.yehsung.aingcheck.android.screens.me.MeSubpageFrame
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -49,6 +53,11 @@ import com.yehsung.aingcheck.android.screens.me.ProfileRouteScreen
 import com.yehsung.aingcheck.android.screens.rankings.RankingsRouteScreen
 import com.yehsung.aingcheck.android.widget.rankingsMood
 import com.yehsung.aingcheck.android.screens.settings.BlockedPeopleRouteScreen
+import com.yehsung.aingcheck.android.screens.groups.InviteSheetEntry
+import com.yehsung.aingcheck.android.screens.settings.AppearanceRouteScreen
+import com.yehsung.aingcheck.android.screens.settings.NotificationSettingsRouteScreen
+import com.yehsung.aingcheck.android.screens.settings.RankVisibilityRouteScreen
+import com.yehsung.aingcheck.android.screens.settings.SettingsInnerPages
 import com.yehsung.aingcheck.android.screens.settings.SignedInDevicesRouteScreen
 import com.yehsung.aingcheck.ui.screens.settingscommon.FocusScheduleScreen
 import com.yehsung.aingcheck.ui.screens.settingscommon.WeeklyGoalScreen
@@ -247,7 +256,8 @@ internal inline fun <reified T : Any> NavGraphBuilder.shellScreen(
         )
         else -> shell
     }
-    Box(Modifier.fillMaxSize().padding(bars)) { content(entry) }
+    // 〔판 20〕 입힌 여백을 알린다 — 안쪽 `imePadding` 이 이미 비운 아래 자리를 자판 높이에서 뺀다(안 알리면 입력칸이 자판에서 그만큼 더 뜬다).
+    Box(Modifier.fillMaxSize().padding(bars).consumeWindowInsets(bars)) { content(entry) }
 }
 
 /**
@@ -565,7 +575,7 @@ private fun NavGraphBuilder.gamesGraph(
     }
     shellScreen<Dest.Alkkagi> {
         com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.alkkagi)) {
-            AlkkagiRoute(store = p.games, myUserID = p.session.userID, myName = p.me.displayName, onBack = { nav.popBackStack() }, myCharacterID = p.me.equippedServerID)
+            AlkkagiRoute(store = p.games, myUserID = p.session.userID, myName = p.me.displayName, onBack = { nav.popBackStack() }, myCharacterID = p.me.equippedServerID, onTabBarHidden = onTabBarHidden)
         }
     }
     shellScreen<Dest.Mahjong> {
@@ -693,14 +703,25 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
                 openSignedInDevices = { open(Dest.SignedInDevices) },
                 openWeeklyGoal = { open(Dest.WeeklyGoal) },
                 openFocusSchedule = { open(Dest.FocusSchedule) },
+                inner = SettingsInnerPages(
+                    notifications = { open(Dest.NotificationSettings) },
+                    rankVisibility = { open(Dest.RankVisibility) },
+                    appearance = { open(Dest.AppearanceSettings) },
+                    invite = { open(Dest.SettingsInvite(it)) },
+                ),
                 signOutGuard = SignOutGuards.of(p),
+                onBack = back, // 〔판 20〕 제목과 뒤로가 없던 설정 · 그 아래 네 화면(차단한 사람 · 로그인한 기기 · 주간 목표 · 집중 모드 예약)
             )
         }
-        shellScreen<Dest.BlockedPeople> { BlockedPeopleRouteScreen(p.messages) }
-        shellScreen<Dest.SignedInDevices> { SignedInDevicesRouteScreen(p.me, signOutGuard = SignOutGuards.of(p)) }
+        shellScreen<Dest.NotificationSettings> { NotificationSettingsRouteScreen(p.me, app.pushPrefsSaves, app.prefs, onBack = back) }
+        shellScreen<Dest.RankVisibility> { RankVisibilityRouteScreen(p.me, onBack = back) }
+        shellScreen<Dest.AppearanceSettings> { AppearanceRouteScreen(app.appearance, onBack = back) }
+        dialog<Dest.SettingsInvite> { InviteSheetEntry(app.groups, it.toRoute<Dest.SettingsInvite>().teamId, it, back) }
+        shellScreen<Dest.BlockedPeople> { BlockedPeopleRouteScreen(p.messages, onBack = back) }
+        shellScreen<Dest.SignedInDevices> { SignedInDevicesRouteScreen(p.me, signOutGuard = SignOutGuards.of(p), onBack = back) }
         // 〔판 14 · A48〕 줄은 내 주간 목표를 아는 조립에서만 선다 — 없으면(되돌린 조립) 빈 화면 대신 뒤로.
-        shellScreen<Dest.WeeklyGoal> { p.me.weeklyGoal?.let { WeeklyGoalScreen(it) } ?: androidx.compose.runtime.LaunchedEffect(Unit) { back() } }
-        shellScreen<Dest.FocusSchedule> { FocusScheduleScreen(p.messages, onClose = { back() }) }
+        shellScreen<Dest.WeeklyGoal> { p.me.weeklyGoal?.let { goal -> MeSubpageFrame(WeeklyGoalText.rowTitle, back) { m -> WeeklyGoalScreen(goal, m) } } ?: androidx.compose.runtime.LaunchedEffect(Unit) { back() } }
+        shellScreen<Dest.FocusSchedule> { MeSubpageFrame(FocusScheduleText.row, back) { m -> FocusScheduleScreen(p.messages, onClose = { back() }, m) } }
         shellScreen<Dest.AccountDeletion> { AccountDeletionRouteScreen(p.me, app.accountCleanup, onClose = back) }
         shellScreen<Dest.GrassDetail> { GrassDetailRouteScreen(p.me, it.toRoute<Dest.GrassDetail>().axis, onBack = back) }
         // 〔판 16 · 12-18 기능 조사 17번 · #d_wqMeLLwyqyGx〕 아직 안 한 미션 줄 → 그 게임(게임 탭 스택에 쌓는다) · 할 일(지금 탭). 꺼진 게임은 줄을 누를 수 없다.

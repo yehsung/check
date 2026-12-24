@@ -8,6 +8,23 @@
 // 불투명도에 이징을 쓰지 않는다(D2): 이 파일에는 흐려짐 애니메이션이 없다.
 package com.yehsung.aingcheck.ui.screens.session.kit
 
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -217,10 +234,15 @@ fun CenteredScreen(
     footer: @Composable ColumnScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BoxWithConstraints(modifier.fillMaxSize().background(AingTheme.colors.background)) {
+    val scroll = rememberScrollState()
+    val primary = remember { CenteredPrimary() }
+    BringPrimaryAboveKeyboard(scroll, primary)
+    // 〔판 20〕 자판이 올라오면 화면이 그 위까지만 쓴다 — 전에는 [시작하기] · [로그인]이 자판 뒤에 가렸다.
+    // 시스템 막대 자리도 비운다 — 전에는 아래 세 단추(뒤로 · 홈 · 최근)를 쓰는 폰에서 맨 아래 [비밀번호를 잊었어요]가 막대 밑에 깔려 누르면 홈으로 나갔다.
+    BoxWithConstraints(modifier.fillMaxSize().background(AingTheme.colors.background).systemBarsPadding().imePadding()) {
         val viewport = maxHeight
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        CompositionLocalProvider(LocalCenteredPrimary provides primary) { Column(
+            Modifier.fillMaxSize().verticalScroll(scroll),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
@@ -237,9 +259,43 @@ fun CenteredScreen(
                 Spacer(Modifier.weight(1f).heightIn(min = AingDimens.space6))
                 footer()
             }
+        } }
+    }
+}
+
+/** 다음에 누를 단추의 자리([centeredPrimary] 가 단다). */
+private class CenteredPrimary {
+    val requester = BringIntoViewRequester()
+    var size = IntSize.Zero
+}
+
+private val LocalCenteredPrimary = staticCompositionLocalOf<CenteredPrimary?> { null }
+
+/** 〔판 20〕 [CenteredScreen] 에서 다음에 누를 단추 — 자판이 올라오면 이 단추가 자판 바로 위에 선다(아이폰 `MobileCenteredPrimary`). */
+@Composable
+internal fun Modifier.centeredPrimary(): Modifier {
+    val primary = LocalCenteredPrimary.current ?: return this
+    return this.bringIntoViewRequester(primary.requester).onSizeChanged { primary.size = it }
+}
+
+/** 자판이 다 올라온 뒤, 그리고 자판이 떠 있는 동안 내용 높이가 바뀔 때(까닭 한 줄이 생김) 단추를 보이는 자리로 올린다. */
+@Composable
+private fun BringPrimaryAboveKeyboard(scroll: ScrollState, primary: CenteredPrimary) {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    LaunchedEffect(scroll, primary, density) {
+        snapshotFlow { ime.getBottom(density) to scroll.maxValue }.collectLatest { (keyboard, _) ->
+            if (keyboard <= 0) return@collectLatest
+            delay(KEYBOARD_SETTLE_MILLIS)
+            // 단추 아래로 12 를 더 보이게 — 자판에 딱 붙지 않는다.
+            val below = with(density) { AingDimens.space3.toPx() }
+            if (primary.size != IntSize.Zero) primary.requester.bringIntoView(Rect(0f, 0f, primary.size.width.toFloat(), primary.size.height + below))
         }
     }
 }
+
+/** 자판이 움직이는 동안은 매 프레임 높이가 바뀐다 — 이만큼 멈춰 있으면 다 올라온 것. */
+const val KEYBOARD_SETTLE_MILLIS = 80L
 
 /** 폰 BrandHeader 제목 — 28 / 700(아이폰 scaledFont 28 bold). 줄 간격 · 자간은 이웃 단계(26/32 · −0.02em)를 따른다. */
 private val BRAND_TITLE_PHONE: androidx.compose.ui.text.TextStyle
@@ -248,7 +304,7 @@ private val BRAND_TITLE_PHONE: androidx.compose.ui.text.TextStyle
 
 /** 로그인 계열 화면의 머리: 아잉(표정 = 상태) · 큰 제목 · 설명. 아잉 그림은 104(원본 192px — 크게 키우면 흐려진다). */
 @Composable
-fun BrandHeader(mood: CharacterMood, title: String, message: String, modifier: Modifier = Modifier) {
+fun BrandHeader(mood: CharacterMood, title: String, message: String?, modifier: Modifier = Modifier) {
     val colors = AingTheme.colors
     val art = rememberPortrait(BRAND_CHARACTER, mood.expression)
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
@@ -257,7 +313,7 @@ fun BrandHeader(mood: CharacterMood, title: String, message: String, modifier: M
         val phone = com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign.current
         Text(title, style = if (phone) BRAND_TITLE_PHONE else MaterialTheme.typography.headlineLarge, color = colors.label, textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() })
-        Text(message, style = if (phone) com.yehsung.aingcheck.ui.theme.AingType.type13 else MaterialTheme.typography.bodyMedium, color = colors.label2, textAlign = TextAlign.Center)
+        if (message != null) Text(message, style = if (phone) com.yehsung.aingcheck.ui.theme.AingType.type13 else MaterialTheme.typography.bodyMedium, color = colors.label2, textAlign = TextAlign.Center)
     }
 }
 

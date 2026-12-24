@@ -116,14 +116,14 @@ class PhoneRealtimeRunnerTest {
     }
 
     @Test
-    fun chessSignalIsDeliberatelyEmptyAndTetrisGomokuDoNotFallIntoDrain() = runTest {
+    fun chessSignalOffScreenAsksNothingAndTetrisGomokuDoNotFallIntoDrain() = runTest {
         val (h, transport) = rig()
         connectAndJoin(h, transport)
         h.markRequests()
         val flushes = h.app.realtime.activityFlushCount
         transport.emit(RealtimeTransportEvent.Broadcast(RealtimeLinkConstants.chessBroadcastEvent))
         advanceUntilIdle()
-        assertEquals(emptyList(), h.rpcNames(), "체스 초인종은 일부러 빈 가지다 — 아무 조회도 내지 않는다")
+        assertEquals(emptyList(), h.rpcNames(), "체스 화면이 안 떠 있으면 초인종은 아무 조회도 내지 않는다 — 떠 있을 때는 PhoneChessSignalTest 가 잰다")
         transport.emit(RealtimeTransportEvent.Broadcast(RealtimeLinkConstants.rummyBroadcastEvent))
         advanceUntilIdle()
         assertEquals(emptyList(), h.rpcNames(), "잠긴 빌드(기본)의 아잉 큐브 초인종은 조회를 내지 않고 메시지 조회로도 새지 않는다 — 켠 빌드는 PhoneRummyWiringTest 가 잰다")

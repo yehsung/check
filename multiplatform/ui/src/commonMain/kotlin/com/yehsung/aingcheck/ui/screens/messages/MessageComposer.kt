@@ -107,9 +107,8 @@ fun MessageComposer(
     //   서버 문(정지)이 바뀌면 다시 그린다(서버 문은 StateFlow 다).
     store.context.serverGate.stateFlow.collectAsState().value
     val block = store.sendBlock(peerID)
-    val sendEnabled = ComposerInputRules.sendEnabled(composing, store.canSend(peerID) || isSendableField(text), store.isSending, focusBlocked = focus != null,
+    val sendEnabled = ComposerInputRules.sendEnabled(composing, store.canSend(peerID) || isSendableField(text), focusBlocked = focus != null,
         sendBlocked = block != null)
-    val looksEnabled = ComposerInputRules.sendLooksEnabled(store.isSending, sendEnabled)
     val metrics = MessagesComposerRules.sendButtonMetrics(MessagesComposerRules.minimumTouchTarget)
     // 〔판 16 다음 · 답장〕 띠(문이 열렸을 때만) — [답장]을 누르면 입력칸에 커서를 두고 키보드를 올린다.
     val reply = store.replyDraft(peerID)
@@ -124,7 +123,7 @@ fun MessageComposer(
 
     fun send() {
         val current = state.text.toString()
-        when (val plan = ComposerInputRules.sendPlan(current, state.isComposing, store.isSending)) {
+        when (val plan = ComposerInputRules.sendPlan(current, state.isComposing)) {
             ComposerInputRules.SendPlan.None -> Unit
             is ComposerInputRules.SendPlan.Send, is ComposerInputRules.SendPlan.CommitThenSend -> {
                 val committed = if (plan is ComposerInputRules.SendPlan.Send) plan.text else (plan as ComposerInputRules.SendPlan.CommitThenSend).text
@@ -158,20 +157,17 @@ fun MessageComposer(
             Modifier
                 .size(metrics.diameter.dp)
                 .clickable(enabled = sendEnabled, role = Role.Button, onClick = ::send)
-                .semantics { contentDescription = if (store.isSending) "보내는 중" else "보내기" }
+                .semantics { contentDescription = "보내기" }
                 .testTag(MessagesTags.SEND),
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.size(metrics.visibleDiameter.dp).background(if (looksEnabled) colors.accentFill else colors.fill, CircleShape),
+                Modifier.size(metrics.visibleDiameter.dp).background(if (sendEnabled) colors.accentFill else colors.fill, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                if (store.isSending) {
-                    CircularProgressIndicator(Modifier.size(14.dp), color = colors.onAccentFill, strokeWidth = 2.dp)
-                } else {
-                    AingIcon(sf("arrow.up", AppIcon.ArrowUpward), null, size = metrics.visibleGlyphSize.dp,
-                        tint = if (looksEnabled) colors.onAccentFill else colors.label3)
-                }
+                // 〔판 20〕 보내는 중에도 화살표 그대로다 — 다음 글을 바로 보낼 수 있고, '보내는 중'은 대화의 그 줄이 말한다.
+                AingIcon(sf("arrow.up", AppIcon.ArrowUpward), null, size = metrics.visibleGlyphSize.dp,
+                    tint = if (sendEnabled) colors.onAccentFill else colors.label3)
             }
         }
     }
@@ -181,7 +177,7 @@ fun MessageComposer(
             .fillMaxWidth()
             .then(if (glass) Modifier else Modifier.background(colors.background))
             .padding(horizontal = AingDimens.sideMargin)
-            .padding(top = 6.dp, bottom = 8.dp),
+            .padding(top = 6.dp, bottom = chatComposerBottomGap()),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

@@ -4,6 +4,7 @@
 // 기준 그림 = ui/snapshots/games/chess/desktop/phone-chess-{match,result-won,result-lost}-{dark,light}.png.
 package com.yehsung.aingcheck.ui.games.chess
 
+import com.yehsung.aingcheck.ui.games.GamesRematchTags
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -124,7 +125,7 @@ class PhoneChessDesignDesktopTest {
         rig.close()
     }
 
-    /** 폰 결과: 판 위 덮개(루비 +5 칸) · 접기 → 알약 → 펼치기 · 아래 막대는 [로비로] 하나(1:1 은 다시 신청이 로비에서). */
+    /** 폰 결과: 판 위 덮개(루비 +5 칸) · 접기 → 알약 → 펼치기 · 아래 막대는 [로비로][다시 신청](판 22). */
     @Test
     fun phoneResultSitsOnTheBoardAndFolds() = runDesktopComposeUiTest(420, 1300) {
         val rig = BoardGameRig(me = ME)
@@ -135,7 +136,7 @@ class PhoneChessDesignDesktopTest {
         onAllNodesWithTag(GamesFrameTags.RESULT_CARD).assertCountEquals(1)
         onAllNodesWithTag(GamesFrameTags.RESULT_RUBY, useUnmergedTree = true).assertCountEquals(1)
         onAllNodesWithTag(GamesFrameTags.LOBBY, useUnmergedTree = true).assertCountEquals(1)
-        onAllNodesWithTag(GamesFrameTags.AGAIN, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithTag(GamesRematchTags.AGAIN, useUnmergedTree = true).assertCountEquals(1)
         onNodeWithTag(GamesFrameTags.RESULT_FOLD).performClick()
         waitForIdle()
         onAllNodesWithTag(GamesFrameTags.RESULT_CARD).assertCountEquals(0)

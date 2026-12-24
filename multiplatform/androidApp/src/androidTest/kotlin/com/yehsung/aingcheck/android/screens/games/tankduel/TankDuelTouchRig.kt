@@ -9,7 +9,7 @@
 //
 // 출시 판에 없다: 이 파일은 androidApp/src/androidTest 소스셋에만 있다 → 계측 시험 APK(com.yehsung.aingcheck.test)에만 컴파일되고
 // 앱 APK(debug · release) · AAB 에는 들어가지 않는다(앱 코드 · 매니페스트 · 빌드 파일은 바꾸지 않았다. 확인: 앱 APK dex 에 이 클래스 이름이 없다).
-// 진짜 판과 다른 점: 상대가 기기 안 봇 · 망은 메모리(지연 · 잃음 없음) · 서버는 스텁 · 탱크 그림은 받지 않은 기본 붓(TankArt(null)).
+// 진짜 판과 다른 점: 상대가 기기 안 봇 · 망은 메모리(지연 · 잃음 없음) · 서버는 스텁 · 탱크 그림은 예비 모양(승인된 그림은 -e tankArtDir).
 // 앱 셸 판(TankDuelShellTouchDeviceTest): [existingMe] 로 조립 앱의 진짜 스토어(GamesStore.tankDuel)를 '나'로 받는다 — 화면은 셸의 진짜 길
 // (NavGraph → TankDuelRoute → TankDuelPhoneScreen)이 그리고, 그 스토어의 서버 부름은 기기 스텁 서버가 [reply] 로 넘긴다. 망만 메모리 채널로 바꾼다.
 package com.yehsung.aingcheck.android.screens.games.tankduel
@@ -127,7 +127,7 @@ class TankDuelTouchRig(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val hub = MemoryLockstepHub()
     val seat = TankDuelSeat(meSide)
-    val art = TankArt(null)
+    val art = TankArt(tankArtSourceFromArgs())
     @Volatile var peerMode: PeerMode = PeerMode.Calm
 
     /** 사람 → 최종 보고(`p_final`). 둘 다 오면 조회가 끝난 판을 돌려준다. */
@@ -402,4 +402,19 @@ class TankDuelTouchRig(
     fun close() {
         scope.cancel()
     }
+}
+
+/**
+ * 〔대표 #r_A0I5 — 보여 드리는 화면은 승인된 그림으로〕 `-e tankArtDir <폴더>` 의 그림을 진짜 그림 자리([AndroidTankArtSource] 의 캐시)에 넣는다.
+ * 인자가 없으면 null = 예비 모양(전과 같음). 받기는 끊김으로 두어 캐시를 지우지 않는다.
+ */
+internal fun tankArtSourceFromArgs(): com.yehsung.aingcheck.ui.games.tank.TankArtSource? {
+    val dir = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("tankArtDir") ?: return null
+    val cache = java.io.File(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "tank-art-shots").also { it.mkdirs() }
+    val copied = java.io.File(dir).listFiles { f -> f.name.endsWith("@3x.png") }.orEmpty().onEach { it.copyTo(java.io.File(cache, it.name), overwrite = true) }.size
+    check(copied >= 20) { "탱크 그림이 $copied 장뿐이다($dir)" }
+    return com.yehsung.aingcheck.android.screens.games.tank.AndroidTankArtSource(
+        { io.ktor.client.HttpClient(io.ktor.client.engine.mock.MockEngine { throw java.io.IOException("sealed — 받기 없음") }) },
+        "https://stub.invalid", cache,
+    )
 }

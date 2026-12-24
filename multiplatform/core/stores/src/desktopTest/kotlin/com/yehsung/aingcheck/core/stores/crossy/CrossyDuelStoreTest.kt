@@ -74,6 +74,26 @@ class CrossyDuelStoreTest {
         return rig
     }
 
+    // MARK: 기권(판 22 — 못 닿으면 화면이 까닭을 말한다)
+
+    @Test
+    fun resignSaysWhetherItReachedTheServer() = runTest {
+        val playing = action("crossy_duel_state__playing").state!!
+        val r = rig(requireNotNull(playing.me?.id), nowMs = requireNotNull(playing.serverNowMs))
+        assertTrue(r.store.resign(), "판이 없으면 기권할 것도 없다")
+        r.store.applyState(playing)
+        val id = r.store.match!!.id
+        val done = fixtureText(FIX, "crossy_duel_state__playing").replace("\"status\": \"active\"", "\"status\": \"finished\"")
+        assertTrue(done.contains("\"finished\""), "픽스처 글자가 바뀌었다")
+        r.server.queue("crossy_duel_resign", StubReply.Offline, StubReply.Json(done))
+        assertFalse(r.store.resign(), "끊겼는데 갔다고 한다")
+        assertFalse(r.store.match!!.isFinished, "못 닿은 기권이 판을 끝냈다")
+        assertEquals(CrossyDuelNoticeText.checkConnection, r.store.notice)
+        assertTrue(r.store.resign())
+        assertTrue(r.store.match?.let { it.id != id || it.isFinished } != false)
+        assertEquals(2, r.server.count("crossy_duel_resign"))
+    }
+
     // MARK: 픽스처 — 끝난 판(판정은 서버 값만)
 
     @Test

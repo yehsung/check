@@ -13,6 +13,8 @@
 // 나 탭 근무 리듬 주 넘기기(android me-home 3).
 // 12-06 뺀 것(대표 얼굴 규칙 #d_ZyQZSTg31DEm — 모드와 상관없이 순위 내 줄도 공용 얼굴 · 링 없음, 글자는 그대로): 순위 토큰 · 미니게임 판 넷
 // (android rankings-tokens-light · rankings-minigame-dark, desktop rankings-minigame-alltime-light · dark). legacy 순위 글자는 WP19WordingTest 가 리터럴로 잰다.
+// 〔판 20 · 12-22〕 대표 "토큰 소모량 … 숫자 전부 표시하는게 나아"(#26563DC6): 나 탭 AI 카드의 토큰 두 줄이 전체 숫자로 — me-home 2.
+// 〔판 22 · 12-24〕 대표 #d_Bkuin2BCekCV 설정 줄이기: 설정 첫 화면이 이름과 지금 값만으로 — settings 6.
 package com.yehsung.aingcheck.android.wording
 
 import java.io.File
@@ -86,8 +88,8 @@ class LegacyPan9GoldenTest {
         "ui/snapshots/screens/me/desktop/me-character-picker-light.png" to "8d4b7c72b0701be00805de618559b5d6e3bc8291",
         "ui/snapshots/screens/me/desktop/me-feedback-light.png" to "3c6a4a73634a42ef231a6f114723bf5107e5602d",
         "ui/snapshots/screens/me/desktop/me-grass-detail-light.png" to "b5c8cac41467cd1e4d1a206af953b9f2e6835ae0",
-        "ui/snapshots/screens/me/desktop/me-home-dark.png" to "e718333a4fe71987fa0a61d93b420981c46c0e43",
-        "ui/snapshots/screens/me/desktop/me-home-light.png" to "5ac4a4c47f0d41dd57b2d2dda02213fedb3894e0",
+        "ui/snapshots/screens/me/desktop/me-home-dark.png" to "b98518279cab49f7f8c1917953ed9ccd2aedb1d0",
+        "ui/snapshots/screens/me/desktop/me-home-light.png" to "5ec6ff8829005ff40ddd411ed66b7f27a73c2c28",
         "ui/snapshots/screens/me/desktop/me-profile-light.png" to "757c53b0e1113cd23a5b14f4fba263a39f5c350b",
         "ui/snapshots/screens/messages/android/conversation-markdown-phone-dark.png" to "9ac63c26da65b7c9926414044b6b5c1916d48048",
         "ui/snapshots/screens/messages/android/conversation-markdown-phone-large-font.png" to "df837edabebe7e14d64a16ddb576759c5dd56483",
@@ -104,14 +106,14 @@ class LegacyPan9GoldenTest {
         "ui/snapshots/screens/settingscommon/android/account-deletion-light.png" to "b56387ff1d1cdfad2aafa55bef278336d1daa3f8",
         "ui/snapshots/screens/settingscommon/android/blocked-people-dark.png" to "0076d96f9ebc30787b6bc3d50010489d2dc90fe1",
         "ui/snapshots/screens/settingscommon/android/notification-primer-dark.png" to "1a00e4c68be4d49771697aa50db23bae70314f45",
-        "ui/snapshots/screens/settingscommon/android/settings-android-rows-light.png" to "2f1e7835a4b3f7fcbb4602860d404e1190b0073a",
-        "ui/snapshots/screens/settingscommon/android/settings-dark.png" to "c069cb3da2fc1043b181c5d27e9d44dbb48f7770",
-        "ui/snapshots/screens/settingscommon/android/settings-light.png" to "fc6161c1161cc26a9e061b1d94967361e97430fc",
-        "ui/snapshots/screens/settingscommon/android/settings-sw600dp-light.png" to "489a940e6ea91e55e878ab37a8adb64ff8e51ea3",
+        "ui/snapshots/screens/settingscommon/android/settings-android-rows-light.png" to "beacf4775d5ed1c0027ea86f8757d7f8a75efbaa",
+        "ui/snapshots/screens/settingscommon/android/settings-dark.png" to "707f2b988e884867a727c68bf8172b45d9bc8b91",
+        "ui/snapshots/screens/settingscommon/android/settings-light.png" to "e44a3979050b6df43e24ecd64cb34b2d24f14087",
+        "ui/snapshots/screens/settingscommon/android/settings-sw600dp-light.png" to "7bbc1ce28ae769ae20417b15a775c95c163d6e21",
         "ui/snapshots/screens/settingscommon/desktop/blocked-people-light.png" to "9cbdf0f8858bbf4fd8a8afc2eb386e74eda29fdc",
         "ui/snapshots/screens/settingscommon/desktop/notification-primer-light.png" to "e34a3cbf12a08114c1481045d298df06804de1ae",
-        "ui/snapshots/screens/settingscommon/desktop/settings-dark.png" to "c83cd5f4c1758769d0ccec50323460d892239ebe",
-        "ui/snapshots/screens/settingscommon/desktop/settings-light.png" to "8972b6ee07d42f1655fe6d1be283ef22f9975410",
+        "ui/snapshots/screens/settingscommon/desktop/settings-dark.png" to "2ce03c196034df2a24513be8232cf8e234f98348",
+        "ui/snapshots/screens/settingscommon/desktop/settings-light.png" to "3d860b1dc9e2777c6bd2a42cc4f44015521f9c7e",
         )
     }
 }

@@ -18,10 +18,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.foundation.layout.PaddingValues
+import com.yehsung.aingcheck.core.stores.rankings.TokenBoardText
+import com.yehsung.aingcheck.ui.components.kit.GroupRow
+import com.yehsung.aingcheck.ui.components.kit.RankName
+import com.yehsung.aingcheck.ui.components.kit.RankNumber
+import com.yehsung.aingcheck.ui.components.kit.rankColumnExtra
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
@@ -176,16 +185,6 @@ private fun PhoneStepperArrow(icon: AppIcon, label: String, enabled: Boolean, ac
 
 // ---------------------------------------------------------------- 공용
 
-/** 리그 줄 순위 숫자(§1-4): 폭 16 가운데 · 15/600 고정폭 · 1~3위 `accent` · 그 밖 `label3Text`(아이폰 16d876b7 · 키트 RankRow 와 같은 값). 메달 동그라미 없음. */
-@Composable
-internal fun PhoneRankNumber(rank: Int, modifier: Modifier = Modifier) {
-    val c = AingTheme.colors
-    Text(
-        rank.toString(), modifier.width(16.dp), style = AingType.type15.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-        color = if (rank in 1..3) c.accent else c.label3Text, textAlign = TextAlign.Center, maxLines = 1,
-    )
-}
-
 /** 리그 막대(§1-4 ③): 높이 5 · 길 `fill` · 채움 한 색(그라데이션 없음) — 채움은 높이보다 짧아지지 않는다. */
 @Composable
 internal fun PhoneRankBar(fraction: Double, color: Color, modifier: Modifier = Modifier) {
@@ -277,7 +276,7 @@ internal fun PhoneLeagueRow(
             Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PhoneRankNumber(rank, Modifier.padding(top = 12.dp))
+            RankNumber(rank, Modifier.padding(top = 12.dp))
             // 〔인계 §6〕 표지는 한 부품(GroupPhotoIcon — 사진 우선, 없으면 지금 글자 꼴). 문이 닫힌 legacy 는 지금처럼 글자 원.
             if (groupPhoto) GroupPhotoIcon(entry.photoPath, name, PhoneRankingsMetrics.leagueCover)
             else InitialAvatar(name, PhoneRankingsMetrics.leagueCover)
@@ -311,7 +310,7 @@ internal fun PhoneLeagueRow(
                 }
             }
         }
-        if (showsDivider && !lifted) Box(Modifier.padding(start = PhoneRankingsMetrics.leagueDivider).fillMaxWidth().height(AingDimens.hairline).background(c.separator))
+        if (showsDivider && !lifted) Box(Modifier.padding(start = PhoneRankingsMetrics.leagueDivider + rankColumnExtra()).fillMaxWidth().height(AingDimens.hairline).background(c.separator))
     }
 }
 
@@ -391,39 +390,167 @@ internal fun PhonePersonRow(
     )
 }
 
-/** AI 토큰 줄(§1-7): 64 · 얼굴 40 · 이름 + 지역/'비공개'/'나' · 둘째 줄 도구 글 · 오른쪽 값 17/500 / '오늘 +x' 12(늘었으면 `accent` 600, 아니면 `label3Text` 500). 막대 없음. */
+/**
+ * AI 토큰 줄(§1-7 · 〔판 20〕 대표 12-22 "숫자 전부 표시"): 최소 64 · 얼굴 40 · 이름 + 지역/'비공개'/'나' … 총합 17/500 · 그 아래 도구마다 한 줄과
+ * '오늘'(늘었으면 `accent` 600, 아니면 `label3Text` 500) — 이름은 왼쪽, 숫자는 오른쪽 끝에 맞춘다. 숫자는 전부 전체 숫자 · 고정폭. 막대 없음.
+ */
 @Composable
 internal fun PhoneTokenRow(
     rank: Int, entry: TokenBoardEntry, isMe: Boolean, me: RankingsMyFace?, chips: List<RankingsChip>, todayKey: String?, dividerInset: Dp?,
 ) {
     val c = AingTheme.colors
-    val tools = RankingsTokenCaption.toolUsageLabel(entry)
-    KitRankRow(
-        rank = rank, name = entry.name,
-        description = RankingsText.tokenRowAccessibility(rank, entry, isMe, RankingsChip.PrivateUsage in chips, todayKey),
-        face = { RowFace(entry.name, entry.userID, entry.avatarURL?.absoluteString, RankRowDefaults.faceSize, me) },
-        isMine = isMe, mineLabel = if (isMe) RankingsText.meChip else null,
-        nameExtras = {
-            CenterBadge(RankingsScreenRules.centerServerValue(entry.center))
-            if (RankingsChip.PrivateUsage in chips) AingChip(RankingsText.privateChip, small = true)
-        },
-        status = tools?.let { line -> { RankStatus(line, c.label2) } },
-        trailing = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(RankingsText.tokenTotalCompact(entry), style = AingType.type17Num.copy(fontFeatureSettings = "tnum"), color = c.label, maxLines = 1)
+    val description = RankingsText.tokenRowAccessibility(rank, entry, isMe, RankingsChip.PrivateUsage in chips, todayKey)
+    GroupRow(
+        Modifier.clearAndSetSemantics { contentDescription = description },
+        dividerInset = dividerInset?.let { it + rankColumnExtra() }, minHeight = 64.dp,
+        padding = PaddingValues(horizontal = AingDimens.cardPadding, vertical = 8.dp),
+        highlighted = isMe,
+    ) {
+        TokenRowLayout(
+            Modifier.weight(1f),
+            rank = { RankNumber(rank) },
+            face = { RowFace(entry.name, entry.userID, entry.avatarURL?.absoluteString, RankRowDefaults.faceSize, me) },
+            name = { RankName(entry.name) },
+            badges = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CenterBadge(RankingsScreenRules.centerServerValue(entry.center))
+                    if (RankingsChip.PrivateUsage in chips) AingChip(RankingsText.privateChip, small = true)
+                    if (isMe) AingChip(RankingsText.meChip, small = true, tone = ChipTone.Accent)
+                }
+            },
+            total = {
+                Text(RankingsText.tokenTotalNumber(entry), style = AingType.type17Num.copy(fontFeatureSettings = "tnum"), color = c.label, maxLines = 1, softWrap = false, modifier = Modifier.everyDigit())
+            },
+            lines = {
+                val style = AingType.type13.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+                TokenBoardText.toolUsageLines(entry).forEach { (tool, number) -> NumberLine(tool, number, style, c.label2, c.label2) }
                 if (todayKey != null) {
                     val grew = entry.todayDelta(todayKey) > 0
-                    Text(
-                        RankingsText.tokenTodayCompact(entry, todayKey),
-                        style = AingType.type12.copy(fontWeight = if (grew) FontWeight.SemiBold else FontWeight.Medium, fontFeatureSettings = "tnum"),
-                        color = if (grew) c.accent else c.label3Text, maxLines = 1,
+                    val color = if (grew) c.accent else c.label3Text
+                    NumberLine(
+                        RankingsText.tokenTodayTitle, RankingsText.tokenTodayNumber(entry, todayKey),
+                        style.copy(fontWeight = if (grew) FontWeight.SemiBold else FontWeight.Medium), color, color,
                     )
                 }
-            }
-        },
-        minHeight = 64.dp, dividerInset = dividerInset,
-    )
+            },
+        )
+    }
 }
+
+/**
+ * 마지막 안전판: 줄 전체를 내줘도 안 들어가는 숫자(320dp 폰 · 글씨 200% · 1천억 이상)만 그 폭에 맞게 줄여 그린다 — 자리가 잘린 숫자는 틀린 숫자로
+ * 읽힌다. 그 밖에는 제 크기 그대로다.
+ */
+private fun Modifier.everyDigit(): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(Constraints())
+    val scale = if (constraints.hasBoundedWidth && p.width > constraints.maxWidth) constraints.maxWidth.toFloat() / p.width else 1f
+    layout((p.width * scale).roundToInt(), (p.height * scale).roundToInt()) {
+        if (scale == 1f) p.place(0, 0) else p.placeWithLayer(0, 0) { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
+    }
+}
+
+/**
+ * 이름 … 숫자 한 줄: 이름은 왼쪽, 숫자는 오른쪽 끝. 숫자는 자르지도 줄이지도 않는다 — 한 줄에 안 들어가면(아주 큰 글씨) 숫자를 아랫줄 오른쪽으로 내린다.
+ */
+@Composable
+internal fun NumberLine(label: String, number: String, style: TextStyle, labelColor: Color, numberColor: Color, modifier: Modifier = Modifier, labelStyle: TextStyle = style) {
+    Layout({
+        Text(label, style = labelStyle, color = labelColor, maxLines = 1)
+        Text(number, style = style, color = numberColor, maxLines = 1, softWrap = false, modifier = Modifier.everyDigit())
+    }, modifier) { (labelM, numberM), constraints ->
+        val gap = 8.dp.roundToPx()
+        val l = labelM.measure(Constraints(maxWidth = constraints.maxWidth))
+        val n = numberM.measure(Constraints(maxWidth = constraints.maxWidth))
+        val natural = l.width + gap + n.width
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else natural
+        if (natural <= width) {
+            val height = maxOf(l.height, n.height)
+            layout(width, height) {
+                l.placeRelative(0, (height - l.height) / 2)
+                n.placeRelative(width - n.width, (height - n.height) / 2)
+            }
+        } else {
+            layout(width, l.height + n.height) {
+                l.placeRelative(0, 0)
+                n.placeRelative(width - n.width, l.height)
+            }
+        }
+    }
+}
+
+/**
+ * 토큰 줄 자리 — 잘리는 글은 한 줄보다 긴 이름뿐이고, 숫자는 안 들어가면 **줄을 바꿔** 다 보인다(두 폰 같은 규칙):
+ *  ① 이름 줄 = 이름 + 딱지 … 총합. 셋이 한 줄에 다 안 들어가면 총합은 바로 아랫줄 오른쪽(이름은 자르지 않는다).
+ *     딱지 때문에 이름이 세 글자 남짓([MIN_NAME])도 못 남으면 딱지도 아랫줄.
+ *  ② 그 아래 [lines](도구 · 오늘) — 이름은 왼쪽, 숫자는 총합과 같은 오른쪽 끝.
+ *  ③ 숫자 줄 하나라도 얼굴 옆 칸보다 길면(큰 글씨) 숫자 줄들만 얼굴 아래 줄 전체 폭으로 내린다.
+ */
+@Composable
+internal fun TokenRowLayout(
+    modifier: Modifier,
+    rank: @Composable () -> Unit, face: @Composable () -> Unit, name: @Composable () -> Unit, badges: @Composable () -> Unit,
+    total: @Composable () -> Unit, lines: @Composable () -> Unit,
+) {
+    Layout(listOf(rank, face, name, badges, total, lines), modifier) { slots, constraints ->
+        val width = constraints.maxWidth
+        val gap = 8.dp.roundToPx()
+        val badgeGap = 6.dp.roundToPx()
+        val lineGap = 2.dp.roundToPx()
+        val inset = 12.dp.roundToPx()
+        val rankP = slots[0].first().measure(Constraints())
+        val faceP = slots[1].first().measure(Constraints())
+        val lead = rankP.width + inset + faceP.width + inset
+        val beside = (width - lead).coerceAtLeast(0)
+        val totalM = slots[4].first()
+        val totalW = totalM.maxIntrinsicWidth(Constraints.Infinity)
+        val widest = maxOf(totalW, slots[5].maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0)
+
+        val under = widest > beside
+        val numbersX = if (under) 0 else lead
+        val numbersW = width - numbersX
+
+        val nameM = slots[2].first()
+        val badgeP = slots[3].first().measure(Constraints(maxWidth = beside))
+        val nameW = nameM.maxIntrinsicWidth(Constraints.Infinity)
+        val badgeW = if (badgeP.width > 0) badgeGap + badgeP.width else 0
+        val badgesBeside = minOf(nameW, MIN_NAME.roundToPx()) + badgeW <= beside
+        val totalBeside = badgesBeside && nameW + badgeW + gap + totalW <= beside
+        val nameP = nameM.measure(
+            Constraints(maxWidth = (beside - (if (badgesBeside) badgeW else 0) - (if (totalBeside) gap + totalW else 0)).coerceAtLeast(0)),
+        )
+        val totalP = totalM.measure(Constraints(maxWidth = numbersW))
+        val lineHeads = maxOf(nameP.height, if (badgesBeside) badgeP.height else 0, if (totalBeside) totalP.height else 0)
+
+        // 이름 줄 아래에 차례로 서는 조각: (x, 조각, 얼굴 아래로 내려도 되는 숫자인가).
+        val rest = buildList {
+            if (!badgesBeside) add(Triple(lead, badgeP, false))
+            if (!totalBeside) add(Triple(width - totalP.width, totalP, true))
+            slots[5].forEach { m -> add(Triple(numbersX, m.measure(Constraints.fixedWidth(numbersW)), true)) }
+        }
+        val (belowFace, besideFace) = rest.partition { under && it.third }
+        fun tall(parts: List<Triple<Int, Placeable, Boolean>>) = parts.sumOf { it.second.height + lineGap }
+        val textH = lineHeads + tall(besideFace)
+        val topH = maxOf(rankP.height, faceP.height, textH)
+        val height = (topH + tall(belowFace)).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            val top = (height - topH - tall(belowFace)) / 2
+            rankP.placeRelative(0, top + (topH - rankP.height) / 2)
+            faceP.placeRelative(rankP.width + inset, top + (topH - faceP.height) / 2)
+            var y = top + (topH - textH) / 2
+            fun onHead(p: Placeable, x: Int) = p.placeRelative(x, y + (lineHeads - p.height) / 2)
+            onHead(nameP, lead)
+            if (badgesBeside && badgeP.width > 0) onHead(badgeP, lead + nameP.width + badgeGap)
+            if (totalBeside) onHead(totalP, width - totalP.width)
+            y += lineHeads + lineGap
+            besideFace.forEach { (x, p, _) -> p.placeRelative(x, y); y += p.height + lineGap }
+            y = top + topH + lineGap
+            belowFace.forEach { (x, p, _) -> p.placeRelative(x, y); y += p.height + lineGap }
+        }
+    }
+}
+
+/** 이름이 적어도 차지할 폭(16sp 세 글자 남짓 — 글자 크기를 따라 커진다). */
+private val MIN_NAME = 56.sp
 
 /** 미니게임 순위 줄(§1-8): 56 · 얼굴 40 · 이름 + 지역/'나' · 값 '968점'(단위 13/500 `label2`) · [역대]는 값 앞 작은 날짜. */
 @Composable

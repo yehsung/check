@@ -746,25 +746,28 @@ class GomokuStore(
         }
         inboxInFlight = true
         val generation = resetGeneration
-        do {
-            inboxAgain = false
-            lastInboxRequestAt = clock()
-            inboxRequestOutgoingRevision = outgoingRevision
-            val result = perform { service, token -> service.gomokuInbox(token) }
-            if (generation != resetGeneration) return
-            when (result) {
-                is CallResult.Success -> {
-                    applyInbox(result.value)
-                    if (generation != resetGeneration) return
+        try {
+            do {
+                inboxAgain = false
+                lastInboxRequestAt = clock()
+                inboxRequestOutgoingRevision = outgoingRevision
+                val result = perform { service, token -> service.gomokuInbox(token) }
+                if (generation != resetGeneration) return
+                when (result) {
+                    is CallResult.Success -> {
+                        applyInbox(result.value)
+                        if (generation != resetGeneration) return
+                    }
+                    is CallResult.Failure -> {
+                        log("inbox request failed")
+                        if (!inboxLoadFailed) inboxLoadFailed = true
+                    }
+                    null -> Unit
                 }
-                is CallResult.Failure -> {
-                    log("inbox request failed")
-                    if (!inboxLoadFailed) inboxLoadFailed = true
-                }
-                null -> Unit
-            }
-        } while (inboxAgain)
-        inboxInFlight = false
+            } while (inboxAgain)
+        } finally {
+            if (generation == resetGeneration) inboxInFlight = false
+        }
     }
 
     suspend fun applyInbox(response: GomokuInboxResponse) {
@@ -845,57 +848,63 @@ class GomokuStore(
         }
         stateInFlight = true
         val generation = resetGeneration
-        var nextID: String? = requested
-        while (nextID != null) {
-            val matchID: String = nextID
-            nextID = null
-            stateInFlightID = matchID
-            var forceFull = false
-            var forceChatFull = false
-            do {
-                stateAgain = false
-                val current = match
-                val since = if (!forceFull && current?.id == matchID) current.moveCount else 0
-                // 전체 재요청 표시는 **요청을 띄울 때 본다**(내리는 것은 그것을 실어 온 응답이다).
-                val wantsChatFull = forceChatFull || chatWantsFull
-                val sinceChat = if (!wantsChatFull && chatMatchID == matchID) chatSeq else 0L
-                val requestChatGeneration = chatGeneration
-                lastStateRequestAt = clock()
-                val result = perform { service, token -> service.gomokuState(token, matchID, since.toLong(), sinceChat) }
-                if (generation != resetGeneration) return
-                forceFull = false
-                forceChatFull = false
-                if (result !is CallResult.Success) continue
-                val response = result.value
-                when (response.status) {
-                    GomokuRPCStatus.ok -> {
-                        val outcome = applyState(response.state, since, sinceChat, requestChatGeneration)
-                        if (outcome == StateApplyOutcome.needsFull && since > 0) {
-                            forceFull = true
-                            stateAgain = true
+        try {
+            var nextID: String? = requested
+            while (nextID != null) {
+                val matchID: String = nextID
+                nextID = null
+                stateInFlightID = matchID
+                var forceFull = false
+                var forceChatFull = false
+                do {
+                    stateAgain = false
+                    val current = match
+                    val since = if (!forceFull && current?.id == matchID) current.moveCount else 0
+                    // 전체 재요청 표시는 **요청을 띄울 때 본다**(내리는 것은 그것을 실어 온 응답이다).
+                    val wantsChatFull = forceChatFull || chatWantsFull
+                    val sinceChat = if (!wantsChatFull && chatMatchID == matchID) chatSeq else 0L
+                    val requestChatGeneration = chatGeneration
+                    lastStateRequestAt = clock()
+                    val result = perform { service, token -> service.gomokuState(token, matchID, since.toLong(), sinceChat) }
+                    if (generation != resetGeneration) return
+                    forceFull = false
+                    forceChatFull = false
+                    if (result !is CallResult.Success) continue
+                    val response = result.value
+                    when (response.status) {
+                        GomokuRPCStatus.ok -> {
+                            val outcome = applyState(response.state, since, sinceChat, requestChatGeneration)
+                            if (outcome == StateApplyOutcome.needsFull && since > 0) {
+                                forceFull = true
+                                stateAgain = true
+                            }
+                            // 채팅 구멍·음소거 뒤집힘은 착수와 **따로** 센다.
+                            if (chatWantsFull && sinceChat > 0) {
+                                forceChatFull = true
+                                stateAgain = true
+                            }
                         }
-                        // 채팅 구멍·음소거 뒤집힘은 착수와 **따로** 센다.
-                        if (chatWantsFull && sinceChat > 0) {
-                            forceChatFull = true
-                            stateAgain = true
+                        GomokuRPCStatus.notFound -> {
+                            if (match?.id == matchID) clearMatch()
+                            if (activeMatchID == matchID) activeMatchID = null
                         }
+                        GomokuRPCStatus.unsupportedClient -> setNotice(GomokuNoticeText.updateMine)
+                        else -> log("state refused status=${response.status.rawValue}")
                     }
-                    GomokuRPCStatus.notFound -> {
-                        if (match?.id == matchID) clearMatch()
-                        if (activeMatchID == matchID) activeMatchID = null
-                    }
-                    GomokuRPCStatus.unsupportedClient -> setNotice(GomokuNoticeText.updateMine)
-                    else -> log("state refused status=${response.status.rawValue}")
+                } while (stateAgain)
+                val pending = pendingStateID
+                if (pending != null) {
+                    pendingStateID = null
+                    nextID = pending
                 }
-            } while (stateAgain)
-            val pending = pendingStateID
-            if (pending != null) {
-                pendingStateID = null
-                nextID = pending
+            }
+        } finally {
+            // 취소로 끝나도 깃발을 내린다 — 남으면 그 뒤 조회가 모두 합쳐지기만 한다(로그아웃이 끼었으면 새 세대의 깃발이라 두고 간다).
+            if (generation == resetGeneration) {
+                stateInFlightID = null
+                stateInFlight = false
             }
         }
-        stateInFlightID = null
-        stateInFlight = false
     }
 
     enum class StateApplyOutcome { applied, needsFull, ignored }
@@ -1398,7 +1407,9 @@ class GomokuStore(
 
     fun requestSync() {
         if (host?.session == null) return
-        if (syncTask != null) {
+        // 〔판 22〕 끝난 일은 도는 중이 아니다. 앱 범위(Main.immediate)에서 도는 조회에 합쳐진 신호는 멈춤 없이 끝나 이 칸에 끝난 Job 이 남고,
+        // `!= null` 로 물으면 그 뒤 신호(받은 신청 · 상대 수)가 로그아웃 전까지 모두 버려진다(손가락 시험에서 오목 네 번 가운데 네 번).
+        if (syncTask?.isActive == true) {
             syncPendingTrailing = true
             return
         }
@@ -1409,7 +1420,7 @@ class GomokuStore(
                 syncPendingTrailing = false
                 syncOnce()
             } while (syncPendingTrailing && generation == resetGeneration)
-            if (generation == resetGeneration) syncTask = null
+            if (generation == resetGeneration && syncTask === coroutineContext[Job]) syncTask = null
         }
     }
 
@@ -1500,6 +1511,14 @@ class GomokuStore(
     }
 
     /**
+     * 〔판 22〕 폴링 한 걸음의 조회를 **폴링 작업의 취소 밖에서** 돌리고 끝날 때까지 기다린다(뒤집기 `ReversiStore.outsidePolling` 과 같은 꼴). 화면을 떠나는 순간
+     * `stopPolling` 의 취소가 날던 조회에 닿으면 '도는 중' 깃발이 선 채 남아, 그 뒤 모든 조회가 합쳐지기만 하고 상대 수 · 신청을 로그아웃 전까지 못 받는다.
+     */
+    private suspend fun outsidePolling(body: suspend () -> Unit) {
+        launch { body() }.join()
+    }
+
+    /**
      * 안전망 한 걸음. **창이 안 보이면 아무것도 하지 않는다.**
      *  · 진행 중 판이 상대 차례면(또는 표시 마감 + 유예가 지났으면) 구독 중 10초(마감 10초 안쪽은 3초) / 미구독 1.5초마다 상태.
      *  · 결과 화면의 끝난 판이면 끝난 뒤 130초 동안 구독 중 10초 / 미구독 5초마다 상태(상대의 끝인사).
@@ -1515,18 +1534,18 @@ class GomokuStore(
             if (waiting || overdue) {
                 val subscribed = host?.realtimeState?.isSubscribed ?: false
                 val interval = statePollSeconds(subscribed, current.deadline, now)
-                if (now.timeIntervalSince(lastStateRequestAt) >= interval) refreshMatch(current.id)
+                if (now.timeIntervalSince(lastStateRequestAt) >= interval) outsidePolling { refreshMatch(current.id) }
             }
         } else if (farewellID != null) {
             // 끝인사 안전망: 초인종을 놓쳐도 결과 화면의 대화가 멈춰 서지 않게 한다. 그 시간이 지나면 서버가 말을 안 받으므로 그친다.
             val subscribed = host?.realtimeState?.isSubscribed ?: false
             val interval = if (subscribed) finishedChatPollSecondsWhileSubscribed else finishedChatPollSecondsUnsubscribed
-            if (now.timeIntervalSince(lastStateRequestAt) >= interval) refreshMatch(farewellID)
+            if (now.timeIntervalSince(lastStateRequestAt) >= interval) outsidePolling { refreshMatch(farewellID) }
         }
         if (!isWindowVisible) return
-        if (outgoing != null && now.timeIntervalSince(lastInboxRequestAt) >= outgoingInboxPollSeconds) loadInbox()
+        if (outgoing != null && now.timeIntervalSince(lastInboxRequestAt) >= outgoingInboxPollSeconds) outsidePolling { loadInbox() }
         if (!isWindowVisible) return
-        if (phase == GomokuPhase.lobby && now.timeIntervalSince(lastLobbyRequestAt) >= lobbyPollSeconds) refreshLobby()
+        if (phase == GomokuPhase.lobby && now.timeIntervalSince(lastLobbyRequestAt) >= lobbyPollSeconds) outsidePolling { refreshLobby() }
         // 관전·순위(0.3.41): 관전 중이면 2초마다 판, 로비면 60초마다 순위.
         if (!isWindowVisible) return
         pollSpectatorFeatures(now)

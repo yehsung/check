@@ -7,6 +7,16 @@
 // 여기서는 넘치면 카운터를 빨갛게 하고 [추가]·[완료]를 막는다(TodoInputRules). 엔진(TodoListStore)도 상한 초과를 받지 않는다.
 package com.yehsung.aingcheck.android.screens.now
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import com.yehsung.aingcheck.ui.screens.session.kit.KEYBOARD_SETTLE_MILLIS
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.draw.clip
 import com.yehsung.aingcheck.ui.components.kit.AingChip
 import com.yehsung.aingcheck.ui.components.kit.glassEdge
@@ -85,7 +95,7 @@ import kotlinx.coroutines.launch
 
 /** 오늘 할 일 절. */
 @Composable
-internal fun NowTodoSection(store: NowStore) {
+internal fun NowTodoSection(store: NowStore, onDrafting: () -> Unit = {}) {
     val colors = AingTheme.colors
     val rows = store.todoRows()
     val remaining = store.remainingTodoCount
@@ -96,7 +106,7 @@ internal fun NowTodoSection(store: NowStore) {
     // 〔새 디자인 2단계 · SCREENS §2 오늘 할 일〕 묶음 목록(C09): 면 카드 · 테 · 위 빛 · 줄 50 · 글 16/500 · 구분선 시작 50.
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     Column(Modifier.padding(horizontal = AingDimens.sideMargin).fillMaxWidth().clip(shape).background(colors.surface, shape).glassEdge(shape)) {
-        TodoInputRow(store, draft)
+        TodoInputRow(store, draft, onDrafting)
         if (isEmpty) {
             Divider(TEXT_LEADING)
             Column(Modifier.padding(16.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -142,16 +152,31 @@ private val CHECK_OVERHANG = 11.dp
 
 /** 입력 줄: (+) · 칸 · 카운터(90자부터) · [추가]. 연달아 적을 수 있게 추가한 뒤에도 칸에 남는다. */
 @Composable
-private fun TodoInputRow(store: NowStore, draft: TextFieldState) {
+private fun TodoInputRow(store: NowStore, draft: TextFieldState, onDrafting: () -> Unit) {
     val colors = AingTheme.colors
     val text = draft.text.toString()
     val enabled = store.canEditTodos
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
     fun submit() {
         if (!TodoInputRules.canSubmit(text)) return
-        if (store.addTodo(draft.text.toString())) draft.clearText()
+        if (store.addTodo(draft.text.toString())) {
+            draft.clearText()
+            if (keyboard.getBottom(density) > 0) onDrafting() // 자판이 내려가 있으면 다 보인다 — 화면을 움직이지 않는다.
+        }
+    }
+    // 〔판 20〕 이 칸을 눌러 자판이 다 올라오면 알린다 — 화면이 칸과 아래 줄을 자판 위로 올린다.
+    var focused by remember { mutableStateOf(false) }
+    val drafting by rememberUpdatedState(onDrafting)
+    LaunchedEffect(density) {
+        snapshotFlow { if (focused) keyboard.getBottom(density) else 0 }.collectLatest { height ->
+            if (height <= 0) return@collectLatest
+            delay(KEYBOARD_SETTLE_MILLIS)
+            drafting()
+        }
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = AingDimens.cardPadding, vertical = 4.dp),
+        Modifier.onFocusChanged { focused = it.hasFocus }.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = AingDimens.cardPadding, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -119,6 +119,7 @@ fun GamesAlkkagiScreen(
     reduceMotion: Boolean = false,
     /** 내 착용 캐릭터(판 위 내 줄 그림). */
     myCharacterID: String? = null,
+    onTabBarHidden: (Boolean) -> Unit = {},
 ) {
     DisposableEffect(store) {
         store.alkkagiScreenDidAppear()
@@ -126,6 +127,10 @@ fun GamesAlkkagiScreen(
     }
     var stakeTarget by remember { mutableStateOf<AlkkagiLobbyUser?>(null) }
     var practicing by remember { mutableStateOf(false) }
+    // 〔판 20〕 연습 판은 스토어가 모른다 — 화면이 셸에 알려 아래 탭을 숨긴다(1:1 판은 셸이 스토어에서 읽는다).
+    val tellTabBar by androidx.compose.runtime.rememberUpdatedState(onTabBarHidden)
+    LaunchedEffect(practicing) { tellTabBar(practicing) }
+    DisposableEffect(Unit) { onDispose { tellTabBar(false) } }
     // 〔새 디자인 4단계 · 로비 틀 B11f〕 머리 책 → 규칙 시트(옛 로비는 규칙을 '내 전적' 카드 안에 줄글로 두었다).
     var showsRules by remember { mutableStateOf(false) }
     LaunchedEffect(alkkagi.state?.id) {
@@ -154,7 +159,8 @@ fun GamesAlkkagiScreen(
                         safetyTarget?.let { t -> com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) }
                     }
                 })
-                GamesAlkkagiMatchView(alkkagi, state, myName, refreshHz, reduceMotion, guidePrefs = store.context.keyValueStore, myCharacterID = myCharacterID)
+                GamesAlkkagiMatchView(alkkagi, state, myName, refreshHz, reduceMotion, guidePrefs = store.context.keyValueStore, myCharacterID = myCharacterID,
+                    rematchBlocked = store.alkkagiEntryBlock != null, rubyBalance = store.rubyBalance)
             }
             watched != null -> {
                 GamesHeaderBar(AlkkagiPhoneText.title, onBack = onBack)

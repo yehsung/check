@@ -20,15 +20,21 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.session.app.AppConfig
+import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
+import com.yehsung.aingcheck.core.stores.games.GamesContext
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.games.GamesLiveOpponent
 import com.yehsung.aingcheck.core.stores.games.GamesStore
+import com.yehsung.aingcheck.core.stores.yut.YutStore
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.games.TetrisActionResponse
+import com.yehsung.aingcheck.core.wire.games.YutActionResponse
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
 import com.yehsung.aingcheck.testkit.fixtures.RepoFiles
+import com.yehsung.aingcheck.ui.games.gomoku.BoardGameRig
 import com.yehsung.aingcheck.ui.games.minigame.UiGamesHarness
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -73,6 +79,38 @@ class PhoneHubLiveBandTest {
         assertEquals(match.opponent.id.lowercase(), rival.userID)
         assertFalse(rival.myTurn, "차례 없는 게임에 '내 차례'")
         assertNull(hubLiveOpponent(store, "rummy"), "여럿이에 상대")
+    }
+
+    /** 내가 나온 윷 판: 끝날 때까지 '대결 중' 띠에 상대가 서고, 서버가 대신 두니 '내 차례'는 안 붙는다. 다른 게임 입구는 잠긴다. */
+    @Test
+    fun yutMatchILeftStaysOnTheBandWithoutMyTurn() {
+        val mine = assertNotNull(SwiftJson.decode(YutActionResponse.serializer(), RepoFiles.readText("Tests/checkTests/Fixtures/yut-rpc/state_move_mine.json")).state)
+        val rig = BoardGameRig(me = "00000000-0000-4000-8000-0000000000e1") {
+            respondWith("yut_lobby") { _, _ -> """{"status":"ok","me":{"active_match_id":"${mine.id}"},"invites":[{"id":"27000000-0000-4000-8000-0000000000e1","status":"forming"}]}""" }
+        }
+        val left = YutStore(rig.host, rig.scope, rig.clock).apply { lobbyPollSeconds = 3_600.0 }
+        val store = GamesStore(object : GamesContext by rig.context { override val yut get() = left })
+        left.applyState(mine.copy(seats = mine.seats?.map { if (it.seatNo == mine.mySeat) it.copy(away = true, awayReason = "leave") else it }))
+        assertNull(left.match, "시험 준비: 나온 판이 열렸다")
+        val rival = assertNotNull(hubLiveOpponent(store, "yut"), "나온 판의 상대가 없다")
+        assertEquals(mine.seats?.first { it.seatNo != mine.mySeat }?.user?.displayName, rival.name)
+        assertFalse(rival.myTurn, "나온 판에 '내 차례'가 붙었다")
+        assertTrue(store.hasLiveYutMatch)
+        assertEquals(GamesBusyGame.yut, store.gomokuEntryBlock)
+        // 서버가 윷놀이를 꺼도 나온 판이 끝날 때까지는 돌아갈 칸이 남는다. 판이 없으면 칸이 숨는다.
+        fun yutTile(off: Set<String>) = phoneHubTiles(store, facts, switchedOff = off).firstOrNull { it.entry.id == "yut" }
+        rig.scope.launch { left.refreshLobby() }
+        rig.testScope.testScheduler.advanceTimeBy(200)
+        rig.testScope.testScheduler.runCurrent()
+        assertEquals(1, assertNotNull(yutTile(emptySet())).facts.incoming, "기준선: 켜져 있으면 초대를 센다")
+        val doorOnly = assertNotNull(yutTile(setOf("yut")), "나온 사이 스위치를 끄자 돌아갈 칸이 사라졌다")
+        assertEquals(0, doorOnly.facts.incoming, "꺼졌는데 새 초대를 센다")
+        left.reset()
+        assertNull(yutTile(setOf("yut")), "꺼진 게임의 칸이 남았다")
+        // 견줌: 나온 적 없이 두는 판이면 내 차례다.
+        left.applyState(mine)
+        assertTrue(assertNotNull(hubLiveOpponent(store, "yut")).myTurn)
+        rig.close()
     }
 
     @OptIn(ExperimentalTestApi::class)

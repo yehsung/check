@@ -420,7 +420,7 @@ fun MessagesStore.sendPhotoDraft(peerID: String) {
         }
     }
     noteSendNotice(peerID, null)
-    markSending(true)
+    markPhotoSending(peerID)
     val generation = context.generation
     val path = MessagePhotoWire.uploadPath(me, photo.id)
     scope.launch {
@@ -475,7 +475,7 @@ fun MessagesStore.sendPhotoDraft(peerID: String) {
                 }
             }
         } finally {
-            if (generation == context.generation) markSending(false)
+            if (generation == context.generation) markPhotoSending(null)
         }
     }
 }
@@ -496,6 +496,8 @@ private suspend fun MessagesStore.deliverPhoto(
             PhotoUploadResult.refused -> Unit
             PhotoUploadResult.handled -> return null
         }
+        // 〔판 20〕 올리는 사이 로그인이 바뀌었으면 보내지 않는다 — 앞 사람의 사진과 설명이 다음 사람의 이름으로 나가지 않게.
+        if (generation != context.generation) return null
     }
     val request = SendPhotoMessageRequest(draft.peer, path, draft.encoded.pixelWidth.toLong(), draft.encoded.pixelHeight.toLong(), caption, draft.id, replyTo)
     val service = context.service

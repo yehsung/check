@@ -389,7 +389,7 @@ fun MeHomeScene(store: MeStore, presence: MeStageMood?, modifier: Modifier, myGr
 @Composable
 fun SettingsScene(store: MeStore, mode: AingAppearanceMode, notifications: NotificationSettingsModel, modifier: Modifier, androidRows: Boolean = false) {
     val appearance = remember(mode) { AppearanceStore(ScreenMemoryPrefs().apply { putString(AingAppearanceMode.STORAGE_KEY, mode.storedValue) }) }
-    SettingsScreen(store, appearance, NoSettingsActions, modifier, notifications = { NotificationSettingsSection(notifications) }, scrollable = false, showsTermsRow = androidRows, showsCenterRow = androidRows)
+    SettingsScreen(store, appearance, NoSettingsActions, modifier, notifications = notifications, scrollable = false, showsTermsRow = androidRows, showsCenterRow = androidRows)
 }
 
 @Composable

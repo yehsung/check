@@ -8,6 +8,8 @@
 //  · 마지막 최종 보고를 낸 쪽이 판 조회를 안 하면 결과를 영영 못 받는다(§6-6).
 package com.yehsung.aingcheck.core.stores.bumpsoccer
 
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import com.yehsung.aingcheck.core.rules.lockstep.LockstepWaitLevel
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerOutcome
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerSeat
@@ -294,5 +296,85 @@ class BumpSoccerDuelRoundTripTest {
                 assertEquals(1006L, closes[0].long("code"))
             }
         }
+    }
+
+    // ---- 〔판 22〕 끊긴 채 나간 뒤 기권이 저절로 간다(refreshState 를 직접 부르지 않고 시간만 흘린다)
+
+    private suspend fun TestScope.left(p: Pair2): Unit {
+        bsdAcceptedPair(p.a, p.b)
+        bsdRun(p.rig.clock, p.net, listOf(p.a, p.b), steps = 30 * 30, until = { p.a.screen == BumpSoccerDuelScreen.playing })
+        assertEquals(BumpSoccerDuelScreen.playing, p.a.screen, "기준선: 도는 판")
+        p.rig.offline += BSD_A to "bump_soccer_resign"
+        p.a.leaveMatch()
+        runCurrent()
+        assertEquals(0, resigns(p), "기준선: 첫 기권은 못 갔다")
+        assertTrue(p.a.match?.isFinished == false)
+    }
+
+    private fun resigns(p: Pair2) = p.rig.server.calls(BSD_A, "bump_soccer_resign").size
+
+    private fun TestScope.pass(seconds: Int) {
+        advanceTimeBy(seconds * 1_000L)
+        runCurrent()
+    }
+
+    /** 없으면: 아주 짧게 끊겨 실시간이 그대로면 다시 붙음이 없어 기권이 끝내 안 간다. 다시 보낸 것도 실패하면 또 보낸다. */
+    @Test
+    fun leftResignGoesByItselfOnceTheServerIsReachable() = runTest {
+        val p = pair()
+        left(p)
+        pass(7) // 2초 · 6초의 다시 보내기도 끊긴 채
+        assertEquals(0, resigns(p))
+        p.rig.offline.clear()
+        pass(8)
+        assertEquals(1, resigns(p), "이어졌는데 기권이 저절로 안 갔다")
+        assertEquals(BumpSoccerOutcome.loss, p.a.match?.outcome)
+        pass(120)
+        assertEquals(1, resigns(p), "끝난 판에 기권을 또 보냈다")
+    }
+
+    /** 없으면: 첫 기권이 답을 기다리는 사이 다시 붙으면 건너뛰고, 그 첫 요청이 실패하면 다시 없다. */
+    @Test
+    fun leftResignSurvivesAReconnectWhileTheFirstOneIsStillWaiting() = runTest {
+        val p = pair()
+        bsdAcceptedPair(p.a, p.b)
+        bsdRun(p.rig.clock, p.net, listOf(p.a, p.b), steps = 30 * 30, until = { p.a.screen == BumpSoccerDuelScreen.playing })
+        p.rig.slowOffline += BSD_A to "bump_soccer_resign"
+        p.a.leaveMatch()
+        pass(10)
+        p.a.handleSignal() // 다시 붙음 = 초인종이 판을 다시 읽는다
+        runCurrent()
+        assertEquals(0, resigns(p), "기준선: 첫 요청이 아직 답을 기다린다")
+        p.rig.slowOffline.clear()
+        pass(20 + 3) // 30초에 첫 요청이 실패 → 2초 뒤 다시
+        assertEquals(1, resigns(p), "첫 기권이 늦게 실패한 뒤 다시 가지 않았다")
+        assertEquals(BumpSoccerOutcome.loss, p.a.match?.outcome)
+    }
+
+    /** 없으면: 서버가 먼저 끝낸 판에 기권을 계속 보내거나, 판이 안 풀려 다른 1:1 이 막힌다. */
+    @Test
+    fun leftResignStopsWhenTheMatchHasAlreadyEnded() = runTest {
+        val p = pair()
+        left(p)
+        p.b.resign()
+        assertTrue(p.b.match?.isFinished == true, "기준선: 상대 쪽에서 판이 끝났다")
+        p.rig.offline.clear()
+        pass(3)
+        assertTrue(p.a.match?.isFinished == true, "끝난 판인데 아직 두는 중이라 다른 1:1 을 막는다")
+        val sent = resigns(p)
+        assertTrue(sent <= 1)
+        pass(120)
+        assertEquals(sent, resigns(p))
+    }
+
+    /** 없으면: 앞 사람이 못 보낸 기권이 다음 사람의 로그인으로 나간다. */
+    @Test
+    fun leftResignIsDroppedWhenSomeoneElseSignsIn() = runTest {
+        val p = pair()
+        left(p)
+        p.a.reset()
+        p.rig.offline.clear()
+        pass(120)
+        assertEquals(0, resigns(p), "로그인이 바뀌었는데 앞 사람의 기권이 나갔다")
     }
 }

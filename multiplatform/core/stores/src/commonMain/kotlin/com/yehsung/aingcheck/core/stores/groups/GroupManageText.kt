@@ -116,10 +116,13 @@ object GroupManageText {
     const val inviteByMembersTitle = "그룹원도 초대하기"
     const val inviteByMembersDetail = "끄면 그룹장·부그룹장만 초대 코드를 볼 수 있어요"
     const val goalTitle = "주간 목표(1인당)"
+    /** 〔판 22〕 그룹 설정 줄 — 이름과 오른쪽 글로 나눈다(시트 제목은 [goalTitle] 그대로). */
+    const val goalRow = "주간 목표"
+    fun goalRowDetail(hours: Long): String = "1인당 주 ${goalHours(hours)}"
     const val goalDetail = "그룹원 모두에게 같이 바뀌어요"
     const val goalSave = "목표 저장"
     fun goalHours(hours: Long): String = "${hours}시간"
-    const val rowCode = "초대 코드 · 링크"
+    const val rowCode = "초대 코드"
     const val rowManageMembers = "그룹원 관리"
     /** 〔WP-14〕 설정 톱니 → 이 그룹의 지난 확성기(남의 줄에 [내리기]) — layout-B '확성기 내리기'. */
     const val rowMegaphones = "확성기 내리기"
@@ -142,6 +145,10 @@ object GroupManageText {
 
     // ---------------------------------------------------------------- 초대
 
+    // 〔판 22〕 '막은 게임' 화면을 저장하지 않고 나갈 때.
+    const val gameBlocksAskSave = "바꾼 것을 저장할까요?"
+    const val gameBlocksSave = "저장"
+    const val gameBlocksDiscard = "저장 안 함"
     const val inviteTitle = "그룹 초대"
     const val inviteCodeLabel = "초대 코드"
     const val copy = "복사"

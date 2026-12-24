@@ -231,7 +231,7 @@ private fun MiniGameHeader(store: GamesStore, kind: MiniGameKind) {
     val rankLine = GamesMiniGameText.rankLine(rank, board.knowsPlayerCount)
     // 오늘 순위 한 줄. 순위표를 모르면(불러오는 중·실패) 그리지 않는다 — 실패는 아래 순위 카드가 말한다.
     val rankPart: @Composable () -> Unit = {
-        if (rank != null) {
+        if (rank != null && !com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) {
             Row(
                 Modifier.semantics(mergeDescendants = true) { contentDescription = rankLine ?: "오늘 ${rank}위" },
                 verticalAlignment = Alignment.CenterVertically,
@@ -830,14 +830,12 @@ private fun MiniGameRankings(store: GamesStore, kind: MiniGameKind, myUserID: St
             }
         }
     }
-    Text(
-        GamesMiniGameText.prizeCaption, style = rowSubtitleStyle(), color = colors.label2,
-        modifier = Modifier.padding(start = AingDimens.titleMargin - AingDimens.sideMargin, top = AingDimens.space2),
-    )
-    if (isPhone && quorum != null) {
+    val footer = if (isPhone) GamesMiniGameText.prizeFooterLines(if (state.knowsPlayerCount) state.entries.size else null, hub.todayBoardIsGroup)
+    else listOf(GamesMiniGameText.prizeCaption)
+    footer.forEachIndexed { index, line ->
         Text(
-            quorum, style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2,
-            modifier = Modifier.padding(start = AingDimens.titleMargin - AingDimens.sideMargin, top = 2.dp),
+            line, style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2,
+            modifier = Modifier.padding(start = AingDimens.titleMargin - AingDimens.sideMargin, top = if (index == 0) AingDimens.space2 else 2.dp),
         )
     }
 }

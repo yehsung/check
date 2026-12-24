@@ -325,7 +325,7 @@ class ScreenSnapshotAndroidTest {
         const val TABLET_W = 600
         const val RANKINGS_H = 660
         const val ME_H = 1400
-        const val SETTINGS_H = 1640
+        const val SETTINGS_H = 1100
         const val DELETION_H = 580
         const val AI_ABSENT_H = 200
         const val AI_H = 330

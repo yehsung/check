@@ -127,6 +127,21 @@ class WidgetTodoToggleTest {
         assertEquals("위젯은 refresh token 을 읽지 않는다", listOf(SessionVaultKeys.accessToken), f.vault.reads.distinct())
     }
 
+    /** 〔판 20 · 12-23〕 누르는 사이 다른 사람이 로그인했다 — 앞 사람의 할 일을 다음 사람의 토큰으로 올리지 않고, 보낼 것은 앞 사람의 파일에 남는다. */
+    @Test
+    fun aNextPersonsTokenNeverCarriesThisList() = runBlocking {
+        val files = RecordingFiles()
+        val storage = NowTodoStorage("/app/todos", files)
+        val path = storage.todoFilePath(user)
+        TodoFileStore.save(files, TodoFile(items = listOf(item(todoA)), sync = com.yehsung.aingcheck.core.rules.todo.TodoFileSyncState(500L, emptyList())), path)
+        val prefs = Prefs(user)
+        val shared = AndroidWidgetSharedData(prefs, RecordingVault(jwt(3_600.0)), storage) { _, _ -> prefs.putString(SessionPrefsKeys.userID, "next-person") }
+        val calls = mutableListOf<TodoSyncRequest>()
+        WidgetTodoToggle.run(todoA, shared, { now }, echoServer(calls))
+        assertEquals(0, calls.size)
+        assertEquals(listOf(todoA), TodoFileStore.load(files, path).sync.pendingIDs)
+    }
+
     @Test
     fun tokenExpiringWithinSixtySecondsSkipsSyncAndKeepsPending() = runBlocking {
         val f = fixture(access = jwt(30.0))

@@ -4,6 +4,12 @@
 // (계정 삭제는 이 화면에서 삭제를 부르지 않는다) · 화면 모드 행은 저장값을 바꾼다 · 로그아웃은 확인 대화상자를 먼저 띄운다.
 package com.yehsung.aingcheck.android.screens.settings
 
+import org.junit.Assert.assertNull
+import com.yehsung.aingcheck.ui.screens.settingscommon.NotificationTags
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -135,7 +141,7 @@ class SettingsRouteScreenTest {
     }
 
     @Test
-    fun rowsOpenTheirScreensOnceAndAppearancePersists() {
+    fun rowsOpenTheirScreensOnce() {
         val prefs = Prefs()
         val appearance = AppearanceStore(prefs)
         var blocked = 0
@@ -151,13 +157,72 @@ class SettingsRouteScreenTest {
         assertEquals(1, blocked)
         assertEquals("계정 삭제 행은 삭제 화면을 열기만 한다", 1, deletion)
 
-        compose.onNodeWithTag(SettingsTags.appearance(AingAppearanceMode.Light.storedValue)).performScrollTo().performClick()
-        compose.waitForIdle()
-        assertEquals(AingAppearanceMode.Light, appearance.mode)
-        assertEquals("light", prefs.getString(AingAppearanceMode.STORAGE_KEY))
-
         // 로그아웃: 확인 대화상자를 먼저(되돌릴 수 없는 쪽은 아니지만 iOS 와 같이 한 번 묻는다).
         compose.onNodeWithTag(SettingsTags.SIGN_OUT).performScrollTo().performClick()
         compose.onNodeWithText(MeText.signOutConfirmTitle).assertExists()
+    }
+
+    @Test
+    fun appearanceScreenPersistsTheChoice() {
+        val prefs = Prefs()
+        val appearance = AppearanceStore(prefs)
+        compose.setContent { AingTheme(dark = false) { AppearanceRouteScreen(appearance, onBack = {}) } }
+        compose.onNodeWithTag(SettingsTags.appearance(AingAppearanceMode.Light.storedValue)).performClick()
+        compose.waitForIdle()
+        assertEquals(AingAppearanceMode.Light, appearance.mode)
+        assertEquals("light", prefs.getString(AingAppearanceMode.STORAGE_KEY))
+    }
+
+    /**
+     * 〔판 22〕 알림 저장이 안 된 뒤: 첫 화면으로 돌아왔다가 다시 들어가도 까닭이 남아 있고, 설정을 떠나면 걷힌다.
+     * 셸(NavHost)처럼 화면마다 저장 자리를 둔다 — 안쪽으로 들어가는 것도 첫 화면의 '떠남'이라, 예전 자리에 두면 방금 뜬 글이 지워진다.
+     */
+    @Test
+    fun saveFailureNoticeLastsUntilSettingsIsLeft() {
+        val app = RuntimeEnvironment.getApplication()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        com.yehsung.aingcheck.android.push.NotificationChannels.ensure(app)
+        val prefs = Prefs()
+        val failing = object : PushSettingsPort {
+            override val prefs: StateFlow<PushPrefs?> = MutableStateFlow(PushPrefs(message = true, gomokuInvite = true, feedbackReply = true))
+            override suspend fun save(prefs: PushPrefs): PushPrefs? = null
+        }
+        val saves = PushPrefsSaves(failing, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        val store = meStore()
+        var page by mutableStateOf("settings")
+        compose.setContent {
+            val holder = rememberSaveableStateHolder()
+            AingTheme(dark = false) {
+                holder.SaveableStateProvider(page) {
+                    when (page) {
+                        "settings" -> SettingsRouteScreen(
+                            store, AppearanceStore(prefs), saves, prefs, openBlockedPeople = {}, openAccountDeletion = {},
+                            inner = SettingsInnerPages(notifications = { page = "push" }),
+                        )
+                        "push" -> NotificationSettingsRouteScreen(store, saves, prefs)
+                        else -> {}
+                    }
+                }
+            }
+        }
+        fun enter() {
+            compose.onNodeWithTag(SettingsTags.ROW_NOTIFICATIONS).performClick()
+            compose.waitForIdle()
+        }
+        enter()
+        compose.onNode(hasAnyAncestor(hasTestTag(NotificationTags.row("message"))) and isToggleable()).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(SettingsText.pushSaveFailed).assertExists()
+        page = "settings"
+        compose.waitForIdle()
+        compose.onNodeWithText("모두 켜짐").assertExists() // 저장이 안 됐으니 서버 값 그대로
+        assertEquals(SettingsText.pushSaveFailed, saves.notice)
+        enter()
+        compose.onNodeWithText(SettingsText.pushSaveFailed).assertExists()
+        page = "settings"
+        compose.waitForIdle()
+        page = "away"
+        compose.waitForIdle()
+        assertNull("설정을 떠나면 걷는다", saves.notice)
     }
 }

@@ -36,6 +36,24 @@ class ShellTabBarRulesTest {
         assertTrue(ShellTabBarRules.hidesTabBar(Dest.Rummy::class, ShellTabBarRules.Play(rummyMatch = true)))
     }
 
+    /** 〔판 20〕 판 도중 아래 탭이 남던 다섯 — 저마다 자기 판일 때만 숨고, 다른 게임의 판 때문에 로비에서 숨지는 않는다. */
+    @Test
+    fun fiveDuelsThatKeptTheTabBarNowHideItOnlyInTheirOwnMatch() {
+        val own = mapOf(
+            Dest.Tug::class to ShellTabBarRules.Play(tugMatch = true),
+            Dest.Alkkagi::class to ShellTabBarRules.Play(alkkagiMatch = true),
+            Dest.Yut::class to ShellTabBarRules.Play(yutMatch = true),
+            Dest.Mahjong::class to ShellTabBarRules.Play(mahjongMatch = true),
+            Dest.CrossyDuel::class to ShellTabBarRules.Play(crossyMatch = true),
+        )
+        for ((route, _) in own) for ((other, play) in own) {
+            assertEquals("$route · 판은 $other", route == other, ShellTabBarRules.hidesTabBar(route, play))
+        }
+        for (route in own.keys) assertFalse("$route: 로비인데 탭 막대가 숨었다", ShellTabBarRules.hidesTabBar(route, idle))
+        // 알까기 연습 판은 스토어가 몰라 화면이 알린다.
+        assertTrue(ShellTabBarRules.hidesTabBar(Dest.Alkkagi::class, ShellTabBarRules.Play(boardScreenHides = true)))
+    }
+
     @Test
     fun lobbyAndSpectatingKeepTheTabBar() {
         // 오목·체스 로비·관전은 화면이 숨김을 알리지 않는다(iOS: 로비·관전 화면엔 `.hidesTabBar` 가 없다). 테트리스 로비도 보인다.

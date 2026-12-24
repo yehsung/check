@@ -23,6 +23,16 @@ object ShellTabBarRules {
         val rummyMatch: Boolean = false,
         /** 1:1 언덕 드라이브 판·결과(`HillDuelStore.match != null` — 화면이 로비 대신 판을 그린다). 로비에서는 보인다. */
         val hillDuelMatch: Boolean = false,
+        /** 〔판 20〕 아잉 줄다리기 판·결과(연습 포함 · `TugStore.match != null`). */
+        val tugMatch: Boolean = false,
+        /** 〔판 20〕 1:1 알까기 판·결과(`AlkkagiOnlineStore.state != null`). 연습 판은 화면이 알린다([boardScreenHides]) · 관전은 보인다. */
+        val alkkagiMatch: Boolean = false,
+        /** 〔판 20〕 윷놀이 판·결과(`YutScreen.playing` · `finished`). 로비 · 방에서는 보인다. */
+        val yutMatch: Boolean = false,
+        /** 〔판 20〕 마작 판 화면(`GamesMahjongScreenRule.table` — 연습 포함). */
+        val mahjongMatch: Boolean = false,
+        /** 〔판 20〕 1:1 길건너 판·결과(로비가 아닐 때). */
+        val crossyMatch: Boolean = false,
     )
 
     /** 표 한 줄: 목적지 · iOS 화면(없으면 Android 만의 줄) · 판 상태에 따른 숨김. */
@@ -51,6 +61,12 @@ object ShellTabBarRules {
         Row(Dest.Tank::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides },
         // 아잉 탱크 1:1 판 · 결과(아이폰 `.hidesTabBar(for: .miniGamePlay)`) — 화면이 알린다(TankDuelRoute → onTabBarHidden: 판이 있으면 참 · 로비는 거짓).
         Row(Dest.TankDuel::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides },
+        // 〔판 20〕 아래 다섯이 표에 없어 판 도중에도 아래 탭이 남았다 — [당기기]를 빠르게 누르다 손이 내려가면 다른 탭으로 나가졌다.
+        Row(Dest.Tug::class, TabBarPolicy.Screen.tugMatch) { it.tugMatch },
+        Row(Dest.Alkkagi::class, TabBarPolicy.Screen.alkkagiMatch) { it.alkkagiMatch || it.boardScreenHides },
+        Row(Dest.Yut::class, TabBarPolicy.Screen.yutMatch) { it.yutMatch },
+        Row(Dest.Mahjong::class, TabBarPolicy.Screen.mahjongMatch) { it.mahjongMatch },
+        Row(Dest.CrossyDuel::class, TabBarPolicy.Screen.miniGamePlay) { it.crossyMatch },
         Row(Dest.Shop::class, TabBarPolicy.Screen.shop) { true },
         Row(Dest.MiniGame::class, TabBarPolicy.Screen.miniGamePlay) { true },
         Row(Dest.GrassDetail::class, TabBarPolicy.Screen.grassDetail) { true },

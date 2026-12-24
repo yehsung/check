@@ -43,7 +43,7 @@ object ReversiPhoneText {
     const val outgoingLine: String = "보낸 신청의 답을 기다리고 있어요"
 
     /** 칩도 보조 줄 재료도 없을 때의 카드 한 줄(= 할 일을 말한다). AI 연습이 있다는 것도 함께 말한다. */
-    const val idleLine: String = "사람을 골라 신청하거나 로봇과 연습해 보세요"
+    const val idleLine: String = "사람을 골라 신청하거나 AI와 연습해 보세요"
 
     const val recordTitle: String = "내 전적"
 
@@ -195,14 +195,14 @@ object ReversiPhoneText {
 
     // 로봇 연습(맥 'AI와 두기' 와 같은 단계: 돌 색 고르기 → 곧바로 판 → 결과에서 같은 색으로 다시).
     val aiName: String get() = ReversiUser.reversiAI.displayName
-    const val aiButton: String = "로봇과 연습하기"
-    const val aiButtonHelp: String = "루비·전적 없이 로봇과 둬요"
+    const val aiButton: String = "AI와 연습"
+    const val aiButtonHelp: String = "루비·전적 없이"
     const val aiPromptTitle: String = "어느 돌로 둘까요"
     const val aiPromptCaption: String = "고르면 바로 시작해요"
     const val aiPlayBlack: String = "흑 · 먼저 둬요"
     const val aiPlayWhite: String = "백 · 나중에 둬요"
     const val aiPlayRandom: String = "무작위"
-    const val aiNoRecord: String = "로봇과 둔 판은 루비·전적·순위에 남지 않아요"
+    const val aiNoRecord: String = "AI와 연습한 판은 루비·전적·순위에 남지 않아요"
     const val aiStakeChip: String = "로봇과 연습 · 기록 없음"
     const val aiThinking: String = "로봇이 생각 중이에요"
     const val aiThinkingShort: String = "생각 중"
@@ -264,12 +264,12 @@ object ReversiPhoneText {
     fun myRecordAccessibility(record: ReversiRecord?): String = "내 $title 전적 ${record(record)}"
 
     // 상대 한 줄.
-    const val challenge: String = "도전"
+    const val challenge: String = "신청"
     const val working: String = "근무 중"
     const val notWorking: String = "근무 안 함"
 
     /** 막힌 [도전] 자리 글자 — **짧게**(알약 안에서 꺾이면 줄 높이가 는다). 뜻은 아래 [lockLegend] 한 줄이 풀어 말한다. */
-    const val needsUpdateButton: String = "업데이트 필요"
+    const val needsUpdateButton: String = "앱 업데이트 필요"
 
     /** 상대가 지금 1:1 판을 두는 중(서버 `game__busy_users` — 어느 게임인지는 말하지 않는다). */
     const val inMatchButton: String = "대결 중"
@@ -508,7 +508,7 @@ object ReversiPhoneText {
         "한 수에 ${maxOf(1, turnSeconds)}초. 넘기면 둘 수 있는 칸 가운데 하나에 저절로 놓여요. 연달아 ${maxOf(1, lossStreak)}번 저절로 놓이면 져요.",
         "수락하는 순간 두 사람 모두 판돈을 걸어요. 이기면 판돈만큼 더 받고, 무승부면 건 판돈을 돌려받아요.",
         "신청은 ${maxOf(1, inviteTtlSeconds)}초 안에 답이 없으면 사라지고, 신청만으로는 루비가 빠지지 않아요.",
-        "1:1 은 앱을 나가도 차례 시간이 흘러요. 로봇과 둔 판은 루비·전적·순위에 남지 않아요.",
+        "1:1 은 앱을 나가도 차례 시간이 흘러요. AI와 연습한 판은 루비·전적·순위에 남지 않아요.",
         "리버시와 같은 규칙이에요. 리버시를 알면 따로 배울 것이 없어요.",
     )
 }

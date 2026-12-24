@@ -37,7 +37,9 @@ import com.yehsung.aingcheck.ui.screens.groups.GroupInfoScreen
 import com.yehsung.aingcheck.ui.screens.groups.GroupInvitePort
 import com.yehsung.aingcheck.ui.screens.groups.GroupInviteSheet
 import com.yehsung.aingcheck.ui.screens.groups.GroupMembersScreen
+import com.yehsung.aingcheck.ui.screens.groups.GroupGameBlocksScreen
 import com.yehsung.aingcheck.ui.screens.groups.GroupRequestsScreen
+import androidx.activity.compose.BackHandler
 import com.yehsung.aingcheck.ui.screens.groups.GroupSettingsActions
 import com.yehsung.aingcheck.ui.screens.groups.GroupSettingsScreen
 import com.yehsung.aingcheck.ui.screens.groups.TeamChatEntryButton
@@ -58,6 +60,9 @@ object GroupManageDest {
 
     /** 〔WP-14〕 이 그룹의 지난 확성기(설정 톱니 '확성기 내리기' — 그 그룹 칩으로 연 지난 확성기 페이지). */
     @Serializable data class Megaphones(val teamId: String)
+
+    /** 〔판 22 · 설정 줄이기〕 그룹 설정 › '막은 게임'. */
+    @Serializable data class GameBlocks(val teamId: String)
 }
 
 /**
@@ -118,8 +123,15 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
                 openMembers = { deps.open(Dest.GroupMembers(teamId)) },
                 openMegaphones = { deps.open(GroupManageDest.Megaphones(teamId)) },
                 pickGroupPhoto = pickPhoto,
+                openGameBlocks = { deps.open(GroupManageDest.GameBlocks(teamId)) },
             ),
         )
+    }
+    shellScreen<GroupManageDest.GameBlocks> { entry ->
+        val teamId = entry.toRoute<GroupManageDest.GameBlocks>().teamId
+        val store = rememberGroupStore(groups, teamId, ::GroupSettingsStore)
+        GroupGoneEffect(store, closeWhenOnTop(entry, deps.back))
+        GroupGameBlocksScreen(store, onBack = deps.back, systemBack = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) })
     }
     shellScreen<Dest.GroupRequests> { entry ->
         val teamId = entry.toRoute<Dest.GroupRequests>().teamId
@@ -148,7 +160,7 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
 }
 
 @Composable
-private fun InviteSheetEntry(groups: GroupsStore, teamId: String, entry: NavBackStackEntry, back: () -> Unit) {
+internal fun InviteSheetEntry(groups: GroupsStore, teamId: String, entry: NavBackStackEntry, back: () -> Unit) {
     val store = rememberGroupStore(groups, teamId, ::GroupSettingsStore)
     // 시트 아래 가입 요청 목록(B안) — 그룹장 · 부그룹장이고 승인제이거나 기다리는 요청이 있을 때만 시트가 읽는다.
     val requests = rememberGroupStore(groups, teamId, ::GroupRequestsStore)
@@ -204,6 +216,7 @@ private fun NavGraphBuilder.placeholderEntries(deps: GroupNavDeps) {
     shellScreen<Dest.GroupSettings> { PlaceholderScreen("그룹 설정", OWNER, detail = it.toRoute<Dest.GroupSettings>().teamId) }
     shellScreen<Dest.GroupRequests> { PlaceholderScreen("가입 요청", OWNER, detail = it.toRoute<Dest.GroupRequests>().teamId) }
     shellScreen<Dest.GroupMembers> { PlaceholderScreen("그룹원", OWNER, detail = it.toRoute<Dest.GroupMembers>().teamId) }
+    shellScreen<GroupManageDest.GameBlocks> { PlaceholderScreen("막은 게임", OWNER, detail = it.toRoute<GroupManageDest.GameBlocks>().teamId) }
     dialog<GroupManageDest.Invite> { PlaceholderScreen("그룹 초대", OWNER, detail = it.toRoute<GroupManageDest.Invite>().teamId) }
     dialog<GroupManageDest.Megaphones> { PlaceholderScreen("확성기 내리기", "WP-14 확성기", detail = it.toRoute<GroupManageDest.Megaphones>().teamId) }
 }

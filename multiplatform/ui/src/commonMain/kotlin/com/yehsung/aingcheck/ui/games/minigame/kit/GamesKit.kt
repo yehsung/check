@@ -216,7 +216,7 @@ fun RankBadge(rank: Int, modifier: Modifier = Modifier, usesMedals: Boolean = tr
 }
 
 /**
- * 〔판 14 출시 전 R01〕 폰 순위 숫자(아이폰 `RankBadge` · 순위 탭 PhoneRankNumber 와 같은 값): 메달 원 없이 15/600 고정폭 숫자 ·
+ * 〔판 14 출시 전 R01〕 폰 순위 숫자(아이폰 `RankBadge` · 순위 탭 RankNumber 와 같은 값): 메달 원 없이 15/600 고정폭 숫자 ·
  * 1~3위 `accent` · 그 밖 `label3Text`. [accentTop] 이 거짓이면 모두 `label3Text`(아이폰 usesMedals: false). 자리는 옛 원과 같은 24 칸(줄 구분선 들임 그대로).
  */
 @Composable

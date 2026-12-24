@@ -68,9 +68,47 @@ data class TeamChatRowModel(
     val hiddenByLeader: Boolean = false,
     /** 〔판 16 다음 · 답장〕 답장이면 원글 요약(서버 `reply_to`). 가린 글 자리표 · 지운 글 자리표는 null(자리표만 그린다 — 계약 §2). */
     val replyTo: com.yehsung.aingcheck.core.wire.models.ChatReplyTo? = null,
+    /** 〔판 20〕 아직 서버 줄이 아닌 내 글의 상태(보내는 중 · 보내지 못함). null = 서버가 준 줄. */
+    val outgoing: TeamChatOutgoing.State? = null,
 ) {
+    /** 보내지 못한 글 — 시각 자리에 느낌표 · [다시 보내기], 길게 누르면 [복사] · [지우기]. */
+    val sendFailed: Boolean get() = outgoing == TeamChatOutgoing.State.Failed
+
     /** 얼굴 · 별명을 세우는 줄 — 남의 말 묶음의 첫 말에만(내 말은 언제나 없음). 이어진 말은 얼굴 자리만큼 들여 줄을 맞춘다. */
     val showsSender: Boolean get() = !isMine && startsRun
+}
+
+/**
+ * 〔판 20 · 대표 #d_slXtli4QPfdV〕 누른 순간부터 서버 줄이 올 때까지 방 끝에 서는 내 글. 답을 못 받거나 거절되면 [State.Failed] 로 남는다 — 사라지는 길은
+ * 사람이 지움 · 로그아웃 · 앱을 끔 셋뿐이다. [localID] 는 음수(서버 글 id 와 겹치지 않는다).
+ */
+data class TeamChatOutgoing(
+    val localID: Long,
+    val teamID: String,
+    /** 서버로 보내는 그 글자. */
+    val body: String,
+    val clientMessageID: String,
+    /** 1970 기준 초. 다시 보내면 그때로 바뀐다. */
+    val sentAt: Double,
+    val state: State = State.Queued,
+    val reply: com.yehsung.aingcheck.core.wire.models.ChatReplyTo? = null,
+    val mentions: List<String> = emptyList(),
+    /** 입력칸에서 보낼 때 고른 사람(거절되면 글과 함께 칸으로 되돌린다). null = 이모티콘 — 칸을 건드리지 않는다. */
+    val picked: List<TeamChatPickedMention>? = null,
+    /** 답을 못 받고 끝난 시각 — 실은 들어갔을 수 있어, 10분 안에 똑같이 다시 치면 같은 번호를 쓴다. 서버가 거절한 글은 null. */
+    val unansweredAt: Double? = null,
+    /** 처음 보낼 때 알던 가장 최근 글 id — 그보다 앞선 글은 이 글일 수 없다(방을 나갔다 와도 앞서 보낸 같은 글과 짝짓지 않게). */
+    val afterID: Long = 0,
+) {
+    sealed interface State {
+        /** 앞 글의 답을 기다린다(아직 안 나갔다). 화면은 [Sending] 과 같다. */
+        data object Queued : State
+        data object Sending : State
+        data object Failed : State
+
+        /** 서버가 받았다 — 이보다 나중에 부른 쪽이 오거나 그 줄이 보이면 걷는다. */
+        data class Sent(val messageID: Long?, val serial: Int) : State
+    }
 }
 
 /** 메시지 탭 맨 위 대화방 줄. */
@@ -160,6 +198,36 @@ object TeamChatRules {
      */
     fun sentAt(message: GroupChatMessage): Double? =
         message.createdAt?.let { SwiftISO8601.parse(it)?.timeIntervalSince1970 } ?: message.createdEpochMs?.let { it / 1000.0 }
+
+    /** 〔판 20〕 아직 서버 줄이 아닌 내 글 한 줄(보내는 중 · 보내지 못함). */
+    fun row(item: TeamChatOutgoing, me: String?): TeamChatRowModel = TeamChatRowModel(
+        messageID = item.localID, isMine = true, sender = null, senderName = "", isDeletedSender = false, isHidden = false, body = item.body, photo = null,
+        photoUnshowable = false, createdAt = null, canReport = false, canBlock = false, senderKey = normalizedID(me), sentAt = item.sentAt,
+        replyTo = item.reply, outgoing = item.state,
+    )
+
+    /**
+     * 방의 최근 쪽([incoming] · [startedSerial] 로 띄운 것)을 반영한 뒤 남길 내 글. 서버가 받은 글은 그 줄이 왔거나 더 나중에 띄운 쪽이면 걷고, 답은 못 받았지만
+     * 실은 들어간 글은 **처음 나타난** 내 글(같은 글자 · 10분 안)과 하나씩 짝지어 걷는다(1:1 `MessagesPendingRules.reconcile` 과 같다). 안 나간 글은 짝짓지 않는다.
+     * [known] = 이미 알던 줄 · 다른 글로 확정된 줄의 id.
+     */
+    fun outgoingLeft(
+        outgoing: List<TeamChatOutgoing>, teamID: String, known: Set<Long>, incoming: List<GroupChatMessage>, me: String?, startedSerial: Int,
+    ): List<TeamChatOutgoing> {
+        val claimed = HashSet<Long>()
+        return outgoing.filter { item ->
+            if (item.teamID != teamID || item.state == TeamChatOutgoing.State.Queued) return@filter true
+            val sent = item.state as? TeamChatOutgoing.State.Sent
+            if (sent != null) return@filter startedSerial <= sent.serial && incoming.none { it.messageId == sent.messageID }
+            val twin = incoming.firstOrNull { m ->
+                m.messageId > item.afterID && m.messageId !in known && m.messageId !in claimed && m.body == item.body && m.photo == null &&
+                    normalizedID(m.from?.userId) != null && normalizedID(m.from?.userId) == normalizedID(me) &&
+                    sentAt(m)?.let { kotlin.math.abs(it - item.sentAt) <= com.yehsung.aingcheck.core.stores.messages.MessagesPendingRules.bodyMatchWindowSeconds } == true
+            } ?: return@filter true
+            claimed += twin.messageId
+            false
+        }
+    }
 
     /** id 비교 꼴(앞뒤 공백 · 줄바꿈 걷고 소문자 · 비면 null) — 맥 `GroupChatRuns.normalized`. */
     fun normalizedID(id: String?): String? = id?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }

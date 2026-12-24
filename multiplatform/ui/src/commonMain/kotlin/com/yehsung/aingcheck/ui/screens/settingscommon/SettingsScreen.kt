@@ -1,7 +1,7 @@
 // 원본: Sources/CheckMobileKit/Me/MeSettingsView.swift @ 3bd04bd (공개 설정 · 안전 · 알림 · 화면 모드 · 팀 · 계정 · 처리방침 · 버전)
 //
-// 설정 화면(공용 한 벌 — §8-4 settings-common). 위에서 아래로: 공개 설정 → 안전(차단한 사람) → 알림(플랫폼 자리) → 화면 모드 → 팀(코드·공유) →
-// 계정(이메일 · 로그아웃 · 계정 삭제 행) → 처리방침 → 버전. **이 화면은 계정 삭제를 부르지 않는다** — 행은 삭제 화면을 열기만 한다(소스 계약,
+// 설정 화면(공용 한 벌 — §8-4 settings-common). 폰은 〔판 22〕 첫 화면이 짧다(PhoneSettings.kt). Windows 는 위에서 아래로: 공개 설정 → 안전(차단한 사람) →
+// 화면 모드 → 팀(코드·공유) → 계정(이메일 · 로그아웃 · 계정 삭제 행) → 처리방침 → 버전. **이 화면은 계정 삭제를 부르지 않는다** — 행은 삭제 화면을 열기만 한다(소스 계약,
 // AccountDeletionScreen 만 deleteAccount 를 부른다). 로그아웃은 확인을 한 번 거친다(isConfirmingSignOut — 껍데기가 확인 시트를 띄운다).
 // 플랫폼 몫(알림 절 · 링크 열기 · 공유 시트 · 로그아웃 확인 대화상자)은 인자로 받는다 — Android 껍데기 androidApp …/screens/settings.
 // 〔판 10 · WP-10〕 group(그룹 화면 문)이면 공개 설정 자리에 '순위 공개' — 판마다 '내 그룹 순위에 보이기'(지금 값 승계) · '전체 순위 공개'(처음 꺼짐,
@@ -64,10 +64,8 @@ import com.yehsung.aingcheck.core.stores.me.versionLine
 import com.yehsung.aingcheck.core.stores.me.showsSignedInDevicesMenu
 import com.yehsung.aingcheck.core.stores.me.signedInDeviceCountText
 import com.yehsung.aingcheck.core.wire.models.SignedInDeviceText
-import com.yehsung.aingcheck.core.stores.messages.FocusScheduleText
 import com.yehsung.aingcheck.core.stores.now.WeeklyGoalStore
 import com.yehsung.aingcheck.core.wire.models.WeeklyGoalText
-import com.yehsung.aingcheck.core.stores.messages.MessagesFocusText
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
@@ -101,6 +99,12 @@ interface SettingsActions {
     /** 〔판 16 다음 · A11〕 '시간 정해 두기' 화면을 연다(줄은 서버가 예약을 받을 때만 선다). */
     fun openFocusSchedule() {}
 
+    /** 〔판 22 · 설정 줄이기〕 폰 안쪽 화면 셋 · 초대 시트(그룹 화면의 [초대]와 같은 한 벌). */
+    fun openNotifications() {}
+    fun openRankVisibility() {}
+    fun openAppearance() {}
+    fun openInvite(teamID: String) {}
+
     fun openUrl(url: String)
 
     /** 팀 코드 공유(문장 하나 — MeText.inviteShareMessage). */
@@ -120,6 +124,13 @@ object SettingsTags {
     /** 〔판 10 · WP-17〕 '집중 모드' 스위치. */
     const val FOCUS_MODE = "settings-focus-mode"
 
+    /** 〔판 22〕 폰 첫 화면의 '이름 · 지금 값 ›' 줄. */
+    const val ROW_NOTIFICATIONS = "settings-row-notifications"
+    const val ROW_RANK = "settings-row-rank"
+    const val ROW_BLOCKED = "settings-row-blocked"
+    const val ROW_APPEARANCE = "settings-row-appearance"
+    const val ROW_INVITE = "settings-row-invite"
+
     /** 〔WP-19〕 그룹 절(group) · 코드 칸 · [초대 링크 보내기]. */
     const val GROUP_INVITE = "settings-group-invite"
     const val GROUP_INVITE_CODE = "settings-group-invite-code"
@@ -138,9 +149,6 @@ object SettingsRules {
         loaded || (failed && !isLoading) -> "—"
         else -> MeText.loading
     }
-
-    /** 계정 절 맨 위 이메일(프로필 → 저장된 로그인 이메일). 둘 다 없으면 줄을 만들지 않는다. */
-    fun email(profileEmail: String?, storedEmail: String?): String? = profileEmail ?: storedEmail
 
     /** 계정 삭제 행을 누를 수 있는가 — 로그아웃·삭제가 도는 동안은 잠근다. */
     fun accountDeletionEnabled(isSigningOut: Boolean, isDeletingAccount: Boolean): Boolean = !isSigningOut && !isDeletingAccount
@@ -185,13 +193,17 @@ data class GroupInviteRow(
     val hasGroup: Boolean = false,
 )
 
+/**
+ * 설정. 폰은 자주 쓰는 것만 선 첫 화면([PhoneSettings] — 알림 · 순위 공개 · 화면 모드는 한 단계 안), Windows 는 기능 동결이라 예전 한 화면 그대로.
+ */
 @Composable
 fun SettingsScreen(
     store: MeStore,
     appearance: AppearanceStore,
     actions: SettingsActions,
     modifier: Modifier = Modifier,
-    notifications: (@Composable () -> Unit)? = null,
+    /** 알림 줄의 오른쪽 글(폰 조립만 넘긴다). null 이면 줄이 없다. */
+    notifications: NotificationSettingsModel? = null,
     scrollable: Boolean = true,
     /** 이용약관 줄 · 소속 센터 줄(맥 SettingsLegalLinks · CenterSettingsRow). Android 경로만 켠다 — Windows 는 기능 동결이다. */
     showsTermsRow: Boolean = false,
@@ -199,40 +211,55 @@ fun SettingsScreen(
     /** 〔판 10 · WP-17〕 '집중 모드' 스위치의 주인(메시지 스토어 — 폰 조립만 넘긴다). null 이면 줄이 없다. */
     focus: MessagesStore? = null,
 ) {
-    val colors = AingTheme.colors
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    val phone = !LocalDesktopWording.current
     // 〔WP-19〕 그룹 화면 문 · 내 그룹(소속 센터 줄 · 그룹 절 글자) — 켜는 날 · 소속이 바뀌면 다시 그린다.
     val gate by store.context.serverGate.stateFlow.collectAsState()
     val profile by store.context.sessionStore.profileFlow.collectAsState()
+    val centerRow = SettingsRules.showsCenterRow(showsCenterRow, gate.groupWording, profile?.groups.orEmpty())
     Column(
-        modifier.background(colors.background).then(scroll).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.rowSpacing),
-        verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
+        modifier.background(AingTheme.colors.background).then(scroll).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.rowSpacing),
+        verticalArrangement = Arrangement.spacedBy(if (phone) AingDimens.rowSpacing else AingDimens.space2),
     ) {
-        PrivacySection(store)
-        SafetySection(actions, focus)
-        if (notifications != null) notifications()
-        AppearanceSection(appearance)
-        // 〔B4〕 폰: '근무' 묶음(주간 목표 줄 + 근무 설명 줄 — 지금 탭 근무 단추 아래에서 옮김). Windows 는 지금처럼 주간 목표 절만.
-        if (LocalDesktopWording.current) store.weeklyGoal?.let { WeeklyGoalSection(it, actions) } else WorkSection(store.weeklyGoal, actions)
-        TeamSection(store, actions)
-        AccountSection(store, actions, SettingsRules.showsCenterRow(showsCenterRow, gate.groupWording, profile?.groups.orEmpty()))
-        InsetGroup {
-            GroupRow(divider = if (showsTermsRow) RowDivider.Card else RowDivider.None, onClick = { actions.openUrl(MeText.privacyPolicyURL) }, modifier = Modifier.testTag(SettingsTags.PRIVACY_POLICY)) {
-                ChevronRowContent(MeText.privacyPolicy, trailingIcon = AppIcon.NorthEast)
-            }
-            if (showsTermsRow) {
-                GroupRow(divider = RowDivider.None, onClick = { actions.openUrl(MeText.termsOfServiceURL) }, modifier = Modifier.testTag(SettingsTags.TERMS)) {
-                    ChevronRowContent(MeText.termsOfService, trailingIcon = AppIcon.NorthEast)
-                }
+        if (phone) {
+            PhoneSettings(store, appearance, actions, notifications, focus)
+            // 그룹 화면 문이 닫힌 옛 서버(되돌린 날)에서만 — 팀 코드를 볼 자리가 여기뿐이다.
+            if (!gate.groupWording) TeamSection(store, actions)
+            AccountCard(store, actions, centerRow)
+        } else {
+            PrivacySection(store)
+            SafetySection(actions)
+            AppearanceSection(appearance)
+            store.weeklyGoal?.let { WeeklyGoalSection(it, actions) }
+            TeamSection(store, actions)
+            Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
+                SectionTitle(MeText.accountSection)
+                AccountCard(store, actions, centerRow)
             }
         }
+        LegalCard(actions, showsTermsRow)
         Text(
             store.versionLine,
             style = MaterialTheme.typography.bodySmall,
-            color = colors.label2,
+            color = AingTheme.colors.label2,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = AingDimens.space4, bottom = AingDimens.space6).testTag(SettingsTags.VERSION),
         )
+    }
+}
+
+/** 이용약관 → 개인정보 처리방침(아이폰과 같은 차례). */
+@Composable
+private fun LegalCard(actions: SettingsActions, showsTermsRow: Boolean) {
+    InsetGroup {
+        if (showsTermsRow) {
+            GroupRow(onClick = { actions.openUrl(MeText.termsOfServiceURL) }, modifier = Modifier.testTag(SettingsTags.TERMS)) {
+                ChevronRowContent(MeText.termsOfService, trailingIcon = AppIcon.NorthEast)
+            }
+        }
+        GroupRow(divider = RowDivider.None, onClick = { actions.openUrl(MeText.privacyPolicyURL) }, modifier = Modifier.testTag(SettingsTags.PRIVACY_POLICY)) {
+            ChevronRowContent(MeText.privacyPolicy, trailingIcon = AppIcon.NorthEast)
+        }
     }
 }
 
@@ -246,56 +273,71 @@ private fun PrivacySection(store: MeStore) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
         SectionTitle(MeText.privacySection)
-        InsetGroup {
-            GroupRow(minHeight = AingDimens.rowHeightTwoLine) {
-                ToggleRow(MeText.tokenPublicTitle, MeText.tokenPublicDetail, store.tokenUsagePublic, store.tokenUsagePublicLoaded, onCheckedChange = store::setTokenUsagePublic)
-            }
-            val tail = store.privacyLoadFailed || store.settingsNotice != null
-            GroupRow(divider = if (tail) RowDivider.Card else RowDivider.None, minHeight = AingDimens.rowHeightTwoLine) {
-                ToggleRow(MeText.miniGamePublicTitle, MeText.miniGamePublicDetail, store.miniGamePublic, store.miniGamePublicLoaded, onCheckedChange = store::setMiniGamePublic)
-            }
-            if (store.privacyLoadFailed) {
-                GroupRow(divider = if (store.settingsNotice != null) RowDivider.Card else RowDivider.None) {
-                    LoadFailureRow(MeText.privacyLoadFailed, MeText.retry, isRetrying = store.isLoadingSettings) { store.retrySettings() }
-                }
-            }
-            store.settingsNotice?.let { GroupRow(divider = RowDivider.None) { InlineNotice(it, NoticeKind.Error) } }
+        LegacyPrivacyCard(store)
+    }
+}
+
+/** 그룹 화면을 안 쓰는 사람의 공개 스위치 둘(폰은 '순위 공개' 안쪽 화면에 선다). */
+@Composable
+internal fun LegacyPrivacyCard(store: MeStore) {
+    InsetGroup {
+        GroupRow(minHeight = AingDimens.rowHeightTwoLine) {
+            ToggleRow(MeText.tokenPublicTitle, MeText.tokenPublicDetail, store.tokenUsagePublic, store.tokenUsagePublicLoaded, onCheckedChange = store::setTokenUsagePublic)
         }
+        val tail = store.privacyLoadFailed || store.settingsNotice != null
+        GroupRow(divider = if (tail) RowDivider.Card else RowDivider.None, minHeight = AingDimens.rowHeightTwoLine) {
+            ToggleRow(MeText.miniGamePublicTitle, MeText.miniGamePublicDetail, store.miniGamePublic, store.miniGamePublicLoaded, onCheckedChange = store::setMiniGamePublic)
+        }
+        if (store.privacyLoadFailed) {
+            GroupRow(divider = if (store.settingsNotice != null) RowDivider.Card else RowDivider.None) {
+                LoadFailureRow(MeText.privacyLoadFailed, MeText.retry, isRetrying = store.isLoadingSettings) { store.retrySettings() }
+            }
+        }
+        store.settingsNotice?.let { GroupRow(divider = RowDivider.None) { InlineNotice(it, NoticeKind.Error) } }
     }
 }
 
 /** 〔판 10〕 순위 공개 절(group): 판마다 둘 + 대결 한 쌍. 값을 모르면 끈 채 잠근다(지어내지 않는다). */
 @Composable
 private fun RankSwitchesSection(store: MeStore) {
-    val showsGlobal = store.showsGlobalRankSwitches
-    val switches = store.rankSwitches
     Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
         SectionTitle(MeText.rankSection)
-        RankBoardGroup(store, MeText.rankTokenHeader, RankBoardKind.token, MeText.rankTokenGroupDetail, MeText.rankGlobalDetail, showsGroup = true, showsGlobal)
-        RankBoardGroup(store, MeText.rankMiniGameHeader, RankBoardKind.minigame, MeText.rankMiniGameGroupDetail, MeText.rankMiniGameGlobalDetail, showsGroup = true, showsGlobal)
-        if (store.showsDuelGroupSwitch || showsGlobal) {
-            RankBoardGroup(store, MeText.rankDuelHeader, RankBoardKind.duel, MeText.rankDuelGroupDetail, MeText.rankGlobalDetail, store.showsDuelGroupSwitch, showsGlobal)
-        }
-        val failures = buildList {
-            if (store.privacyLoadFailed) add(MeText.privacyLoadFailed)
-            if (switches?.loadFailed == true && switches.rank == null) add(MeText.rankSwitchesLoadFailed)
-        }
-        val notices = listOfNotNull(store.settingsNotice, switches?.notice)
-        if (failures.isNotEmpty() || notices.isNotEmpty()) {
-            InsetGroup {
-                failures.forEachIndexed { index, text ->
-                    val last = index == failures.lastIndex && notices.isEmpty()
-                    GroupRow(divider = if (last) RowDivider.None else RowDivider.Card) {
-                        LoadFailureRow(text, MeText.retry, isRetrying = store.isLoadingSettings || switches?.isLoading == true) {
-                            store.retrySettings()
-                            switches?.refreshIfStale()
-                        }
-                    }
-                }
-                notices.forEachIndexed { index, text ->
-                    GroupRow(divider = if (index == notices.lastIndex) RowDivider.None else RowDivider.Card) { InlineNotice(text, NoticeKind.Error) }
+        RankBoardGroups(store)
+        RankProblems(store)
+    }
+}
+
+/** 여섯 줄(판마다 '내 그룹 순위에 보이기' · '전체 순위 공개'). 폰은 글자를 크게 쓰는 사람에게만 — 표가 깨지는 크기다. */
+@Composable
+internal fun RankBoardGroups(store: MeStore) {
+    val showsGlobal = store.showsGlobalRankSwitches
+    RankBoardGroup(store, MeText.rankTokenHeader, RankBoardKind.token, MeText.rankTokenGroupDetail, MeText.rankGlobalDetail, showsGroup = true, showsGlobal)
+    RankBoardGroup(store, MeText.rankMiniGameHeader, RankBoardKind.minigame, MeText.rankMiniGameGroupDetail, MeText.rankMiniGameGlobalDetail, showsGroup = true, showsGlobal)
+    RankBoardGroup(store, MeText.rankDuelHeader, RankBoardKind.duel, MeText.rankDuelGroupDetail, MeText.rankGlobalDetail, store.showsDuelGroupSwitch, showsGlobal)
+}
+
+/** 못 읽음 + [다시 시도] · 저장 실패 한 줄. 말할 것이 없으면 아무것도 없다. */
+@Composable
+internal fun RankProblems(store: MeStore) {
+    val switches = store.rankSwitches
+    val failures = buildList {
+        if (store.privacyLoadFailed) add(MeText.privacyLoadFailed)
+        if (switches?.loadFailed == true && switches.rank == null) add(MeText.rankSwitchesLoadFailed)
+    }
+    val notices = listOfNotNull(store.settingsNotice, switches?.notice)
+    if (failures.isEmpty() && notices.isEmpty()) return
+    InsetGroup {
+        failures.forEachIndexed { index, text ->
+            val last = index == failures.lastIndex && notices.isEmpty()
+            GroupRow(divider = if (last) RowDivider.None else RowDivider.Card) {
+                LoadFailureRow(text, MeText.retry, isRetrying = store.isLoadingSettings || switches?.isLoading == true) {
+                    store.retrySettings()
+                    switches?.refreshIfStale()
                 }
             }
+        }
+        notices.forEachIndexed { index, text ->
+            GroupRow(divider = if (index == notices.lastIndex) RowDivider.None else RowDivider.Card) { InlineNotice(text, NoticeKind.Error) }
         }
     }
 }
@@ -337,40 +379,11 @@ private fun RankBoardGroup(
     }
 }
 
-/**
- * 안전: 차단한 사람(되돌리는 자리는 여기 하나 — 목록과 해제는 메시지 스토어가 쥔다).
- * 〔판 10 · WP-17〕 [focus] 가 있고 이 폰에서 끌 수 있으면 맨 위 '집중 모드' 스위치(값을 모르면 끈 채 잠근다 — 지어내지 않는다 · 저장 중에도 잠근다).
- */
+/** 안전: 차단한 사람(되돌리는 자리는 여기 하나 — 목록과 해제는 메시지 스토어가 쥔다). */
 @Composable
-private fun SafetySection(actions: SettingsActions, focus: MessagesStore?) {
+private fun SafetySection(actions: SettingsActions) {
     Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
         SectionTitle(MeText.safetySection)
-        if (focus != null && focus.showsFocusModeSwitch) {
-            InsetGroup {
-                val value = focus.myFocusMode
-                val notice = focus.focusModeNotice
-                // 〔A11〕 서버가 예약을 받으면 바로 아래 '시간 정해 두기' 줄 · 예약으로 켜져 있으면 설명 자리가 '정한 시간이라 7:00까지 켜져 있어요'.
-                val showsSchedule = focus.focusScheduleAvailable == true
-                GroupRow(divider = if (notice != null || showsSchedule) RowDivider.Card else RowDivider.None, minHeight = AingDimens.rowHeightTwoLine) {
-                    ToggleRow(
-                        MessagesFocusText.settingsTitle, focus.focusScheduleDetail() ?: MessagesFocusText.settingsDetail, value == true,
-                        value != null && !focus.isSavingFocusMode,
-                        onCheckedChange = { focus.setMyFocusMode(it) },
-                        modifier = Modifier.testTag(SettingsTags.FOCUS_MODE),
-                    )
-                }
-                if (showsSchedule) {
-                    GroupRow(
-                        divider = if (notice != null) RowDivider.Card else RowDivider.None,
-                        onClick = actions::openFocusSchedule,
-                        modifier = Modifier.testTag(FocusScheduleTags.ROW),
-                    ) {
-                        ChevronRowContent(FocusScheduleText.row, FocusScheduleText.summary(focus.focusSchedule))
-                    }
-                }
-                notice?.let { GroupRow(divider = RowDivider.None) { InlineNotice(it, NoticeKind.Error) } }
-            }
-        }
         InsetGroup {
             GroupRow(divider = RowDivider.None, onClick = actions::openBlockedPeople) {
                 ChevronRowContent(BlockReportText.blockedListTitle, BlockReportText.blockedListMenuDetail)
@@ -382,9 +395,17 @@ private fun SafetySection(actions: SettingsActions, focus: MessagesStore?) {
 /** 화면 모드: 다크(기본) · 라이트 · 시스템 — 고른 행에 체크. 행 전체가 누름 영역(44 이상). */
 @Composable
 private fun AppearanceSection(appearance: AppearanceStore) {
-    val colors = AingTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
         SectionTitle(AppearanceText.section)
+        AppearanceChoices(appearance)
+    }
+}
+
+/** 세 줄 + 위젯 한 줄. */
+@Composable
+internal fun AppearanceChoices(appearance: AppearanceStore) {
+    val colors = AingTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
         InsetGroup {
             AppearanceText.modes.forEachIndexed { index, mode ->
                 val selected = appearance.mode == mode
@@ -498,25 +519,12 @@ private fun WeeklyGoalSection(goal: WeeklyGoalStore, actions: SettingsActions) {
 }
 
 /**
- * 〔B4 · 대표 #d_4ipI2nzxoLHP〕 폰 설정 '근무' 묶음: 머리 '근무' → (서버 스위치가 켜졌으면) '내 주간 목표 · 주 30시간 ›' → 설명 줄 둘(type13 label2).
- * 설명 줄은 지금 탭 근무 단추 아래에 있던 폰 · 맥 · PC 근무 안내다(두 폰 같은 자리 · 같은 글).
+ * 〔B4 · 대표 #d_4ipI2nzxoLHP〕 폰 · 맥 · PC 근무 설명 두 줄. 〔판 22〕 자리는 '내 주간 목표' 안쪽 맨 아래 — 그 줄이 없으면(서버 스위치) 설정 첫 화면.
  */
 @Composable
-private fun WorkSection(goal: WeeklyGoalStore?, actions: SettingsActions) {
-    val colors = AingTheme.colors
-    goal?.let { LaunchedEffect(it) { it.settingsDidAppear() } }
-    Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-        SectionTitle(NowText.settingsWorkSection)
-        if (goal?.showsSettingsRow == true) {
-            InsetGroup {
-                GroupRow(divider = RowDivider.None, onClick = actions::openWeeklyGoal, modifier = Modifier.testTag(WeeklyGoalTags.ROW)) {
-                    ChevronRowContent(WeeklyGoalText.rowTitle, goal.rowValue)
-                }
-            }
-        }
-        Column(Modifier.padding(horizontal = 4.dp).testTag(SettingsTags.WORK_FOOTER), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (line in NowText.settingsWorkFooter) Text(line, style = AingType.type13, color = colors.label2)
-        }
+internal fun WorkNotes(modifier: Modifier = Modifier) {
+    Column(modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).testTag(SettingsTags.WORK_FOOTER), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (line in NowText.settingsWorkFooter) Text(line, style = AingType.type13, color = AingTheme.colors.label2)
     }
 }
 
@@ -544,53 +552,50 @@ private fun CenterRow(store: MeStore) {
 
 /** 계정: 이메일 · [로그아웃](확인 대화상자) · 계정 삭제 행(글자만 빨강 — 로그아웃보다 한 단 낮은 무게, 시트만 연다). */
 @Composable
-private fun AccountSection(store: MeStore, actions: SettingsActions, showsCenterRow: Boolean) {
+private fun AccountCard(store: MeStore, actions: SettingsActions, showsCenterRow: Boolean) {
     val colors = AingTheme.colors
     val session = store.context.sessionStore
-    Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-        SectionTitle(MeText.accountSection)
-        InsetGroup {
-            SettingsRules.email(session.profile?.email, session.storedEmail)?.let { email ->
-                GroupRow { Text(email, style = MaterialTheme.typography.bodyMedium, color = colors.label2) }
+    InsetGroup {
+        session.accountEmail?.let { email ->
+            GroupRow { Text(email, style = MaterialTheme.typography.bodyMedium, color = colors.label2) }
+        }
+        if (showsCenterRow) CenterRow(store)
+        // 〔판 14 · A45〕 목록을 한 번이라도 받았고 서버에 함수가 있을 때만(되돌린 서버 · 망 실패면 숨김).
+        if (store.showsSignedInDevicesMenu) {
+            GroupRow(onClick = actions::openSignedInDevices, modifier = Modifier.testTag(SignedInDevicesTags.MENU_ROW)) {
+                ChevronRowContent(SignedInDeviceText.menuTitle, store.signedInDeviceCountText)
             }
-            if (showsCenterRow) CenterRow(store)
-            // 〔판 14 · A45〕 목록을 한 번이라도 받았고 서버에 함수가 있을 때만(되돌린 서버 · 망 실패면 숨김).
-            if (store.showsSignedInDevicesMenu) {
-                GroupRow(onClick = actions::openSignedInDevices, modifier = Modifier.testTag(SignedInDevicesTags.MENU_ROW)) {
-                    ChevronRowContent(SignedInDeviceText.menuTitle, store.signedInDeviceCountText)
-                }
-            }
-            if (LocalPhoneDesign.current) {
-                // 〔새 디자인 4단계 · §7〕 폰: 로그아웃 = 계정 칸 안 빨간 글 줄(type16 danger · 왼쪽 정렬 — 옛 토널 단추). 누르면 같은 확인 시트 ·
-                // 도는 동안 '로그아웃 중' + 도는 표시 · 누름 막음. 계정 삭제 줄(빨간 글 + ›) 바로 위. 꼬리표 그대로. Windows 는 옛 단추.
-                val signingOut = store.isSigningOut
-                GroupRow(
-                    onClick = if (signingOut) null else actions::confirmSignOut,
-                    modifier = Modifier.testTag(SettingsTags.SIGN_OUT).semantics {
-                        role = Role.Button
-                        if (signingOut) disabled()
-                    },
-                ) {
-                    if (signingOut) CircularProgressIndicator(Modifier.size(16.dp), color = colors.danger, strokeWidth = 2.dp)
-                    Text(if (signingOut) MeText.signingOut else MeText.signOut, style = AingType.type16, color = colors.danger, modifier = Modifier.weight(1f))
-                }
-            } else {
-                GroupRow {
-                    FilledTonalButton(
-                        onClick = actions::confirmSignOut,
-                        enabled = !store.isSigningOut,
-                        modifier = Modifier.fillMaxWidth().testTag(SettingsTags.SIGN_OUT),
-                    ) { Text(if (store.isSigningOut) MeText.signingOut else MeText.signOut, color = colors.danger) }
-                }
-            }
-            val enabled = SettingsRules.accountDeletionEnabled(store.isSigningOut, store.isDeletingAccount)
+        }
+        if (LocalPhoneDesign.current) {
+            // 〔새 디자인 4단계 · §7〕 폰: 로그아웃 = 계정 칸 안 빨간 글 줄(type16 danger · 왼쪽 정렬 — 옛 토널 단추). 누르면 같은 확인 시트 ·
+            // 도는 동안 '로그아웃 중' + 도는 표시 · 누름 막음. 계정 삭제 줄(빨간 글 + ›) 바로 위. 꼬리표 그대로. Windows 는 옛 단추.
+            val signingOut = store.isSigningOut
             GroupRow(
-                divider = RowDivider.None,
-                onClick = if (enabled) actions::openAccountDeletion else null,
-                modifier = Modifier.testTag(SettingsTags.ACCOUNT_DELETION_ROW),
+                onClick = if (signingOut) null else actions::confirmSignOut,
+                modifier = Modifier.testTag(SettingsTags.SIGN_OUT).semantics {
+                    role = Role.Button
+                    if (signingOut) disabled()
+                },
             ) {
-                ChevronRowContent(MeText.deleteAccount, titleColor = if (enabled) colors.danger else colors.label3Text)
+                if (signingOut) CircularProgressIndicator(Modifier.size(16.dp), color = colors.danger, strokeWidth = 2.dp)
+                Text(if (signingOut) MeText.signingOut else MeText.signOut, style = AingType.type16, color = colors.danger, modifier = Modifier.weight(1f))
             }
+        } else {
+            GroupRow {
+                FilledTonalButton(
+                    onClick = actions::confirmSignOut,
+                    enabled = !store.isSigningOut,
+                    modifier = Modifier.fillMaxWidth().testTag(SettingsTags.SIGN_OUT),
+                ) { Text(if (store.isSigningOut) MeText.signingOut else MeText.signOut, color = colors.danger) }
+            }
+        }
+        val enabled = SettingsRules.accountDeletionEnabled(store.isSigningOut, store.isDeletingAccount)
+        GroupRow(
+            divider = RowDivider.None,
+            onClick = if (enabled) actions::openAccountDeletion else null,
+            modifier = Modifier.testTag(SettingsTags.ACCOUNT_DELETION_ROW),
+        ) {
+            ChevronRowContent(MeText.deleteAccount, titleColor = if (enabled) colors.danger else colors.label3Text)
         }
     }
 }

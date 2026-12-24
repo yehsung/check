@@ -1,6 +1,7 @@
 // 원본: Sources/CheckCore/TetrisDuelStore.swift:426-1602(스토어) @ 1b8260d · 한 판 한 기기(머리말 ⑩) @ 75c31cd2
 package com.yehsung.aingcheck.core.stores.tetris
 
+import com.yehsung.aingcheck.core.session.outlivingTheScreen
 import com.yehsung.aingcheck.core.stores.games.resolveNotice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -260,12 +261,16 @@ class TetrisDuelStore(
     /** 보낸 신청(부분 유니크 인덱스로 한 사람당 하나뿐이다). */
     var outgoing: TetrisDuelInvite? by mutableStateOf(null)
 
+    /** 결과가 뜬 뒤 1초 잠금([다시 신청] — `games/DuelRematch.kt`). */
+    val resultLock: com.yehsung.aingcheck.core.stores.games.DuelResultLock = com.yehsung.aingcheck.core.stores.games.DuelResultLock()
+
     private val matchState = mutableStateOf<TetrisDuelMatchState?>(null)
     var match: TetrisDuelMatchState?
         get() = matchState.value
         set(value) {
             val old = matchState.value
             matchState.value = value
+            resultLock.note(value?.id, value?.isFinished == true, elsewhere = playingElsewhere)
             matchTransitionLine(old, value)?.let { logNotice(it) }
             // 내 판이 섰으면(끝난 판 포함) 관전은 내려간다. 세대를 올려 나가 있던 관전 응답도 함께 버린다.
             // INV-TetrisDuelStore-6dba3deb 이식: 바깥에 알리기(`onMatchFinished`)보다 **먼저** 둔다 — 그 콜백은 조회를 띄우므로,
@@ -295,7 +300,14 @@ class TetrisDuelStore(
      * 진행 중인 내 판을 **같은 계정의 다른 기기**가 두고 있다(머리말 ⑩). 이 기기에는 구동기·판 루프·보고가 없다.
      * 화면은 판 대신 [TetrisDuelNoticeText.otherDevice] 를 그린다. 판이 끝나거나 내려가면 false.
      */
-    var playingElsewhere: Boolean by mutableStateOf(false)
+    private val playingElsewhereState = mutableStateOf(false)
+    var playingElsewhere: Boolean
+        get() = playingElsewhereState.value
+        set(value) {
+            playingElsewhereState.value = value
+            // 끝난 뒤에는 이 깃발이 내려간다 — 다른 기기에서 둔 판이었음은 잠금이 기억한다([다시 신청]을 세우지 않게).
+            if (value) match?.takeIf { !it.isFinished }?.let { resultLock.notePlayedElsewhere(it.id) }
+        }
 
     // 순위(로직은 TetrisDuelStoreGame.kt 의 순위 절).
     /** **순위 적재의 주 스위치. 기본 false.** 공용 스토어라 그리지도 않는 기기가 순위를 당기지 않게 한다. */
@@ -483,6 +495,7 @@ class TetrisDuelStore(
     private var stateInFlight = false
     private var stateAgain = false
     private var lobbyInFlight = false
+    private var lobbyAgain = false
     internal var rankingInFlight = false
 
     /** 서버가 말한 내 진행 중 대결 id. */
@@ -593,26 +606,34 @@ class TetrisDuelStore(
     // MARK: - 조회
 
     suspend fun refreshLobby() {
-        if (host?.session == null || lobbyInFlight) return
+        if (host?.session == null) return
+        // 〔판 22〕 도는 중 온 부름(신호)은 끝난 뒤 한 번 더 — 그냥 돌아가면 판이 끝난 직후의 [다시 신청]이 다음 계기까지 안 보인다(뒤집기와 같은 꼴).
+        if (lobbyInFlight) {
+            lobbyAgain = true
+            return
+        }
         lobbyInFlight = true
         val generation = resetGeneration
         try {
-            lastLobbyRequestAt = clock()
-            lobbyRequestOutgoingRevision = outgoingRevision
-            val result = perform { service, token -> service.tetrisLobby(token) } ?: return
-            when (result) {
-                is DuelCall.Success -> applyLobby(result.value)
-                is DuelCall.Failure -> {
-                    if (isSchemaMissing(result.error)) {
-                        logNotice("lobby unavailable — tetris functions missing on server")
-                        noteServerMissing()
-                    } else {
-                        logNotice("lobby request failed")
+            do {
+                lobbyAgain = false
+                lastLobbyRequestAt = clock()
+                lobbyRequestOutgoingRevision = outgoingRevision
+                val result = perform { service, token -> service.tetrisLobby(token) } ?: return
+                when (result) {
+                    is DuelCall.Success -> applyLobby(result.value)
+                    is DuelCall.Failure -> {
+                        if (isSchemaMissing(result.error)) {
+                            logNotice("lobby unavailable — tetris functions missing on server")
+                            noteServerMissing()
+                        } else {
+                            logNotice("lobby request failed")
+                        }
+                        // 빈 목록을 "대결할 사람이 없다" 로 믿게 하지 않는다.
+                        if (!lobbyLoadFailed) lobbyLoadFailed = true
                     }
-                    // 빈 목록을 "대결할 사람이 없다" 로 믿게 하지 않는다.
-                    if (!lobbyLoadFailed) lobbyLoadFailed = true
                 }
-            }
+            } while (lobbyAgain && generation == resetGeneration)
         } finally {
             if (generation == resetGeneration) lobbyInFlight = false
         }
@@ -720,40 +741,46 @@ class TetrisDuelStore(
         }
         stateInFlight = true
         val generation = resetGeneration
-        var nextID: String? = requested
-        while (nextID != null) {
-            val id: String = nextID
-            nextID = null
-            stateInFlightID = id
-            do {
-                stateAgain = false
-                lastStateRequestAt = clock()
-                if (outgoing?.id == id) lastOutgoingRequestAt = lastStateRequestAt
-                val result = perform { service, token -> service.tetrisState(token, id) }
-                if (generation != resetGeneration) return
-                when (result) {
-                    is DuelCall.Success -> {
-                        val response = result.value
-                        noteServerNow(response.serverNowMs)
-                        when (response.status) {
-                            TetrisRPCStatus.ok -> response.state?.let { applyState(it, uptime()) }
-                            TetrisRPCStatus.notFound -> dropMatchOrInvite(id)
-                            TetrisRPCStatus.unsupportedClient -> noteUpdateRequired()
-                            else -> logNotice("state refused status=${response.status.rawValue}")
+        try {
+            var nextID: String? = requested
+            while (nextID != null) {
+                val id: String = nextID
+                nextID = null
+                stateInFlightID = id
+                do {
+                    stateAgain = false
+                    lastStateRequestAt = clock()
+                    if (outgoing?.id == id) lastOutgoingRequestAt = lastStateRequestAt
+                    val result = perform { service, token -> service.tetrisState(token, id) }
+                    if (generation != resetGeneration) return
+                    when (result) {
+                        is DuelCall.Success -> {
+                            val response = result.value
+                            noteServerNow(response.serverNowMs)
+                            when (response.status) {
+                                TetrisRPCStatus.ok -> response.state?.let { applyState(it, uptime()) }
+                                TetrisRPCStatus.notFound -> dropMatchOrInvite(id)
+                                TetrisRPCStatus.unsupportedClient -> noteUpdateRequired()
+                                else -> logNotice("state refused status=${response.status.rawValue}")
+                            }
                         }
+                        is DuelCall.Failure -> if (isSchemaMissing(result.error)) noteServerMissing()
+                        null -> Unit
                     }
-                    is DuelCall.Failure -> if (isSchemaMissing(result.error)) noteServerMissing()
-                    null -> Unit
+                } while (stateAgain)
+                val pending = pendingStateID
+                if (pending != null) {
+                    pendingStateID = null
+                    nextID = pending
                 }
-            } while (stateAgain)
-            val pending = pendingStateID
-            if (pending != null) {
-                pendingStateID = null
-                nextID = pending
+            }
+        } finally {
+            // 취소로 끝나도 깃발을 내린다 — 남으면 그 뒤 조회가 모두 합쳐지기만 한다(로그아웃이 끼었으면 새 세대의 깃발이라 두고 간다).
+            if (generation == resetGeneration) {
+                stateInFlightID = null
+                stateInFlight = false
             }
         }
-        stateInFlightID = null
-        stateInFlight = false
     }
 
     enum class StateApplyOutcome { applied, ignored }
@@ -949,8 +976,9 @@ class TetrisDuelStore(
     /**
      * 신청. 판돈은 **고른 값을 그대로** 받는다 — 판돈 창은 처음에 아무것도 안 고른 채로 열린다(체스와 같다).
      * G §8-17 #1: [duelsEnabled] 가 꺼진 빌드는 요청을 내지 않는다(서버 변경 없이 클라 빌드로만 가른다).
+     * [peerHint] 는 [다시 신청]이 넘긴다(사람 목록이 비어 있어도 이름이 서게).
      */
-    suspend fun challenge(userID: String, stake: TetrisDuelStake) {
+    suspend fun challenge(userID: String, stake: TetrisDuelStake, peerHint: TetrisDuelUser? = null) {
         if (!duelsEnabled) return
         if (isBusy || host?.session == null) return
         val target = userID.lowercase()
@@ -972,7 +1000,7 @@ class TetrisDuelStore(
                             val id = response.matchId?.lowercase() ?: return
                             // 이 기기가 신청을 보냈다 — 수락되면 이 기기가 둔다(머리말 ⑩ · 옛 서버에서도 가르는 근거).
                             noteOwnsMatch(id)
-                            val peer = users.firstOrNull { it.id == target } ?: TetrisDuelUser(
+                            val peer = users.firstOrNull { it.id == target } ?: peerHint ?: TetrisDuelUser(
                                 id = target, displayName = "", avatarURL = null, characterID = null,
                                 isWorking = false, isCapable = true, inMatch = false,
                             )
@@ -1080,8 +1108,11 @@ class TetrisDuelStore(
         }
     }
 
-    /** 기권(확인은 화면이 받는다). 카운트다운·준비 중에도 된다. 서버가 상대 승 `resign` 으로 정산한다. */
-    suspend fun resign() {
+    /** 기권(확인은 화면이 받는다). 카운트다운·준비 중에도 된다. 서버가 상대 승 `resign` 으로 정산한다.
+     * 〔판 20〕 판 화면의 범위에서 부르므로 끝까지 돌린다 — 누르고 바로 다른 탭으로 가면 기권이 안 갔다. 도는 동안 [isBusy] 라 두 번 가지 않는다. */
+    suspend fun resign() = outlivingTheScreen { sendResign() }
+
+    private suspend fun sendResign() {
         val current = match
         if (isBusy || current == null || current.isFinished || host?.session == null) return
         val id = current.id
@@ -1138,7 +1169,9 @@ class TetrisDuelStore(
 
     fun requestSync() {
         if (host?.session == null) return
-        if (syncJob != null) {
+        // 〔판 22〕 끝난 일은 도는 중이 아니다. 앱 범위(Main.immediate)에서 도는 조회에 합쳐진 신호는 멈춤 없이 끝나 이 칸에 끝난 Job 이 남고,
+        // `!= null` 로 물으면 그 뒤 신호(받은 신청 · 상대 수)가 로그아웃 전까지 모두 버려진다(손가락 시험에서 오목 네 번 가운데 네 번).
+        if (syncJob?.isActive == true) {
             syncPendingTrailing = true
             return
         }
@@ -1149,7 +1182,7 @@ class TetrisDuelStore(
                 syncPendingTrailing = false
                 syncOnce()
             } while (syncPendingTrailing && generation == resetGeneration)
-            if (generation == resetGeneration) syncJob = null
+            if (generation == resetGeneration && syncJob === coroutineContext[Job]) syncJob = null
         }
     }
 
@@ -1210,6 +1243,14 @@ class TetrisDuelStore(
     }
 
     /**
+     * 〔판 22〕 폴링 한 걸음의 조회를 **폴링 작업의 취소 밖에서** 돌리고 끝날 때까지 기다린다(뒤집기 `ReversiStore.outsidePolling` 과 같은 꼴). 화면을 떠나는 순간
+     * `stopPolling` 의 취소가 날던 조회에 닿으면 '도는 중' 깃발이 선 채 남아, 그 뒤 모든 조회가 합쳐지기만 하고 상대 수 · 신청을 로그아웃 전까지 못 받는다.
+     */
+    private suspend fun outsidePolling(body: suspend () -> Unit) {
+        scope.launch { body() }.join()
+    }
+
+    /**
      * 안전망 한 걸음. **창이 안 보이면 아무것도 하지 않는다.**
      *  · 보낸 신청이 있으면 5초마다 그 판의 상태(수락·거절·만료를 한 조회가 다 말한다)
      *  · 로비를 보고 있으면 30초마다 목록 · 순위는 60초(주 스위치)
@@ -1219,11 +1260,11 @@ class TetrisDuelStore(
         if (!isWindowVisible || isWindowOccluded || host?.session == null) return
         val sent = outgoing
         if (sent != null && now.timeIntervalSince(lastOutgoingRequestAt) >= outgoingPollSeconds) {
-            refreshMatch(sent.id)
+            outsidePolling { refreshMatch(sent.id) }
         }
         if (!isWindowVisible) return
         if (phase == TetrisDuelPhase.lobby && now.timeIntervalSince(lastLobbyRequestAt) >= lobbyPollSeconds) {
-            refreshLobby()
+            outsidePolling { refreshLobby() }
         }
         if (!isWindowVisible) return
         // 관전 중이면 이 걸음은 관전이 가져간다(순위는 돌리지 않는다 — 돌아올 때 로비가 한 번 읽는다).
@@ -1253,6 +1294,7 @@ class TetrisDuelStore(
         stateInFlight = false
         stateAgain = false
         lobbyInFlight = false
+        lobbyAgain = false
         rankingInFlight = false
         stateInFlightID = null
         pendingStateID = null

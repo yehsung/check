@@ -2,6 +2,10 @@
 // 인계: .claude/mobile-design-1207/handoff/behavior-1208.md B4 — 폰 설정에 '근무' 머리 + 설명 줄 둘 · Windows(데스크톱 글)는 지금처럼 없음.
 package com.yehsung.aingcheck.ui.screens.settingscommon
 
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -9,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.now.NowText
@@ -27,20 +30,21 @@ class SettingsWorkSectionDesktopTest {
         System.setProperty("java.awt.headless", "true")
     }
 
+    /** 폰: '내 주간 목표' 줄이 없으면 첫 화면에, 있으면 그 줄 안쪽 맨 아래에 — 둘 중 한 곳에는 꼭 있다. */
     @Test
-    fun phoneSettingsCarryTheWorkCaptionsMovedFromTheNowTab() {
-        val store = ScreenScenes.me(settings = true)
-        runComposeUiTest {
-            setContent {
-                ScreenScene(false, art, Modifier) {
-                    Box(Modifier.size(380.dp, 2400.dp)) { SettingsScreen(store, AppearanceStore(ScreenMemoryPrefs()), NoSettingsActions, scrollable = true) }
-                }
-            }
+    fun phoneShowsTheWorkNotesInExactlyOnePlace() {
+        val without = ScreenScenes.me(settings = true)
+        val with = ScreenScenes.me(settings = true, weeklyGoal = ScreenScenes.A48_ON_30)
+        val goal = checkNotNull(with.weeklyGoal)
+        fun notes(expected: Int, content: @Composable () -> Unit) = runComposeUiTest {
+            setContent { ScreenScene(false, art, Modifier) { Box(Modifier.size(380.dp, 2400.dp)) { content() } } }
             waitForIdle()
-            onNodeWithTag(SettingsTags.WORK_FOOTER).performScrollTo()
-            onNodeWithText(NowText.settingsWorkSection).assertExists()
-            for (line in NowText.settingsWorkFooter) onNodeWithText(line).assertExists()
+            onAllNodesWithTag(SettingsTags.WORK_FOOTER).assertCountEquals(expected)
+            for (line in NowText.settingsWorkFooter) onAllNodesWithText(line).assertCountEquals(expected)
         }
+        notes(1) { SettingsScreen(without, AppearanceStore(ScreenMemoryPrefs()), NoSettingsActions) }
+        notes(0) { SettingsScreen(with, AppearanceStore(ScreenMemoryPrefs()), NoSettingsActions) }
+        notes(1) { WeeklyGoalScreen(goal) }
     }
 
     @Test

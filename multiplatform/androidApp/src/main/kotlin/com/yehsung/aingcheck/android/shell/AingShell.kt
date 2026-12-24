@@ -8,6 +8,13 @@
 //   (로그인 · 가입 단추 · 계정 삭제 재로그인이 NavGraph 를 고치지 않고 같은 스토어를 받는다).
 package com.yehsung.aingcheck.android.shell
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.yehsung.aingcheck.core.stores.crossy.CrossyDuelPhase
+import com.yehsung.aingcheck.core.stores.mahjong.GamesMahjongScreenRule
+import com.yehsung.aingcheck.core.stores.yut.YutScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import com.yehsung.aingcheck.android.nav.AppScreens
 import com.yehsung.aingcheck.android.nav.Dest
@@ -212,7 +219,13 @@ private fun AssembledShell(
         // 〔새 디자인 4단계 · 로그인 · 공통 상태 · 설정〕 공용 화면의 폰 새 모양(Windows 는 같은 화면을 옛 모양으로 — v1 동결).
         com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign provides true,
     ) {
-        when (phase) {
+        // 〔판 22 · 대표 #d_k4xs0wi71Lmo "마지막 값을 먼저 보이기"〕 로그인한 적이 있고 마지막 '지금'이 있으면 실행 중에도 탭을 그린다(아무것도 안 눌린다).
+        // 뒤에서 도는 판 확인 · 열쇠 새로 받기의 차례는 그대로고, 끝나면 **같은 자리에 선 같은 화면**이 그대로 살아난다(갈래를 나누면 화면이 새로 서며 깜빡인다).
+        // 지난 실행이 다른 화면에서 끊겨 되살아나는 때(프로세스 복원 — 이동 쌓기도 되살아난다)는 예전 실행 화면 그대로다: '지금'이 아닌 화면이 값 없이 서지 않게.
+        var enteredTabs by rememberSaveable { mutableStateOf(false) }
+        val launchLook = LaunchLookRules.shows(phase, enteredTabs, phone.now.showsLaunchLook)
+        if (phase == ShellPhase.SIGNED_IN) LaunchedEffect(Unit) { enteredTabs = true }
+        when (if (launchLook) ShellPhase.SIGNED_IN else phase) {
             ShellPhase.LAUNCHING -> LaunchEntry()
             ShellPhase.NEEDS_UPDATE -> {
                 // 〔판 10〕 막기 본문은 세션이 고른다(문지기 거절 = 서버 문구 → 기본 문구 · 최소 빌드 = 지금 본문). 최소 빌드를 모르면 그 줄을 숨긴다.
@@ -226,14 +239,39 @@ private fun AssembledShell(
             }
             ShellPhase.SIGNED_IN -> {
                 val signOutScope = rememberCoroutineScope()
-                OnboardingGate(
-                    app, onVisibleRoute,
-                    displayNameStep = { store -> ProfileCompletionScreen(store, onSignOut = { signOutScope.launch { app.phone.me.signOut() } }) },
-                ) { SignedInTabs(onVisibleRoute, app) }
+                LaunchLookHost(launchLook) {
+                    OnboardingGate(
+                        app, onVisibleRoute,
+                        displayNameStep = { store -> ProfileCompletionScreen(store, onSignOut = { signOutScope.launch { app.phone.me.signOut() } }) },
+                    ) { SignedInTabs(onVisibleRoute, app) }
+                }
             }
         }
     }
 }
+
+/** 〔판 22〕 실행 중에 마지막 '지금'을 그릴까(순수 — 시험이 잰다). */
+internal object LaunchLookRules {
+    fun shows(phase: ShellPhase, enteredTabs: Boolean, hasLastSeen: Boolean): Boolean = phase == ShellPhase.LAUNCHING && !enteredTabs && hasLastSeen
+}
+
+/** 실행 중에는 위에 덮개를 얹어 아무것도 안 눌리게 한다(모양은 그대로 · 읽기 도구에는 앱 이름만). 덮개가 걷혀도 [content] 는 같은 자리다. */
+@Composable
+internal fun LaunchLookHost(isLaunching: Boolean, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Box(if (isLaunching) Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = LAUNCH_SPOKEN } else Modifier.fillMaxSize()) { content() }
+        if (isLaunching) {
+            Box(
+                Modifier.fillMaxSize().testTag(LAUNCH_COVER_TAG).pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+                },
+            )
+        }
+    }
+}
+
+internal const val LAUNCH_COVER_TAG = "shell-launch-cover"
+private const val LAUNCH_SPOKEN = "아잉체크"
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -269,6 +307,11 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
         boardScreenHides = screenHidesTabBar,
         rummyMatch = rummyPhase == RummyPhase.playing || rummyPhase == RummyPhase.finished,
         hillDuelMatch = phone.games.hillDuel?.match != null,
+        tugMatch = phone.games.tug?.match != null,
+        alkkagiMatch = phone.games.alkkagi?.state != null,
+        yutMatch = phone.games.yut?.let { it.table != null && (it.screen == YutScreen.playing || it.screen == YutScreen.finished) } == true,
+        mahjongMatch = phone.games.mahjong?.let { GamesMahjongScreenRule.of(it, phone.games.mahjongDismissedMatchID) } == GamesMahjongScreenRule.table,
+        crossyMatch = phone.games.crossyDuel?.let { it.phase != CrossyDuelPhase.lobby && it.match != null } == true,
     )
     val hideTabBar = screenHidesTabBar || ShellTabBarRules.hidesTabBar(destination, play)
     // 키보드가 뜨면 떠 있는 막대를 숨긴다(C13 — 입력칸 위에 막대가 뜨지 않게).

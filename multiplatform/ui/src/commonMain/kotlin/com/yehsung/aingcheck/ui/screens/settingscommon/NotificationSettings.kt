@@ -136,6 +136,19 @@ object NotificationTwoLayer {
         else -> null
     }
 
+    /**
+     * 〔판 22〕 설정 첫 화면 '알림' 줄의 오른쪽 글: 꺼짐 · 모두 켜짐 · N개 꺼짐 · null = 아직 모름(비운다).
+     * 앱 안 토글을 껐거나 폰 설정에서 막힌 종류를 센다(둘 다여도 한 번) — 어느 쪽이든 그 알림은 안 온다.
+     */
+    fun firstValue(kinds: List<NotificationKind>, permission: NotificationPermission, prefs: PushPrefs?, blockedChannels: Set<String>): String? = when (permission) {
+        NotificationPermission.Unknown -> null
+        NotificationPermission.NotDetermined, NotificationPermission.Denied -> "꺼짐"
+        NotificationPermission.Granted -> if (prefs == null) null else {
+            val off = rows(kinds, permission, prefs, blockedChannels).count { it.systemBlocked || (it.hasAppToggle && !it.appOn) }
+            if (off == 0) "모두 켜짐" else "${off}개 꺼짐"
+        }
+    }
+
     /** 권한 머리 줄(Swift `PushAuthorizationStatus.meTitle` 의 Android 판). */
     fun headerTitle(permission: NotificationPermission): String = when (permission) {
         NotificationPermission.Unknown -> "알림 권한 확인 중…"
@@ -199,15 +212,14 @@ interface NotificationSettingsModel {
     fun openChannelSettings(kind: NotificationKind)
 }
 
-/** 알림 절(인셋 그룹 한 장): 권한 머리 줄 + 단추 → 종류별 행 → 모름 안내 → 저장 실패. */
+/** 알림 화면(인셋 그룹 한 장 — 제목은 화면 머리가 말한다): 권한 머리 줄 + 단추 → 종류별 행 → 모름 안내 → 저장 실패. */
 @Composable
-fun NotificationSettingsSection(model: NotificationSettingsModel, modifier: Modifier = Modifier) {
+fun NotificationSettingsScreen(model: NotificationSettingsModel, modifier: Modifier = Modifier, scrollable: Boolean = true) {
     val colors = AingTheme.colors
     val permission = model.permission
     val rows = NotificationTwoLayer.rows(model.kinds, permission, model.prefs, model.blockedChannels)
     val showsUnknown = NotificationTwoLayer.showsPrefsUnknown(permission, model.prefs)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-        SectionTitle(MeText.pushSection)
+    SettingsPage(modifier, scrollable) {
         InsetGroup {
             GroupRow(minHeight = AingDimens.rowHeightTwoLine) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AingDimens.space3)) {

@@ -20,6 +20,7 @@ import com.yehsung.aingcheck.core.wire.games.TetrisStatePayload
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -55,6 +56,8 @@ class TetrisOneWriterStoreTest {
         var winner: String? = null
         var endReason: String? = null
         val reportsByDevice = mutableMapOf<String, Int>()
+        /** 기권 답을 잡아 두는 문(요청은 이미 서버에 닿았다). */
+        var resignGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
         fun myDevice(device: String): String? = when {
             !knowsDevices -> null
@@ -127,7 +130,7 @@ class TetrisOneWriterStoreTest {
                 "tetris_report" -> report(r.bodyText, device)
                 "tetris_respond" -> accept(device)
                 "tetris_challenge" -> challenge(device)
-                "tetris_resign" -> resign(device)
+                "tetris_resign" -> resign(device).let { reply -> resignGate?.let { Reply.Gate(it, reply) } ?: reply }
                 "tetris_ranking" -> Reply.Json("""{"status":"ok","rows":[]}""")
                 else -> null
             }
@@ -490,6 +493,27 @@ class TetrisOneWriterStoreTest {
         )
         assertTrue(closed.stage == GamesTetrisDuelChrome.Stage.finished && !closed.playingElsewhere && closed.result != null)
         assertEquals(TetrisDuelNoticeText.otherDevice, closed.notice, "끝난 판의 안내 줄을 표가 지웠다")
+        a.tetris.reset()
+    }
+
+    /** 〔판 20 · 전체 점검 12-23〕 기권을 누르고 바로 다른 탭으로 간다(화면 범위가 거둬진다): 답까지 받아 판이 끝나고, 다시 눌러도 요청은 하나. */
+    @Test
+    fun leavingTheScreenDoesNotCutAResign() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val server = Server().apply { writer = "A"; resignGate = gate }
+        val a = device(server, "A")
+        a.tetris.refreshMatch(MATCH)
+        runCurrent()
+        val pressed = backgroundScope.launch { a.tetris.resign() }
+        runCurrent()
+        pressed.cancel()
+        runCurrent()
+        assertTrue(a.tetris.isBusy, "떠나도 왕복은 돈다")
+        a.tetris.resign()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(1, a.harness.server.count("tetris_resign"), "두 번 기권하지 않는다")
+        assertEquals(true, a.tetris.match?.isFinished, "기권 답을 받아 판이 끝났다")
         a.tetris.reset()
     }
 }

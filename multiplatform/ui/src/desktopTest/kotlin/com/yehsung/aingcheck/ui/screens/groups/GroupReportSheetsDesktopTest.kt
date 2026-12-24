@@ -8,6 +8,8 @@ package com.yehsung.aingcheck.ui.screens.groups
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -35,6 +37,8 @@ import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.DesktopSnapshots
+import com.yehsung.aingcheck.ui.components.ReportDrafts
+import com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign
 import com.yehsung.aingcheck.ui.games.duel.DuelReportSheet
 import com.yehsung.aingcheck.ui.screens.messages.MessagesReportSheet
 import com.yehsung.aingcheck.ui.screens.messages.MessagesReportTarget
@@ -51,6 +55,7 @@ import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenHarness
 import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenScene
 import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenTestCollation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -116,6 +121,43 @@ class GroupReportSheetsDesktopTest {
         onAllNodesWithTag(GroupReportTags.OVERFLOW, useUnmergedTree = true).assertCountEquals(0)
         onNodeWithTag(GroupReportTags.SUBMIT).performScrollTo().assertIsEnabled().performClick()
         assertEquals(listOf("가".repeat(200)), sent)
+    }
+
+    /** 〔판 20 · 전체 점검 12-23〕 1:1 판이 열려 신고 창이 통째로 걷혀도 쓴 글은 남고, 보낸 뒤에는 지워지고, 다른 대상에는 안 보인다. */
+    @Test
+    fun aReportBeingWrittenSurvivesTheSheetGoingAway() = runComposeUiTest {
+        ReportDrafts.clearAll()
+        val shown = mutableStateOf<String?>("team_name:g1")
+        setContent {
+            CompositionLocalProvider(LocalPhoneDesign provides true) {
+                frame {
+                    shown.value?.let { key ->
+                        GroupReportSheet(title = "이 그룹을 신고할까요?", isSending = false, notice = null, key = key, onSubmit = { _, _ -> }, onClose = {})
+                    }
+                }()
+            }
+        }
+        onNodeWithTag(GroupReportTags.reason("other")).performClick()
+        onNodeWithTag(GroupReportTags.DETAIL).performTextInput("광고 이름이에요")
+        waitForIdle()
+        shown.value = null
+        waitForIdle()
+        shown.value = "team_name:g1"
+        waitForIdle()
+        onNodeWithTag(GroupReportTags.DETAIL).assertTextContains("광고 이름이에요")
+        shown.value = null
+        waitForIdle()
+        shown.value = "team_name:g2"
+        waitForIdle()
+        onAllNodesWithTag(GroupReportTags.DETAIL).assertCountEquals(0)
+        shown.value = null
+        waitForIdle()
+
+        val refused = runBlocking { ReportDrafts.sending("team_name:g1") { false } }
+        assertEquals(false to "광고 이름이에요", refused to ReportDrafts.text("team_name:g1"), "거절이면 글을 쥔다")
+        runBlocking { ReportDrafts.sending("team_name:g1") { true } }
+        assertEquals("", ReportDrafts.text("team_name:g1"), "보낸 글은 지운다")
+        ReportDrafts.clearAll()
     }
 
     @Test

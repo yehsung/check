@@ -234,7 +234,7 @@ class AingWidgetModelTest {
 
     private val basePanel = panel(
         listOf(row("claude", 27.0, 9_000.0, 60.0, 450_000.0), row("codex", 56.0, 1_800.0, 31.0, 200_000.0)),
-        today = 12_345_678, recent = 19_658_964_272,
+        today = 12_345_678, recent = 20_000_000_000,
     )
 
     private fun snapshot(p: MeAILimitWidgetPanel?) = AingWidgetInput(
@@ -335,8 +335,8 @@ class AingWidgetModelTest {
         val without = limits(panel(basePanel.providers))
         assertTrue(with.hasTokens && with.todayTokens == 12_345_678L)
         assertTrue("모르는 토큰을 0 으로 지어냈다", !without.hasTokens && without.todayTokens == null)
-        assertEquals(TokenNumberFormatter.compactKorean(12_345_678), AingWidgetLimitFormat.tokens(12_345_678))
-        assertEquals("196.6억", AingWidgetLimitFormat.tokens(19_658_964_272))
+        assertEquals(TokenNumberFormatter.grouped(12_345_678), AingWidgetLimitFormat.tokens(12_345_678))
+        assertEquals("20,000,000,000", AingWidgetLimitFormat.tokens(20_000_000_000))
     }
 
     @Test
@@ -451,7 +451,7 @@ class AingWidgetModelTest {
         assertEquals("· Mac mini", limits.deviceName)
         assertEquals("(A1B2)", limits.deviceTail)
         assertEquals("Mac mini (A1B2)", limits.deviceSpoken)
-        assertEquals(TokenNumberFormatter.compactKorean(12_345_678), limits.tokenToday)
+        assertEquals(TokenNumberFormatter.grouped(12_345_678), limits.tokenToday)
         assertEquals("방금", limits.ago)
     }
 

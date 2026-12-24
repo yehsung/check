@@ -9,6 +9,7 @@ import com.yehsung.aingcheck.core.net.startPhoneWork
 import com.yehsung.aingcheck.core.net.stopPhoneWork
 import com.yehsung.aingcheck.core.net.touchPhoneWork
 import com.yehsung.aingcheck.core.session.SessionText
+import com.yehsung.aingcheck.core.session.outlivingTheScreen
 import com.yehsung.aingcheck.core.stores.me.RubyBalanceMirror
 import com.yehsung.aingcheck.core.stores.now.NowFormat
 import com.yehsung.aingcheck.core.stores.now.NowPhoneSession
@@ -98,14 +99,11 @@ class PhoneWorkController(
     // ---------------------------------------------------------------- 화면 값
 
     /**
-     * 버튼 줄을 그릴지(소속이 있고 팀 상태를 받았고 서버에 함수가 있다). 〔판 10〕 group: 내 근무(`my_work_state`)를 받았고 서버에 함수가 있으면 —
+     * 버튼을 누를 수 있는지(자리는 화면이 `NowStore.workLook` 으로 늘 잡는다 — 소속이 있고 팀 상태를 받았고 서버에 함수가 있다). 〔판 10〕 group: 내 근무(`my_work_state`)를 받았고 서버에 함수가 있으면 —
      * 소속과 무관(개인도 근무를 연다).
      */
     val showsWorkControl: Boolean
-        get() {
-            if (now.isGroupMode) return now.phoneWorkAvailable && now.hasLoadedMyWork
-            return now.phoneWorkAvailable && !now.hasNoTeam && !now.isSettlingTeam && now.membership != null && now.hasLoadedTeam
-        }
+        get() = now.phoneWorkAvailable && now.hasMyWorkAnswer
 
     /** 무소속이라 버튼이 꺼진 자리를 그릴지(서버에 함수가 있을 때만 — 없으면 아예 안 보인다). 〔판 10〕 legacy 만 — group 개인은 근무를 연다. */
     val showsDisabledWorkControlForNoTeam: Boolean
@@ -125,19 +123,25 @@ class PhoneWorkController(
 
     // ---------------------------------------------------------------- 시작 · 종료
 
-    /** [근무 시작]. 서버가 세션을 연다(시각 = 서버 now). 이미 열린 근무가 있으면(맥 포함) 새로 열지 않는다. */
-    suspend fun clockIn() {
+    /** [근무 시작]. 서버가 세션을 연다(시각 = 서버 now). 이미 열린 근무가 있으면(맥 포함) 새로 열지 않는다.
+     * 〔판 20 · 전체 점검 12-23〕 시작 · 종료는 부른 화면이 사라져도 끝까지 간다. 지금 탭의 화면 범위에서 부르므로, 느린 망에서 누르고 바로 다른 탭으로
+     * 가면 왕복이 끊기고 누른 기록([NowStore.pendingWork])만 남았다 — 화면은 '근무 중'인데 서버에는 근무가 없었다(판 14부터). */
+    suspend fun clockIn() = outlivingTheScreen { startWork() }
+
+    private suspend fun startWork() {
         if (!context.sessionStore.isSignedIn || now.isWorkBusy || !now.phoneWorkAvailable) return
         // 〔판 10〕 group 은 개인도 연다(팀 없이 시작 — 계약 §3-3 `work_phone_start` 〔유지+〕). legacy 만 판 9 처럼 막는다.
-        if (!now.isGroupMode && (now.membership == null || now.hasNoTeam)) {
+        if (now.blocksWorkForNoTeam) {
             now.workNotice = NowText.workNeedsTeam
             return
         }
+        // 〔판 22 · 대표 #d_k4xs0wi71Lmo〕 이번 실행에서 서버가 내 근무를 답하기 전에는 시작하지 않는다 — 다른 기기에서 시작한 근무를 또 시작하지 않게.
+        if (!now.hasMyWorkAnswer) return
         now.isWorkBusy = true
         now.workNotice = null
         now.beginPendingWork(working = true)
+        val generation = context.generation
         try {
-            val generation = context.generation
             val service = context.service
             val response: PhoneWorkResponse = try {
                 context.withSessionRetry { session -> service.startPhoneWork(session.accessToken) }
@@ -146,6 +150,7 @@ class PhoneWorkController(
                 if (generation != context.generation) return
                 now.dropPendingWork()
                 now.setWorkNotice(failureNotice(error, NowText.startFailed), whileWorking = false)
+                rereadAfterFailure()
                 return
             }
             if (generation != context.generation) return
@@ -176,7 +181,7 @@ class PhoneWorkController(
             // Swift `defer { isWorkBusy = false }` 는 함수 끝에서 돈다 — 새로고침이 끝날 때까지 버튼이 잠겨 있다.
             refreshAfterWorkChange()
         } finally {
-            now.isWorkBusy = false
+            if (generation == context.generation) now.isWorkBusy = false // 그사이 로그인이 바뀌었으면 다음 사람의 자리다
         }
     }
 
@@ -184,15 +189,27 @@ class PhoneWorkController(
      * [근무 종료](확인 뒤). **내 열린 근무**를 서버가 닫는다 — 맥이 연 근무도(사람당 하나). 보던 세션 id 를 실어 그 사이 바뀐 세션(맥이 닫고
      * 새로 열었다)은 닫지 않는다(mismatch).
      */
-    suspend fun clockOut() {
-        if (!context.sessionStore.isSignedIn || now.isWorkBusy || !now.phoneWorkAvailable) return
+    suspend fun clockOut() = outlivingTheScreen { stopWork() }
+
+    /**
+     * [근무도 끝내고 로그아웃] — 근무를 끝내고, **이어서 로그아웃해도 되는지**를 돌려준다. 답을 기다리는 사이 로그인이 바뀌었으면 false 다:
+     * 다음 사람의 근무 상태를 앞 사람의 것으로 읽지 않고, 이어지는 로그아웃이 다음 사람을 내보내지 않는다.
+     */
+    suspend fun clockOutBeforeSignOut(): Boolean {
+        val generation = context.generation
+        clockOut()
+        return generation == context.generation && !isMyWorkOpen
+    }
+
+    private suspend fun stopWork() {
+        if (!context.sessionStore.isSignedIn || now.isWorkBusy || !now.phoneWorkAvailable || !now.hasMyWorkAnswer) return
         now.isWorkBusy = true
         now.workNotice = null
         // 보던 세션은 누른 기록을 얹기 전에 읽는다(얹은 뒤엔 '근무 안 함'이라 세션 id 가 없다).
         val sessionID = (now.myOpenSessionID ?: now.phoneSession?.id)?.lowercase()
         now.beginPendingWork(working = false)
+        val generation = context.generation
         try {
-            val generation = context.generation
             val service = context.service
             // 보던 세션: legacy = 팀 상태의 열린 행 · 〔판 10〕 group = `my_work_state.open_session.id`. 모르면 폰 RPC 가 알려 준 세션.
             val response: PhoneWorkResponse = try {
@@ -202,6 +219,7 @@ class PhoneWorkController(
                 if (generation != context.generation) return
                 now.dropPendingWork()
                 now.setWorkNotice(failureNotice(error, NowText.stopFailed), whileWorking = true)
+                rereadAfterFailure()
                 return
             }
             if (generation != context.generation) return
@@ -232,7 +250,7 @@ class PhoneWorkController(
             }
             refreshAfterWorkChange()
         } finally {
-            now.isWorkBusy = false
+            if (generation == context.generation) now.isWorkBusy = false // 그사이 로그인이 바뀌었으면 다음 사람의 자리다
         }
     }
 
@@ -391,6 +409,14 @@ class PhoneWorkController(
         now.refreshTask?.join()
         if (!context.sessionStore.isSignedIn) return
         reloadWidgets()
+    }
+
+    /**
+     * 〔판 20〕 답을 못 받았다 — 서버는 받았을 수도 있다(답만 잃은 경우). 카드를 서버의 실제 상태로 다시 읽는다. 단추는 잠가 두지 않는다(끝까지 기다리지 않음).
+     * 서버가 받아 둔 것이면 카드가 그 상태로 바뀌고, 상태를 붙여 둔 실패 안내는 저절로 숨는다([NowStore.setWorkNotice]).
+     */
+    private fun rereadAfterFailure() {
+        if (now.phoneWorkAvailable) now.refresh()
     }
 
     private fun failureNotice(error: Throwable, fallback: String): String? {

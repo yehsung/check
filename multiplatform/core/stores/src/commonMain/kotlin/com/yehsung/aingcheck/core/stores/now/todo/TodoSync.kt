@@ -1,6 +1,9 @@
 // 원본: Sources/CheckCore/TodoSync.swift:244-482(전송 계층 · 시계·타이머 · 엔진) @ 1b8260d
 package com.yehsung.aingcheck.core.stores.now.todo
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.yehsung.aingcheck.core.rules.todo.TodoSyncRequest
 import com.yehsung.aingcheck.core.rules.todo.TodoSyncResponse
 import com.yehsung.aingcheck.core.rules.todo.TodoSyncRules
@@ -90,8 +93,11 @@ class TodoSync(
     /** 지금(1970 기준 초). */
     private val clock: () -> Double,
 ) {
-    /** 동기화 대상 계정. null = 로그아웃(`todos.local.json`) — 맞추지 않는다. */
-    var userID: String? = null
+    /**
+     * 동기화 대상 계정. null = 로그아웃(`todos.local.json`) — 맞추지 않는다.
+     * 〔판 20〕 화면이 지켜보는 값이다 — 할 일 칸의 잠금(`NowStore.canEditTodos`)이 이것을 읽는다. 그냥 변수면 화면이 먼저 선 뒤 열려도 칸이 회색으로 남는다.
+     */
+    var userID: String? by mutableStateOf(null)
         private set
     var isRunning: Boolean = false
         private set

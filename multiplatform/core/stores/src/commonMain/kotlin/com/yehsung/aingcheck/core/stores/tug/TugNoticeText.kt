@@ -31,7 +31,7 @@ object TugNoticeText {
     const val rankingEmpty = "아직 순위가 없어요"
     const val rankingLoading = "순위를 불러오고 있어요"
     const val rankingRule = "승점 = 이긴 판 − 진 판"
-    const val practiceHeading = "컴퓨터와 연습"
+    const val practiceHeading = "AI와 연습"
     const val practiceNote = "전적 · 루비 없이 박자를 익혀요"
     const val startPractice = "연습 시작"
     const val recordTitle = "내 전적"
@@ -43,7 +43,7 @@ object TugNoticeText {
     const val stakePromptCaption = "판돈을 고르세요"
     fun stake(ruby: Long): String = if (ruby == 0L) noStake else "${ruby}루비"
     fun stakePromptTitle(name: String): String = "${name}님에게 신청"
-    fun challengeWithStake(stake: Long): String = if (stake <= 0) "판돈 없이 신청하기" else "${stake}루비 걸고 신청하기"
+    fun challengeWithStake(stake: Long): String = if (stake <= 0) "판돈 없이 신청하기" else "${stake} 걸고 신청하기"
     fun incomingFrom(name: String): String = "${name}님의 신청"
     fun points(points: Long): String = "${points}점"
     const val challenge = "신청"
@@ -54,7 +54,7 @@ object TugNoticeText {
     const val inMatch = "대결 중"
     const val focused = "집중 모드"
     const val outdated = "앱 업데이트 필요"
-    const val available = "대결할 수 있어요"
+    const val notWorking = "근무 안 함"
     fun waitingFor(name: String): String = "${name}님의 대답을 기다려요"
     fun expiresIn(seconds: Int): String = "${maxOf(0, seconds)}초 남음"
     fun record(wins: Long, losses: Long, draws: Long): String = "${wins}승 ${losses}패 ${draws}무"
@@ -66,7 +66,7 @@ object TugNoticeText {
         user.inMatch == true -> inMatch
         user.focusMode == true -> focused
         user.isWorking == true -> working
-        else -> available
+        else -> notWorking
     }
 
     // 판

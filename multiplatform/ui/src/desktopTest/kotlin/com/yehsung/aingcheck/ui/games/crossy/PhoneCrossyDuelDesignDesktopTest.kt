@@ -4,6 +4,13 @@
 // 기준 그림 = ui/snapshots/games/crossy/desktop/phone-crossy-duel-{playing,won,lost}-{dark,light}.png.
 package com.yehsung.aingcheck.ui.games.crossy
 
+import com.yehsung.aingcheck.ui.games.duel.DuelLeaveTags
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsDisplayed
+import com.yehsung.aingcheck.core.stores.crossy.CrossyDuelPhoneText
+import kotlin.test.assertEquals
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -47,13 +54,12 @@ class PhoneCrossyDuelDesignDesktopTest {
         requireNotNull(SwiftJson.decode(CrossyDuelActionResponse.serializer(), RepoFiles.readText("$FIX/crossy_duel_state__$name.json")).state)
 
     /** 픽스처 한 장으로 판을 세운 스토어. 판 루프 · 폴링은 멀리 미루고 단조 시계를 멈춘다(그림이 굳게). [opponent] 는 기준선용 이름 바꿈. */
-    private fun store(name: String, opponent: String? = null): CrossyDuelStore {
+    private fun store(name: String, opponent: String? = null, scope: TestScope = TestScope(), server: RpcStub = RpcStub(scope)): CrossyDuelStore {
         val raw = payload(name)
         val state = if (opponent == null) raw else raw.copy(opponent = raw.opponent?.copy(displayName = opponent))
         val me = requireNotNull(raw.me?.id)
         val clock = { SwiftDate((raw.serverNowMs ?: 0.0) / 1000) }
-        val scope = TestScope()
-        val host = FakeBoardHost(RpcStub(scope).service(clock), me, AppConfig(duelsEnabled = true), clock)
+        val host = FakeBoardHost(server.service(clock), me, AppConfig(duelsEnabled = true), clock)
         val s = CrossyDuelStore(host, scope, clock)
         s.gameLoopStepSeconds = 3_600.0
         s.pollStepSeconds = 3_600.0
@@ -119,6 +125,28 @@ class PhoneCrossyDuelDesignDesktopTest {
         onAllNodesWithTag(CrossyDuelTags.RESIGN, useUnmergedTree = true).assertCountEquals(1)
         onAllNodesWithTag(GamesFrameTags.BOTTOM_BAR).assertCountEquals(1)
         onAllNodesWithTag(GamesFrameTags.RESULT_CARD).assertCountEquals(0)
+    }
+
+    /** 〔판 22〕 [기권]을 확인했는데 서버에 못 닿으면 까닭 한 줄이 떴다가 4초 뒤 걷힌다(전에는 창만 닫히고 말이 없었다). */
+    @Test
+    fun resignThatCannotReachTheServerSaysWhy() = runDesktopComposeUiTest(W, H) {
+        mainClock.autoAdvance = false
+        val scope = TestScope()
+        val server = RpcStub(scope)
+        val s = store("playing", scope = scope, server = server)
+        setContent { BoardTestTheme { GamesCrossyDuelMatchView(s, refreshHz = 60, reduceMotion = true) } }
+        mainClock.advanceTimeByFrame()
+        onNodeWithTag(DuelLeaveTags.RESIGN_FAILED, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(CrossyDuelTags.RESIGN, useUnmergedTree = true).performTouchInput { click(center) }
+        repeat(40) { mainClock.advanceTimeByFrame() }
+        onNodeWithText(CrossyDuelPhoneText.confirmResign, useUnmergedTree = true).performTouchInput { click(center) }
+        mainClock.advanceTimeByFrame()
+        runOnUiThread { scope.testScheduler.runCurrent() }
+        repeat(4) { mainClock.advanceTimeByFrame() }
+        assertEquals(1, server.count("crossy_duel_resign"), "기권이 서버로 안 갔다")
+        onNodeWithTag(DuelLeaveTags.RESIGN_FAILED, useUnmergedTree = true).assertIsDisplayed()
+        mainClock.advanceTimeBy(4_200)
+        onNodeWithTag(DuelLeaveTags.RESIGN_FAILED, useUnmergedTree = true).assertDoesNotExist()
     }
 
     private companion object {

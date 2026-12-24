@@ -107,13 +107,18 @@ suspend fun MeStore.santaBossStart(): SantaBossStartResult {
  */
 suspend fun MeStore.santaBossClear(token: String, stats: Map<String, Int>): SantaBossClearResult {
     val service = context.service
+    val generation = context.generation
     var attempt = 0
     while (true) {
+        // 〔판 20〕 기다리는 사이 로그인이 바뀌었으면 그만둔다 — 앞 사람의 표를 다음 사람의 이름으로 보내지 않는다.
+        if (generation != context.generation) return SantaBossClearResult("net", false)
         try {
             val protocolNumber = shopProtocolVersion()
             val response = SantaBossWire.parse(
                 context.withSessionRetry { s -> service.santaBossClearRaw(s.accessToken, SantaBossWire.clearBody(token, protocolNumber, stats)) },
             ) ?: throw IllegalStateException("santa boss clear: bad response")
+            // 늦게 온 앞 사람의 '잡았어요'를 다음 사람의 화면에 얹지 않는다.
+            if (generation != context.generation) return SantaBossClearResult("net", false)
             val ownedBefore = santaBossState?.owned ?: false
             applySantaBoss(response.state)
             if (response.state.owned && !ownedBefore) launch { loadShop() }

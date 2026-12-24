@@ -28,7 +28,9 @@ fun FitOneLineText(text: String, style: TextStyle, modifier: Modifier = Modifier
             var size = full.value
             while (true) {
                 val width = measurer.measure(text, style.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width
-                if (width <= maxWidth || size <= min) break
+                // 줄인 크기는 한 픽셀 남긴다 — 여기서 잰 폭과 그릴 때의 폭이 반올림으로 1 어긋나, 꽉 찬 크기에서 '…'이 붙었다.
+                val room = if (size < full.value) maxWidth - 1 else maxWidth
+                if (width <= room || size <= min) break
                 size = (size - 0.5f).coerceAtLeast(min)
             }
             style.copy(fontSize = size.sp)

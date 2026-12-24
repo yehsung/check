@@ -32,6 +32,7 @@ import com.yehsung.aingcheck.feature.phone.push.PhonePushText
 import com.yehsung.aingcheck.feature.phone.routing.PhoneNavRequest
 import com.yehsung.aingcheck.feature.phone.routing.PhoneRouteTarget
 import com.yehsung.aingcheck.ui.components.CharacterMood
+import com.yehsung.aingcheck.ui.components.ReportDrafts
 import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerArt
 import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerArtSource
 import com.yehsung.aingcheck.ui.games.gomoku.BoardGameMe
@@ -143,6 +144,8 @@ class AppScreens(
         phone.signOutListeners += {
             tankPlay.sessionDidSignOut()
             tankRecorder.reset()
+            // 신고 창에 쓰던 글도 앞 계정의 것이다(직접 로그아웃 · 저절로 풀림 모두 이 사슬을 지난다).
+            ReportDrafts.clearAll()
         }
         // 앞으로 올 때 · 로그인 — 지난 실행이 기기에 남긴 탱크 점수를 민다(탱크 화면을 안 열어도).
         phone.activeListeners += { tankRecorder.flush() }

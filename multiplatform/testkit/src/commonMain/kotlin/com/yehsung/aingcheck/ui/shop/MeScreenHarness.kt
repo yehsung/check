@@ -5,6 +5,8 @@
 // 스토어 범위는 runTest 가 끝날 때 닫힌다 — 그 뒤 화면이 부르는 `charactersDidAppear` 같은 읽기는 닫힌 범위라 망에 닿지 않는다(봉인과 별개로 0).
 package com.yehsung.aingcheck.ui.shop
 
+import com.yehsung.aingcheck.core.stores.me.missionsPageDidAppear
+import com.yehsung.aingcheck.core.stores.me.claimReward
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.core.foundation.identity.ClientIdentity
@@ -23,6 +25,7 @@ import com.yehsung.aingcheck.core.stores.me.MeContext
 import com.yehsung.aingcheck.core.stores.me.MeLinks
 import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.RubyBalanceCell
+import com.yehsung.aingcheck.core.stores.me.MeRewardClaim
 import com.yehsung.aingcheck.core.stores.me.loadAchievements
 import com.yehsung.aingcheck.core.stores.me.loadCakeGift
 import com.yehsung.aingcheck.core.stores.me.loadEquippedCharacter
@@ -106,6 +109,8 @@ data class MeScene(
     val weekly: String? = MeScreenFixtures.weekly,
     val equipped: String? = MeScreenFixtures.equipped,
     val giftPending: String? = null,
+    /** 맨 위 '받을 보상' 칸에서 이것을 받아 둔 장면(판 22) — 답은 데모 받기 응답이다. */
+    val rewardClaim: MeRewardClaim? = null,
     /** 산타 보스전 상태 답(`event_boss_state`) — 주면 판 화면이 있는 조립(안드로이드)으로 선다. null 이면 지금처럼 묻지 않는다. */
     val santaBoss: String? = null,
 )
@@ -179,6 +184,12 @@ fun loadedMeStore(scene: MeScene, drawable: Set<String> = MeScreenFixtures.allPo
         if (scene.weekly != null) store.loadWeeklyWork()
         if (scene.giftPending != null) store.loadCakeGift()
         advanceUntilIdle()
+        // 받기 연출은 미션 화면을 보는 동안 받은 것만 선다 — 장면이 그 화면 노릇을 한다(시험이 `missionsPageDidDisappear()` 로 떠난다).
+        if (scene.rewardClaim != null) {
+            store.missionsPageDidAppear()
+            store.claimReward(scene.rewardClaim)
+        }
+        advanceUntilIdle()
         assertEquals(emptyList(), unrouted, "장면이 모르는 요청")
         out = store
     }
@@ -195,6 +206,7 @@ private fun route(scene: MeScene, r: RecordedRequest): String? = when {
     r.rpcName == "shop_state" -> scene.shopState
     r.rpcName == "achievements_status" -> scene.achievements
     r.rpcName == "weekly_work_status" -> scene.weekly
+    scene.rewardClaim != null && r.rpcName in setOf("daily_mission_claim", "weekly_work_claim", "achievement_claim") -> MeScreenFixtures.fixture("_me/rpc.${r.rpcName}.json")
     r.rpcName == "character_gift_pending" -> scene.giftPending
     r.rpcName == "event_boss_state" -> scene.santaBoss
     r.method == "GET" && r.path == "/rest/v1/profiles" && r.queryValue("select") == "character" -> scene.equipped

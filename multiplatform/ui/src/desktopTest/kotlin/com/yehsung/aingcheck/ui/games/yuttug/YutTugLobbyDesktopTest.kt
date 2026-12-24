@@ -5,10 +5,16 @@ package com.yehsung.aingcheck.ui.games.yuttug
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.games.GamesStore
@@ -19,11 +25,20 @@ import com.yehsung.aingcheck.core.stores.yuttug.YutTugLobbyText
 import com.yehsung.aingcheck.ui.components.DesktopSnapshots
 import com.yehsung.aingcheck.ui.components.PixelImage
 import com.yehsung.aingcheck.ui.games.GamesLobbyTags
+import com.yehsung.aingcheck.ui.games.GamesNewRoundsGate
 import com.yehsung.aingcheck.ui.games.gomoku.BoardGameRig
 import com.yehsung.aingcheck.ui.games.tug.GamesTugScreen
+import com.yehsung.aingcheck.testkit.fixtures.RepoFiles
 import com.yehsung.aingcheck.ui.games.yut.GamesYutScreen
+import com.yehsung.aingcheck.ui.games.yut.YutTags
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,14 +50,16 @@ class YutTugLobbyDesktopTest {
     private class Rig(val board: BoardGameRig, val games: GamesStore, val tug: TugStore, val yut: YutStore)
 
     /** 픽스처 서버로 두 스토어를 세운다. [room] 이면 윷 로비가 '내 방'(방장 · 한 사람 부름)을 들고 온다. */
-    private fun rig(room: Boolean = false): Rig {
+    private fun rig(room: Boolean = false, left: Boolean = false): Rig {
+        var away = left
         // 데모 계정 루비 42(아이폰 데모 · 맥 렌더와 같은 값 — 세 기기 그림이 같은 장면).
         val board = BoardGameRig(me = ME) {
             respondWith("tug_lobby") { _, _ -> TUG_LOBBY }
             respondWith("tug_ranking") { _, _ -> TUG_RANKING }
-            respondWith("yut_lobby") { _, _ -> if (room) YUT_LOBBY_ROOM else YUT_LOBBY }
+            respondWith("yut_lobby") { _, _ -> if (room) YUT_LOBBY_ROOM else if (left) YUT_LOBBY.replace("\"active_match_id\":null", "\"active_match_id\":\"$LEFT_MATCH\"") else YUT_LOBBY }
             respondWith("yut_ranking") { _, _ -> YUT_RANKING }
-            respondWith("yut_state") { _, _ -> YUT_STATE }
+            respondWith("yut_state") { _, _ -> if (left) leftState(away) else YUT_STATE }
+            respondWith("yut_back") { _, _ -> away = false; leftState(away) }
         }
         val tug = TugStore(board.host, board.scope, board.clock).apply {
             loopStepSeconds = 3_600.0; outgoingPollSeconds = 3_600.0; lobbyPollSeconds = 3_600.0
@@ -57,7 +74,7 @@ class YutTugLobbyDesktopTest {
     }
 
     private fun render(what: String, dark: Boolean, height: Int = H): PixelImage {
-        val r = rig(room = what == "yut-room")
+        val r = rig(room = what == "yut-room", left = what == "yut-left")
         return DesktopSnapshots.render(W, height) {
             AingTheme(dark = dark) {
                 when (what) {
@@ -71,7 +88,7 @@ class YutTugLobbyDesktopTest {
     @Test
     fun lobbiesStandInBothModes() {
         val out = DesktopSnapshots.outDir()
-        for ((what, height) in listOf("tug" to H, "tug" to TALL, "yut" to H, "yut-room" to H)) {
+        for ((what, height) in listOf("tug" to H, "tug" to TALL, "yut" to H, "yut-left" to H, "yut-room" to H)) {
             val dark = render(what, true, height)
             val light = render(what, false, height)
             assertFalse(dark.argb.contentEquals(light.argb), "$what: 두 모드가 같은 픽셀")
@@ -108,7 +125,83 @@ class YutTugLobbyDesktopTest {
         onAllNodesWithText(YutTugLobbyText.invitedButton, useUnmergedTree = true).assertCountEquals(1)
     }
 
+    /** 내가 나온 판이 있는 윷 로비: [이어하기] 줄은 받은 초대 바로 위, 두 모드가 같은 자리. 방 [참가]는 꺼지고 [거절] · 방 만들기 · 연습은 그대로 · 누르면 판이 열린다. */
+    @Test
+    fun yutLobbyWithTheMatchILeft() {
+        val seen = listOf(true, false).map { dark ->
+            var spots = emptyList<Rect>()
+            runDesktopComposeUiTest(W, H) {
+                mainClock.autoAdvance = false
+                val r = rig(left = true)
+                assertEquals(YutScreen.lobby, r.yut.screen, "시험 준비: 나온 판이 열렸다")
+                setContent { AingTheme(dark = dark) { GamesYutScreen(r.games, r.yut, myUserID = ME, onBack = {}) } }
+                mainClock.advanceTimeBy(500)
+                val row = onNodeWithTag(YutTags.RETURN).fetchSemanticsNode().boundsInRoot
+                val name = onAllNodesWithText("눈송이", useUnmergedTree = true).fetchSemanticsNodes().single().boundsInRoot
+                val heading = onNodeWithText(YutTugLobbyText.yutInvitesHeading).fetchSemanticsNode().boundsInRoot
+                val hero = onNodeWithTag(GamesLobbyTags.HERO).fetchSemanticsNode().boundsInRoot
+                spots = listOf(row, name, heading)
+                assertTrue(hero.bottom <= row.top && row.bottom <= heading.top, "줄이 받은 초대 바로 위가 아니다 — $hero · $row · $heading")
+                assertTrue(name.center.y in row.top..row.bottom && name.right <= row.left, "이름과 단추가 한 줄이 아니다")
+                for (id in listOf("01", "02", "03")) onNodeWithTag(YutTags.join("9b2d1e3f-4a50-4b61-8c72-0d8e1f2a3b$id")).assertIsNotEnabled()
+                onNodeWithTag(YutTags.decline("9b2d1e3f-4a50-4b61-8c72-0d8e1f2a3b01")).assertIsEnabled()
+                onNodeWithTag(YutTags.RETURN).assertIsEnabled().performClick()
+                r.board.testScope.testScheduler.advanceTimeBy(300)
+                r.board.testScope.testScheduler.runCurrent()
+                mainClock.advanceTimeBy(500)
+                assertEquals(YutScreen.playing, r.yut.screen, "[이어하기]를 눌렀는데 판이 안 열렸다")
+                onAllNodesWithTag(YutTags.RETURN).assertCountEquals(0)
+                onAllNodesWithTag(YutTags.COME_BACK).assertCountEquals(0)
+            }
+            spots
+        }
+        assertEquals(seen[0], seen[1], "두 모드의 자리가 다르다")
+    }
+
+    /** 서버가 윷놀이를 꺼도 [이어하기]는 남고, 받은 초대와 새 연습판의 문은 없다. 켜져 있으면 둘 다 있다(연습 결과의 [한 판 더]는 GamesYutTouchPlayDesktopTest 가 잰다). */
+    @Test
+    fun switchedOffYutKeepsTheWayBackButOpensNoNewRound() {
+        for (off in listOf(true, false)) {
+            val count = if (off) 0 else 1
+            runDesktopComposeUiTest(W, H) {
+                mainClock.autoAdvance = false
+                val r = rig(left = true)
+                setContent { AingTheme(dark = true) { GamesNewRoundsGate(off) { GamesYutScreen(r.games, r.yut, myUserID = ME, onBack = {}) } } }
+                mainClock.advanceTimeBy(500)
+                onNodeWithTag(YutTags.RETURN).assertIsEnabled()
+                onAllNodesWithTag(YutTags.PRACTICE).assertCountEquals(count)
+                onAllNodesWithText(YutTugLobbyText.practiceHeading).assertCountEquals(count)
+                onAllNodesWithText(YutTugLobbyText.yutInvitesHeading).assertCountEquals(count) // 끄기 전에 온 초대
+            }
+        }
+    }
+
+    /** 견줌: 나온 판이 없으면 줄이 없고 [참가]가 눌린다. */
+    @Test
+    fun yutLobbyWithoutALeftMatchHasNoRow() = runDesktopComposeUiTest(W, H) {
+        mainClock.autoAdvance = false
+        val r = rig()
+        setContent { AingTheme(dark = true) { GamesYutScreen(r.games, r.yut, myUserID = ME, onBack = {}) } }
+        mainClock.advanceTimeBy(500)
+        onAllNodesWithTag(YutTags.RETURN).assertCountEquals(0)
+        onNodeWithTag(YutTags.join("9b2d1e3f-4a50-4b61-8c72-0d8e1f2a3b01")).assertIsEnabled()
+    }
+
     private companion object {
+        const val LEFT_MATCH = "5e111111-0000-4000-8000-0000000000a1"
+
+        /** 진행 중 판(서버 원문 픽스처)에서 내 자리만 '나감' · 상대 이름만 지어낸 값으로. */
+        fun leftState(away: Boolean): String {
+            val base = Json.parseToJsonElement(RepoFiles.readText("Tests/checkTests/Fixtures/yut-rpc/state_move_mine.json")).jsonObject
+            val state = base.getValue("state").jsonObject
+            val seats = state.getValue("seats").jsonArray.mapIndexed { i, seat ->
+                val s = seat.jsonObject
+                if (i == 0) JsonObject(s + mapOf("away" to JsonPrimitive(away), "away_reason" to JsonPrimitive(if (away) "leave" else null)))
+                else JsonObject(s + ("user" to JsonObject(s.getValue("user").jsonObject + mapOf("display_name" to JsonPrimitive("눈송이"), "character" to JsonPrimitive("ghost")))))
+            }
+            return JsonObject(base + mapOf("server_now_ms" to JsonPrimitive(NOW), "state" to JsonObject(state + ("seats" to JsonArray(seats))))).toString()
+        }
+
         const val W = 412
         const val H = 915
         const val TALL = 1500

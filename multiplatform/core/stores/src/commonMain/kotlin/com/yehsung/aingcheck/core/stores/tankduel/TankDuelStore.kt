@@ -329,6 +329,14 @@ class TankDuelStore(
     internal var lastPollUptime: Double = Double.NEGATIVE_INFINITY
     internal val lostStateResigned: MutableSet<String> = mutableSetOf()
 
+    /** 〔판 20〕 판 중에 [나가기]로 떠난 판([leaveMatch]). 다시 둘 수 없다 — 기권이 닿거나 서버가 자리 비움으로 끝낸다. */
+    internal val leftMatchIDs: MutableSet<String> = mutableSetOf()
+    private var leaveResignInFlight = false
+    private var leaveResignJob: Job? = null
+
+    /** 못 간 기권을 다시 보내기까지 쉬는 시간(초 · 모두 1분쯤 — 아이폰 `leftResignDelays` 와 같은 값). 시험이 바꾼다. */
+    internal var leftResignDelays: List<Double> = listOf(2.0, 4.0, 8.0, 15.0, 30.0)
+
     /** 이번 실행에서 **시작 전**으로 본 판. 시작 시각을 늦게 알아도 판 상태를 잃은 것이 아니다(다시 켠 앱만 lost_state). */
     internal val preStartSeen: MutableSet<String> = mutableSetOf()
 
@@ -472,7 +480,7 @@ class TankDuelStore(
     val holdsActivity: Boolean
         get() {
             val m = match ?: return false
-            return !m.isFinished && !m.otherDevice
+            return !m.isFinished && !m.otherDevice && !leftMatchIDs.contains(m.id)
         }
 
     internal fun syncHoldingActivity() {
@@ -507,8 +515,11 @@ class TankDuelStore(
         get() {
             val m = match ?: return false
             if (m.isFinished || m.otherDevice || session != null) return false
-            return m.meFinalSent || lostStateResigned.contains(m.id)
+            return m.meFinalSent || lostStateResigned.contains(m.id) || leftMatchIDs.contains(m.id)
         }
+
+    /** 〔판 20〕 내 쪽 판은 끝까지 두었고 결과만 남았다 — 최종 보고를 냈거나, 끊겨 아직 못 냈다(1초마다 다시 낸다). 이때의 기권은 이미 정해진 결과를 바꾼다. */
+    val playedOut: Boolean get() = finalSent || match?.meFinalSent == true || session?.final != null
 
     /**
      * 기권 단추를 켜는가 — 끝난 판 · 다른 기기 판 · **내 최종 보고 뒤**(이 실행이 냈든 앞 실행이 냈든)는 끈다.
@@ -519,7 +530,7 @@ class TankDuelStore(
         get() {
             val m = match ?: return false
             if (m.isFinished || m.otherDevice) return false
-            return !finalSent && !m.meFinalSent && !lostStateResigned.contains(m.id)
+            return !playedOut && !lostStateResigned.contains(m.id) && !leftMatchIDs.contains(m.id)
         }
 
     // MARK: 화면(창) — 안드로이드는 1:1 화면이 앞에 보일 때 · 가려질 때를 같은 이름으로 부른다
@@ -817,9 +828,10 @@ class TankDuelStore(
 
     // MARK: 신청
 
-    suspend fun challenge(userID: String) {
+    /** [chosen] 은 [다시 신청]이 넘긴다 — 끝난 판의 판돈(내가 마지막에 고른 값이 아니다). */
+    suspend fun challenge(userID: String, chosen: Long? = null) {
         if (match != null && match?.isFinished != true) return
-        val stake = selectedStake
+        val stake = chosen ?: selectedStake
         val platform = platformName
         val response = act { service, token -> service.tankDuelChallenge(token, userID, stake, platform) }
         val s = response?.status
@@ -980,6 +992,10 @@ class TankDuelStore(
         val serverNow = state.serverNowMs ?: estimatedServerNowMs
         val startMs = state.startAtMs
         if (startMs == null || serverNow <= startMs) preStartSeen.add(m.id)
+        if (leftMatchIDs.contains(m.id)) {
+            if (!m.meFinalSent) resignLeftMatch()
+            return
+        }
         if (session != null || startMs == null) return
         val seat = m.seat ?: return
         when (lateStart(serverNow - startMs, preStartSeen.contains(m.id), sessionStartedIDs.contains(m.id), m.meFinalSent)) {
@@ -1014,11 +1030,56 @@ class TankDuelStore(
     }
 
     /** 기권(판 중 · 카운트다운 · 느린 연결 대기 중에도 된다). [reason] = null 또는 `lost_state`. 내 최종 보고가 서버에 있으면 내지 않는다. */
-    suspend fun resign(reason: String? = null) {
-        val m = match ?: return
-        if (m.isFinished || finalSent || m.meFinalSent) return
+    /** 서버가 답했으면 참(기권할 것이 없어도 참). 거짓 = 서버에 닿지 못했다 — 판은 그대로라 화면이 까닭을 말한다. */
+    suspend fun resign(reason: String? = null): Boolean {
+        val m = match ?: return true
+        if (m.isFinished || playedOut) return true
         val id = m.id
-        act { service, token -> service.tankDuelResign(token, id, reason) }
+        return act { service, token -> service.tankDuelResign(token, id, reason) } != null || match?.isFinished != false
+    }
+
+    /**
+     * 〔판 20〕 판 중에 떠난다('판을 나갈까요? · 지금 나가면 이 판은 져요'의 [나가기]) — 기권을 한 번 보내고 **답은 기다리지 않는다**. 닿았든 못 닿았든 이
+     * 기기는 그 판을 더 돌리지 않는다(장 · 보고를 멈춘다) — 계속 보내면 못 닿았을 때 서버가 자리 비움으로도 끝내지 못한다. 못 닿은 기권은 1분쯤
+     * 쉬엄쉬엄, 그리고 이 판을 다시 볼 때(다시 붙음 · 화면을 엶) 다시 낸다([resignLeftMatch]). 이미 끝까지 둔 판([playedOut])이면 아무 일도 안 한다 — 결과를 바꾸지 않는다.
+     */
+    fun leaveMatch() {
+        val m = match ?: return
+        if (m.isFinished || m.otherDevice || playedOut || !leftMatchIDs.add(m.id)) return
+        loopJob?.cancel()
+        loopJob = null
+        releaseKeys()
+        resetRun()
+        syncHoldingActivity()
+        resignLeftMatch()
+    }
+
+    /**
+     * 〔판 22 · 아이폰 cdbb5a243 과 같은 규칙〕 못 갔으면 잠깐씩 쉬며 다시 보낸다 — 나간 사람은 게임 탭에 그대로 있어, 판을 다시 읽을 때만 기다리면
+     * 이어져도 안 가고 그동안 '대결 중'이 다른 1:1 을 막는다. 쉬는 사이 판을 다시 읽어 불리면 기다리지 않고 바로 한 번 더(처음부터 센다).
+     * 판이 끝났거나 접혔거나 로그인이 바뀌었으면 그만둔다(남의 계정으로 나가지 않게).
+     */
+    private fun resignLeftMatch() {
+        if (leaveResignInFlight) return
+        val id = match?.id ?: return
+        val generation = resetGeneration
+        fun owed(): Boolean = generation == resetGeneration && match.let { it != null && it.id == id && !it.isFinished && !it.meFinalSent }
+        leaveResignInFlight = true
+        leaveResignJob?.cancel()
+        leaveResignJob = scope.launch {
+            for (wait in listOf(0.0) + leftResignDelays) {
+                if (wait > 0) delay(delayMillis(wait))
+                if (!owed()) return@launch
+                leaveResignInFlight = true
+                try {
+                    // 답은 왔는데 판이 안 닫혔으면(판 상태 없는 답) 한 번 읽어 본다 — 이미 끝난 판이면 여기서 풀린다.
+                    if (resign() && owed()) refreshState(id)
+                } finally {
+                    if (generation == resetGeneration) leaveResignInFlight = false
+                }
+                if (!owed()) return@launch
+            }
+        }
     }
 
     /** 느린 연결 카드의 [계속] · [그만두기]. 한 번만. 보고가 나가 있으면 다음 걸음에 낸다. */
@@ -1078,9 +1139,11 @@ class TankDuelStore(
         val m = match ?: return
         if (!m.isFinished || !acceptsResultButton) return
         val opponent = m.opponentID
+        // 그 판의 판돈으로 — 상대의 신청을 받아서 둔 판이면 내가 고른 판돈은 없거나 예전 값이다.
+        val stake = m.stake
         backToLobby()
         if (opponent.isEmpty()) return
-        challenge(opponent)
+        challenge(opponent, stake)
     }
 
     internal fun clearMatch() {
@@ -1247,6 +1310,10 @@ class TankDuelStore(
         startedSeen.clear()
         dismissedMatchIDs.clear()
         lostStateResigned.clear()
+        leftMatchIDs.clear()
+        leaveResignJob?.cancel()
+        leaveResignJob = null
+        leaveResignInFlight = false
         preStartSeen.clear()
         sessionStartedIDs.clear()
         lastLobbyAt = null

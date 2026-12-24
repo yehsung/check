@@ -107,6 +107,26 @@ class GroupPhotoEndTest {
         assertEquals(GroupPhotoText.forbiddenRole, role.notice)
     }
 
+    // 없으면: [완료] 뒤 사진을 굽는 사이 다른 사람이 로그인하면, 앞 사람이 고른 사진이 다음 사람의 이름으로 올라간다.
+    @Test
+    fun aPhotoStillBeingEncodedIsDroppedWhenSomeoneElseSignsIn(): Unit = runTest {
+        for (changes in listOf(false, true)) {
+            var begins = 0
+            val (h, store) = make { r -> path(r) { when (it) { "team_photo_begin" -> { begins += 1; beginOk }; "upload" -> Reply.Json("{}"); "team_set_photo" -> setOk; else -> null } } }
+            val baked = kotlinx.coroutines.CompletableDeferred<ByteArray>()
+            var end: GroupPhotoUploadEnd? = null
+            assertNotNull(store.uploadPhoto(onEnd = { end = it }) { baked.await() })
+            advanceUntilIdle()
+            if (changes) {
+                h.signInAs("22222222-0000-4000-8000-000000000002")
+            }
+            baked.complete(jpeg)
+            advanceUntilIdle()
+            assertEquals(if (changes) 0 else 1, begins, "로그인 바뀜=$changes")
+            assertEquals(if (changes) GroupPhotoUploadEnd.Closed else GroupPhotoUploadEnd.Changed, end)
+        }
+    }
+
     // 없으면: 앱이 문을 열린 것으로 읽었는데 서버가 사진 함수를 닫으면(스위치를 다시 끔 · 함수 없음) 그룹장이 누를 때마다 같은 실패를 본다(#d_7oTkpPLM8cQ6).
     // 기준선: 같은 자리에 다른 낱말(rate_limited · 연결 실패)은 문을 닫지 않는다.
     @Test

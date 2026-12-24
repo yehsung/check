@@ -4,6 +4,7 @@
 // 로그인 아래 화면(가입 · 재설정 · 가입 인증코드)은 Android 진입 함수(androidApp …/screens/session)가 쌓는다 — 여기는 화면만 그린다.
 package com.yehsung.aingcheck.ui.screens.session
 
+import com.yehsung.aingcheck.ui.screens.session.kit.centeredPrimary
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.foundation.platform.GraphemeCounter
 import com.yehsung.aingcheck.core.rules.text.Graphemes
 import com.yehsung.aingcheck.core.session.SessionStore
+import com.yehsung.aingcheck.core.session.app.ServerGateState
 import com.yehsung.aingcheck.core.session.SessionText
 import com.yehsung.aingcheck.core.session.reset.PasswordResetText
 import com.yehsung.aingcheck.core.session.signup.SignUpStore
@@ -98,8 +100,13 @@ object LoginText {
     fun requiredBuildValue(minBuild: Long): String = "$minBuild 이상"
     const val loading = "불러오는 중"
 
-    /** 〔판 10 WP-16〕 켜는 날부터(social_login) 구글·애플 단추 아래 — 이메일 칸은 기존 계정 로그인만(§13-5). */
-    const val existingEmailLogin = "이메일로 가입한 계정은 아래에서 로그인해요"
+    /**
+     * 〔판 20 · 대표 #d_zBotGWyurUNK〕 첫 화면 제목 아래 한 줄 · 이메일 화면으로 가는 글 단추 · 그 화면의 제목(두 폰 같은 글자).
+     * '쓰던 계정은 이어져요'는 적지 않는다 — 메일 주소가 같을 때만 이어진다.
+     */
+    const val firstTime = "처음이면 바로 가입돼요"
+    const val emailSignIn = "이메일 계정으로 로그인"
+    const val emailSignInTitle = "이메일로 로그인"
 }
 
 /** 세션 화면 시험 표식. */
@@ -111,7 +118,8 @@ object SessionTags {
     const val SIGN_UP = "login-signup"
     const val FORGOT = "login-forgot"
     const val CONFIRM_EXIT = "login-confirm-exit"
-    const val EXISTING_EMAIL = "login-existing-email"
+    const val EMAIL_SIGN_IN = "login-email-sign-in"
+    const val EMAIL_SCREEN = "login-email-screen"
     const val LAUNCH = "launch-screen"
     const val UPDATE = "update-screen"
     const val UPDATE_BUTTON = "update-open-store"
@@ -181,9 +189,9 @@ fun UpdateRequiredScreen(
  * 로그인 화면(재디자인 B): 아잉 + 워드마크 · 입력 그룹 · 로그인 단추(시작 그라디언트 — 로그인 전용) · 맨 아래 두 길(가입하기 · 비밀번호를 잊었어요).
  * [onPasswordReset] 은 지금 입력해 둔 이메일을 그대로 들고 넘어간다(재설정 화면에서 다시 치지 않게).
  * [onConfirmExit] 은 미확인 계정의 출구(가입 화면을 코드 단계로 연다).
- * 〔판 10 WP-16〕 [social] 을 넘기고 서버 문 `social_login` 이 열려 있으면(켜는 날부터 · 숨김 쪽 Phase B) 머리 아래에 구글·애플 단추를 먼저 두고,
- * 이메일 칸은 '이메일로 가입한 계정은 아래에서 로그인해요' 한 줄 아래 기존 계정 로그인으로 남긴다(§13-5). [socialNotice] 는 소셜 로그인 한 줄.
- * 넘기지 않으면(데스크톱 · 판 9 시험) 지금 화면 그대로다.
+ * 〔판 20 · 대표 #d_zBotGWyurUNK "두 단추만 크게 보이기"〕 [social] 을 넘기면(폰) 첫 화면은 구글·애플 두 단추와 글 단추 하나([onEmailSignIn])뿐이고,
+ * 이메일 칸은 그다음 화면([EmailSignInScreen])에 있다. 서버가 구글·애플을 **닫혔다고 답했을 때만** 옛 첫 화면(이메일 칸 + 가입하기)이다.
+ * 넘기지 않으면(Windows) 옛 화면 그대로다. [socialNotice] 는 방금 누른 단추의 실패 한 줄 — 있으면 끊긴 까닭(세션 한 줄) 대신 이것만 보인다.
  * [socialForced] 는 서버 문이 닫혀 있어도 단추를 그린다 — **Android debug 변형의 시험 스위치만** 넘긴다(SocialLoginDebugOverride, release 는 늘 false).
  */
 @Composable
@@ -198,17 +206,13 @@ fun LoginScreen(
     social: SocialSignInActions? = null,
     socialNotice: String? = null,
     socialForced: Boolean = false,
+    onEmailSignIn: () -> Unit = {},
 ) {
     val colors = AingTheme.colors
-    val notice by session.noticeFlow.collectAsState()
-    val signingIn by session.isSigningInFlow.collectAsState()
     val gate by session.serverGate.stateFlow.collectAsState()
-    val showsSocial = social != null && (gate.socialLoginOpen || socialForced)
-    val scope = rememberCoroutineScope()
-    fun signIn() {
-        val e = email.text.toString()
-        val p = password.text.toString()
-        scope.launch { session.signIn(e, p) }
+    if (social != null && showsSocialFirst(gate, socialForced)) {
+        SocialFirstScreen(session, social, socialNotice, onEmailSignIn, modifier)
+        return
     }
     CenteredScreen(
         modifier.testTag(SessionTags.LOGIN_SCREEN),
@@ -223,45 +227,88 @@ fun LoginScreen(
         },
     ) {
         BrandHeader(CharacterMood.Working, APP_DISPLAY_NAME, if (LocalDesktopWording.current) LoginText.ledeDesktop else LoginText.lede)
-        if (showsSocial && social != null) {
-            SocialSignInSlot(social, Modifier.padding(top = AingDimens.space6).testTag(SocialTags.SLOT))
-            socialNotice?.let { InlineNotice(it, NoticeKind.Error, Modifier.padding(top = AingDimens.space3).testTag(SocialTags.NOTICE)) }
-            HelpText(LoginText.existingEmailLogin, Modifier.padding(top = AingDimens.space5).testTag(SessionTags.EXISTING_EMAIL))
+        EmailSignInForm(session, email, password, onConfirmExit)
+    }
+}
+
+/** 구글·애플 두 단추만 보이는 첫 화면인가(폰). 서버가 '닫힘'이라고 답했을 때만 아니다 — 답을 모르면 보인다. */
+fun showsSocialFirst(gate: ServerGateState, forced: Boolean): Boolean = !gate.socialLoginClosed || forced
+
+/** 〔판 20〕 폰 첫 화면: 아잉이 · 아잉체크 · 한 줄 · 두 단추 · (끊긴 까닭 한 줄) · 글 단추 '이메일 계정으로 로그인'. */
+@Composable
+private fun SocialFirstScreen(session: SessionStore, social: SocialSignInActions, socialNotice: String?, onEmailSignIn: () -> Unit, modifier: Modifier) {
+    val notice by session.noticeFlow.collectAsState()
+    CenteredScreen(modifier.testTag(SessionTags.LOGIN_SCREEN)) {
+        BrandHeader(CharacterMood.Working, APP_DISPLAY_NAME, LoginText.firstTime)
+        SocialSignInSlot(social, Modifier.padding(top = AingDimens.space6).testTag(SocialTags.SLOT))
+        (socialNotice ?: notice)?.let { InlineNotice(it, NoticeKind.Error, Modifier.padding(top = AingDimens.space3).testTag(SocialTags.NOTICE)) }
+        AingButton(LoginText.emailSignIn, onEmailSignIn, Modifier.padding(top = AingDimens.space4).testTag(SessionTags.EMAIL_SIGN_IN),
+            kind = AingButtonKind.Plain, size = AingButtonSize.Md)
+    }
+}
+
+/** 〔판 20〕 이메일로 만든 계정의 로그인(첫 화면의 글 단추 다음). 뒤로는 부르는 쪽 머리줄 · 시스템 뒤로. */
+@Composable
+fun EmailSignInScreen(
+    session: SessionStore,
+    email: TextFieldState,
+    password: TextFieldState,
+    onPasswordReset: (email: String) -> Unit,
+    onConfirmExit: (email: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CenteredScreen(modifier.testTag(SessionTags.EMAIL_SCREEN)) {
+        BrandHeader(CharacterMood.Working, LoginText.emailSignInTitle, null)
+        EmailSignInForm(session, email, password, onConfirmExit)
+        AingButton(SessionText.forgotPassword, { onPasswordReset(email.text.toString()) }, Modifier.padding(top = AingDimens.space4).testTag(SessionTags.FORGOT),
+            kind = AingButtonKind.Plain, size = AingButtonSize.Md)
+    }
+}
+
+/** 이메일 · 비밀번호 칸 + 실패 한 줄(+ 미확인 계정의 출구) + [로그인]. 이메일 화면과 옛 첫 화면(서버 '닫힘' · Windows)이 함께 쓴다. */
+@Composable
+private fun EmailSignInForm(session: SessionStore, email: TextFieldState, password: TextFieldState, onConfirmExit: (email: String) -> Unit) {
+    val notice by session.noticeFlow.collectAsState()
+    val signingIn by session.isSigningInFlow.collectAsState()
+    val scope = rememberCoroutineScope()
+    fun signIn() {
+        val e = email.text.toString()
+        val p = password.text.toString()
+        scope.launch { session.signIn(e, p) }
+    }
+    InsetGroup(Modifier.padding(top = AingDimens.space6)) {
+        FieldRow("envelope", AppIcon.Mail, divider = true) {
+            AingTextInput(email, LoginText.email, Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                tag = SessionTags.EMAIL)
         }
-        InsetGroup(Modifier.padding(top = if (showsSocial) AingDimens.space3 else AingDimens.space6)) {
-            FieldRow("envelope", AppIcon.Mail, divider = true) {
-                AingTextInput(email, LoginText.email, Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,
-                        keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                    tag = SessionTags.EMAIL)
-            }
-            FieldRow("lock", AppIcon.Lock, divider = false) {
-                AingTextInput(password, LoginText.password, Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                    onSubmit = ::signIn, secure = true, tag = SessionTags.PASSWORD)
-            }
+        FieldRow("lock", AppIcon.Lock, divider = false) {
+            AingTextInput(password, LoginText.password, Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                onSubmit = ::signIn, secure = true, tag = SessionTags.PASSWORD)
         }
-        notice?.let { text ->
-            InlineNotice(text, NoticeKind.Error, Modifier.padding(top = AingDimens.space3))
-            // INV-MobileSessionViews-1398207e 이식: 미확인 계정의 출구 — 가입 도중 앱을 닫은 사람은 계정만 만들어진 채 미확인이라 로그인하면
-            //   "이메일 확인 필요"만 본다. 여기서 코드 화면으로 갈 길이 없으면 그 계정은 운영자가 풀어 주기 전까지 영영 못 쓴다. 판정은 스토어(코어 문장).
-            if (SignUpStore.offersConfirmationExit(text)) {
-                AingButton(SignUpText.confirmExit, { onConfirmExit(email.text.toString()) }, Modifier.padding(top = AingDimens.space2).testTag(SessionTags.CONFIRM_EXIT),
-                    kind = AingButtonKind.Plain, size = AingButtonSize.Sm)
-            }
+    }
+    notice?.let { text ->
+        InlineNotice(text, NoticeKind.Error, Modifier.padding(top = AingDimens.space3))
+        // INV-MobileSessionViews-1398207e 이식: 미확인 계정의 출구 — 가입 도중 앱을 닫은 사람은 계정만 만들어진 채 미확인이라 로그인하면
+        //   "이메일 확인 필요"만 본다. 여기서 코드 화면으로 갈 길이 없으면 그 계정은 운영자가 풀어 주기 전까지 영영 못 쓴다. 판정은 스토어(코어 문장).
+        if (SignUpStore.offersConfirmationExit(text)) {
+            AingButton(SignUpText.confirmExit, { onConfirmExit(email.text.toString()) }, Modifier.padding(top = AingDimens.space2).testTag(SessionTags.CONFIRM_EXIT),
+                kind = AingButtonKind.Plain, size = AingButtonSize.Sm)
         }
-        if (LocalPhoneDesign.current) {
-            // 〔새 디자인 4단계 · §9〕 [로그인] = 주 단추(채움 lg · 꽉 찬 폭 · 도는 표시) — 옛 초록→청록 그라데이션 캡슐 + 남색 글 없앰(폰만).
-            // 글 · 막힘 · 도는 표시 · 꼬리표 그대로. Windows 는 옛 그라데이션 그대로.
-            com.yehsung.aingcheck.ui.components.kit.AingButton(
-                if (signingIn) LoginText.signingIn else LoginText.signIn, ::signIn, Modifier.padding(top = AingDimens.space4).testTag(SessionTags.SIGN_IN),
-                kind = com.yehsung.aingcheck.ui.components.kit.ButtonKind.Primary, size = com.yehsung.aingcheck.ui.components.kit.ButtonSize.Lg,
-                fillsWidth = true, enabled = !signingIn, isBusy = signingIn,
-            )
-        } else {
-            StartGradientButton(if (signingIn) LoginText.signingIn else LoginText.signIn, ::signIn, enabled = !signingIn, isBusy = signingIn,
-                modifier = Modifier.padding(top = AingDimens.space4).testTag(SessionTags.SIGN_IN))
-        }
+    }
+    if (LocalPhoneDesign.current) {
+        // 〔새 디자인 4단계 · §9〕 [로그인] = 주 단추(채움 lg · 꽉 찬 폭 · 도는 표시) — 옛 초록→청록 그라데이션 캡슐 + 남색 글 없앰(폰만).
+        // 글 · 막힘 · 도는 표시 · 꼬리표 그대로. Windows 는 옛 그라데이션 그대로.
+        com.yehsung.aingcheck.ui.components.kit.AingButton(
+            if (signingIn) LoginText.signingIn else LoginText.signIn, ::signIn, Modifier.padding(top = AingDimens.space4).centeredPrimary().testTag(SessionTags.SIGN_IN),
+            kind = com.yehsung.aingcheck.ui.components.kit.ButtonKind.Primary, size = com.yehsung.aingcheck.ui.components.kit.ButtonSize.Lg,
+            fillsWidth = true, enabled = !signingIn, isBusy = signingIn,
+        )
+    } else {
+        StartGradientButton(if (signingIn) LoginText.signingIn else LoginText.signIn, ::signIn, enabled = !signingIn, isBusy = signingIn,
+            modifier = Modifier.padding(top = AingDimens.space4).testTag(SessionTags.SIGN_IN))
     }
 }
 

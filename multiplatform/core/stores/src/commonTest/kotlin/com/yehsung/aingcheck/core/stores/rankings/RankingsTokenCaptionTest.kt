@@ -25,6 +25,9 @@ class RankingsTokenCaptionTest {
         assertEquals(7_000_000_000, withAntigravity.antigravityEffective)
         assertEquals("Claude 196.6억 · Codex 254만", TokenBoardText.toolUsageLabel(withAntigravity), "캡션에 안티그래비티가 섰다")
         assertEquals("Claude 19,660,000,000 · Codex 2,540,000 · 안티그래비티 7,000,000,000", TokenBoardText.detailTooltip(withAntigravity))
+        // 〔판 20〕 폰 순위 줄: 도구마다 한 줄 · 전체 숫자. 넣는 도구는 캡션과 같다.
+        assertEquals(listOf("Claude" to "19,660,000,000", "Codex" to "2,540,000"), TokenBoardText.toolUsageLines(withAntigravity))
+        assertEquals(emptyList(), TokenBoardText.toolUsageLines(entry(0, 0, 0, 5)))
         assertNull(TokenBoardText.toolUsageLabel(entry(0, 0, 0, 5)), "두 종류가 0 이면 줄 자체가 없다")
         // 옛 RPC(서버 몫 없음): 순위판 캡션 전용 max(로컬, 계정) 미러.
         assertEquals("Codex 9", TokenBoardText.toolUsageLabel(entry(0, 9, null, 9)))

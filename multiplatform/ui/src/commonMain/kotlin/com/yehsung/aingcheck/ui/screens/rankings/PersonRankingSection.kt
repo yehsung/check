@@ -8,6 +8,8 @@
 // [신고하고 차단]은 신고가 ok 일 때만 차단(MessagesStore.submitProfileReport), [차단]은 1:1 차단 확인 시트를 지난다.
 package com.yehsung.aingcheck.ui.screens.rankings
 
+import com.yehsung.aingcheck.ui.components.ReportDrafts
+import com.yehsung.aingcheck.ui.components.kit.RankList
 import com.yehsung.aingcheck.core.stores.groups.GroupHomeRules
 import com.yehsung.aingcheck.core.stores.now.NowTeamRoster
 import androidx.compose.foundation.background
@@ -164,7 +166,7 @@ internal fun PersonRankingSection(
             if (people.state.hasFailed) InlineNotice(RankingsText.peopleFailed, NoticeKind.Warning, Modifier.padding(bottom = 8.dp))
             // 내 줄이 맨 위면 강조 바탕이 둥근 모서리 밖으로 새지 않게 자른다.
             InsetGroup(Modifier.clip(RoundedCornerShape(AingDimens.groupRadius))) {
-                rows.forEachIndexed { index, row ->
+                RankList(rows.indices.maxOfOrNull { people.displayRank(it, rows[it]) }) { rows.forEachIndexed { index, row ->
                     val isMe = RankingsScreenRules.isMe(row.person.userId, store.myUserID)
                     // 〔다듬기 3〕 내 줄 · 그룹 문이 닫힌 동안은 누를 수 없다(사람 시트는 group 모드 화면에만).
                     // 〔프로필 12-05〕 프로필 재료가 있으면 내 줄까지 프로필로 연다(문이 닫혔으면 그대로 못 누름).
@@ -200,7 +202,7 @@ internal fun PersonRankingSection(
                             opensProfile = profile != null && opens != null,
                         )
                     }
-                }
+                } }
             }
         }
     }
@@ -263,7 +265,7 @@ private fun PersonSheetHost(deps: RankingsPersonDeps, userID: String, name: Stri
                     key = "profile:$userID:$andBlock",
                     onSubmit = { reason, detail ->
                         // 신고가 ok 로 돌아온 뒤에만 차단한다(스토어 한 곳 — submitProfileReport).
-                        scope.launch { if (messages.submitProfileReport(userID, reason, detail, alsoBlock = andBlock)) onDone(GroupReportText.done) }
+                        scope.launch { if (ReportDrafts.sending("profile:$userID:$andBlock") { messages.submitProfileReport(userID, reason, detail, alsoBlock = andBlock) }) onDone(GroupReportText.done) }
                     },
                     onClose = ::backToMenu,
                 )

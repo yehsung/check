@@ -190,8 +190,16 @@ class TugStore(
 
     var lobby: TugLobbyResponse? by mutableStateOf(null)
         internal set
-    var match: TugMatch? by mutableStateOf(null)
-        internal set
+    /** 결과가 뜬 뒤 1초 잠금([다시 신청] — `games/DuelRematch.kt`). */
+    val resultLock: com.yehsung.aingcheck.core.stores.games.DuelResultLock = com.yehsung.aingcheck.core.stores.games.DuelResultLock()
+
+    private var matchCell: TugMatch? by mutableStateOf(null)
+    var match: TugMatch?
+        get() = matchCell
+        internal set(value) {
+            matchCell = value
+            resultLock.note(value?.id, value?.isFinished == true)
+        }
     var ranking: TugRankingResponse? by mutableStateOf(null)
         internal set
     /** 〔판 14 · 그룹 게임 잠그기〕 조립이 채우는 막힘 문(서버 거절의 그룹 이름 · 다시 읽기 · 연습판 가드). 없으면 판 13 그대로. */
@@ -525,11 +533,12 @@ class TugStore(
 
     // MARK: 신청
 
-    suspend fun challenge(userID: String) {
+    /** [chosen] 은 [다시 신청]이 넘긴다 — 끝난 판의 판돈(내가 마지막에 고른 값이 아니다). */
+    suspend fun challenge(userID: String, chosen: Long? = null) {
         if (!duelsEnabled) return
         val m = match
         if (!(m == null || m.isFinished || m.isPractice)) return
-        val stake = selectedStake
+        val stake = chosen ?: selectedStake
         val response = act { service, token -> service.tugChallenge(token, userID, stake) }
         if (response?.status == TugRPCStatus.ok) refreshLobby(users = false)
     }
@@ -669,15 +678,18 @@ class TugStore(
         return ApplyOutcome.applied
     }
 
-    suspend fun resign() {
-        val m = match ?: return
-        if (m.isFinished) return
+    /** 거짓 = 서버에 닿지 못해 판이 그대로다 — 화면이 까닭을 말한다(탱크 · 아이폰 1.0.32 와 같은 규칙 · 기권할 것이 없으면 참). */
+    suspend fun resign(): Boolean {
+        val m = match ?: return true
+        if (m.isFinished) return true
         if (m.isPractice) {
             finishPractice(TugOutcome.loss, TugEndReason.resign, snapshot(uptime()).position)
-            return
+            return true
         }
         val id = m.id
         act { service, token -> service.tugResign(token, id) }
+        val now = match ?: return true
+        return now.id != id || now.isFinished || now.otherDevice
     }
 
     /** 끝난 판 화면 → 로비. */

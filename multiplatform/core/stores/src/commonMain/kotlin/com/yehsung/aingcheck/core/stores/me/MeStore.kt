@@ -375,6 +375,19 @@ class MeStore(
     var missionClaimBurstSerial by mutableStateOf(0)
         internal set
 
+    /**
+     * 〔판 20〕 지금 보이는 미션 화면 수 · 들어올 때마다 오르는 번호. 연출은 **이 화면을 보는 동안 받은 것만** 세운다([startClaimBurst]). 참 · 거짓이 아니라
+     * 수인 까닭: 화면을 새로 갈아 끼우면 새 화면의 나타남이 옛 화면의 사라짐보다 먼저 올 수 있다.
+     */
+    internal var missionsPagesOnScreen = 0
+    internal var missionsVisitSerial = 0
+
+    /** 미션 화면 맨 위 '받을 보상' 칸에서 지금 도는 받기([claimReward]). 도는 동안 그 칸의 단추를 모두 잠근다. */
+    var rewardClaimRunning by mutableStateOf<MeRewardClaim?>(null)
+        internal set
+    /** 그 칸이 도는 동안 받은 것을 모은다. null = 안 돈다. */
+    internal var rewardTally: MeRewardTally? = null
+
     // MARK: 프로필 편집
     var displayNameDraft by mutableStateOf("")
     var isProfileVisible by mutableStateOf(false)
@@ -670,6 +683,8 @@ class MeStore(
         eventMissionClaimsInFlight = emptySet()
         eventMissionClaimFailures = emptyMap()
         eventMissionNotice = null
+        rewardClaimRunning = null
+        rewardTally = null
         weeklyClaimInFlight = false
         weeklyClaimFailed = false
         dailyMissionsAvailable = true

@@ -176,7 +176,7 @@ object MeText {
 
     fun tokenGrassAccessibility(grid: TokenDailyGrid): String {
         val days = grid.tokens.flatten().count { it > 0 }
-        return "$tokenGrassTitle, 쓴 날 ${days}일, 합계 ${TokenNumberFormatter.compactKorean(grid.totalTokens)} 토큰"
+        return "$tokenGrassTitle, 쓴 날 ${days}일, 합계 ${TokenNumberFormatter.grouped(grid.totalTokens)} 토큰"
     }
 
     // MARK: 잔디 상세 화면
@@ -377,8 +377,6 @@ object MeText {
     fun claimPendingHint(count: Int): String? = if (count > 0) "받을 보상 ${count}개" else null
 
     fun claimAccessibility(amount: Long): String = "$claimButton, 루비 ${maxOf(0L, amount)}개"
-
-    fun claimAllAccessibility(amount: Long): String = "$claimAllButton, 루비 ${maxOf(0L, amount)}개"
 
     fun missionAccessibility(mission: AchievementStatus.Mission): String = when (mission.state) {
         AchievementStatus.RowState.inProgress -> {
@@ -816,6 +814,12 @@ object MeText {
     const val rankDuelGroupDetail = "끄면 내 그룹 사람들의 대결 순위에 내 전적이 안 보여요."
     const val rankGlobalDetail = "켜면 전체 순위 공개를 켠 사람끼리 서로 보여요."
     const val rankMiniGameGlobalDetail = "켜면 전체 순위 공개를 켠 사람끼리 서로 보여요 · 미니게임 상금도 켠 사람끼리 겨뤄요."
+
+    // 〔판 22 · 설정 줄이기〕 순위 공개 표의 칸 제목 · 표 아래 설명(한 번씩만). 루비가 걸린 조건(상금도 켠 사람끼리)이 '전체' 설명에 있다 — 빼지 않는다.
+    const val rankColumnGroup = "내 그룹"
+    const val rankColumnGlobal = "전체"
+    const val rankColumnGroupNote = "내 그룹 · 끄면 내 그룹 사람들의 순위에 내 기록이 안 보여요."
+    const val rankColumnGlobalNote = "전체 · $rankMiniGameGlobalDetail"
     const val rankSwitchesLoadFailed = "전체 순위 공개 설정을 불러오지 못했어요"
     const val safetySection = "안전"
     const val pushSection = "알림"

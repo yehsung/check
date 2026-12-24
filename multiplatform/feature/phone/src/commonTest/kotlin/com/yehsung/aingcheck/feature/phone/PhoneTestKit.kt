@@ -157,6 +157,17 @@ class MemoryTodoFiles : TodoFileSystem {
 }
 
 /** 메모리 위젯 스냅숏 파일. 쓰기 실패를 흉내 내려면 [failWrites]. */
+/** 메모리 '마지막에 본 지금' 파일. */
+class MemoryLastSeen(var text: String? = null) : com.yehsung.aingcheck.core.stores.now.NowLastSeenStorage {
+    override fun read(): String? = text
+    override fun write(text: String) {
+        this.text = text
+    }
+    override fun remove() {
+        text = null
+    }
+}
+
 class MemoryWidgetFile(initial: ByteArray? = null) : WidgetSnapshotFile {
     var bytes: ByteArray? = initial
     var failWrites: Boolean = false
@@ -265,6 +276,8 @@ class PhoneHarness(
     weeklyGoalPreview: Boolean? = null,
     /** 판 입력 둘째 소켓(null = 안 만든다 — 기본). 앱이 실제로 엮는 채널([PhoneAppModel] 의 makeChannel)을 재는 시험만 준다. */
     frameSocketFactory: (() -> BroadcastFrameSocket?)? = null,
+    /** 〔판 22〕 마지막에 본 '지금' 파일(null = 이 파일을 모르는 조립 — 기본, 판 21 과 같다). */
+    val lastSeen: MemoryLastSeen? = null,
     route: (RecordedRequest) -> Reply? = { null },
 ) {
     /** 시험이 고르는 응답(없으면 로그인 기본 응답). */
@@ -316,6 +329,7 @@ class PhoneHarness(
         knownCharacterIDs = drawableCharacters,
         weeklyGoalPreview = weeklyGoalPreview,
         frameSocketFactory = frameSocketFactory,
+        nowLastSeen = lastSeen,
     )
     val app = PhoneAppModel(env)
     private var mark = 0

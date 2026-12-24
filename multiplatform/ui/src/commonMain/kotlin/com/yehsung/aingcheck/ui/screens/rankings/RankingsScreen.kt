@@ -73,6 +73,7 @@ import com.yehsung.aingcheck.core.stores.rankings.isPastWeek
 import com.yehsung.aingcheck.core.stores.groups.GroupListText
 import com.yehsung.aingcheck.ui.components.AingPullRefresh
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
+import com.yehsung.aingcheck.ui.components.ReportDrafts
 import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
 import com.yehsung.aingcheck.ui.screens.groups.GroupReportFlowSheet
 import com.yehsung.aingcheck.ui.screens.groups.groupReportFirstStep
@@ -258,7 +259,7 @@ internal fun RankBadge(rank: Int) {
         null -> Color.Transparent to colors.label2
     }
     Box(Modifier.size(24.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
-        Text("$rank", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = ink, maxLines = 1)
+        Text("$rank", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = ink, maxLines = 1, softWrap = false)
     }
 }
 
@@ -475,7 +476,7 @@ internal fun LeagueReportSheetHost(report: LeagueReportState, store: RankingsSto
                 onSubmit = { kind, reason, detail ->
                     report.sending = true
                     scope.launch {
-                        val sent = store.reportGroupName(target.id, reason, detail, kind)
+                        val sent = ReportDrafts.sending("$kind:${target.id}") { store.reportGroupName(target.id, reason, detail, kind) }
                         report.sending = false
                         if (sent) report.target = null
                     }

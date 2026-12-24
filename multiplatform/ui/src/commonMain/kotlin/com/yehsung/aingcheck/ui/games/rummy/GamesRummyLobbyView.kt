@@ -7,6 +7,7 @@
 // availability 안내는 껍데기(GamesRummyScreen)가 이 뷰 대신 그린다.
 package com.yehsung.aingcheck.ui.games.rummy
 
+import com.yehsung.aingcheck.core.stores.games.GamesNoticeTone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -162,7 +163,7 @@ fun GamesRummyLobbyView(
             )
             val storeNotice = GamesRummyLobbyPlan.storeNotice(rummy.notice, warnings)
             if (storeNotice != null) {
-                InlineNotice(storeNotice, Modifier.padding(top = AingDimens.rowSpacing), NoticeKind.Warning)
+                InlineNotice(storeNotice, Modifier.padding(top = AingDimens.rowSpacing), if (GamesNoticeTone.isGoodNews(storeNotice)) NoticeKind.Info else NoticeKind.Warning)
             } else {
                 // 스스로 나온 사실을 말하는 줄이라 경고가 아니다.
                 store.rummyLeftByTabNotice?.let { InlineNotice(it, Modifier.padding(top = AingDimens.rowSpacing), NoticeKind.Info) }

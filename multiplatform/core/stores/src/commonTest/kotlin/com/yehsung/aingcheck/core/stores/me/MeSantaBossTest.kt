@@ -168,6 +168,33 @@ class MeSantaBossTest {
         h.assertClean()
     }
 
+    /** 〔판 20 · 12-23〕 잡기 답을 기다리는 사이 다른 사람이 로그인했다 — 앞 사람의 '잡았어요'도, 앞 사람의 표도 그 사람에게 가지 않는다. */
+    @Test
+    fun aLateClearNeverReachesTheNextPerson() = runTest {
+        for (answered in listOf(true, false)) {
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val h = harness(this) { r ->
+                if (r.rpcName == "event_boss_clear") MeReply.Gate(gate, if (answered) MeReply.Json(state(owned = true)) else MeReply.Json("{}", status = 503)) else null
+            }
+            h.sessionStore.onSignedOut = { h.store.reset() }
+            h.signIn("user-1")
+            runCurrent()
+            var got: SantaBossClearResult? = null
+            h.store.santaBossClearDetached("tok", emptyMap()) { got = it }
+            runCurrent()
+            assertEquals(1, h.server.count("event_boss_clear"), "기준선: 잡기가 나갔다")
+            h.sessionStore.expireSession()
+            runCurrent()
+            h.signIn("user-2")
+            runCurrent()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(1, h.server.count("event_boss_clear"), "다음 사람의 이름으로 다시 보냈다")
+            assertFalse(h.store.santaBossState?.owned ?: false, "앞 사람의 잡음이 다음 사람에게 보인다")
+            assertFalse(got?.owned ?: false)
+        }
+    }
+
     /**
      * 〔12-22 입력 연결 검토 C1〕 잡기는 판 화면보다 오래 산다 — 잡자마자 연결이 느려 첫 요청이 실패하고 그 사이 화면을 닫아도 재시도까지 끝까지 간다.
      * 기준선: 화면 범위에서 바로 부르면(옛 길) 닫는 순간 재시도가 취소돼 잡은 산타가 서버에 안 남는다.

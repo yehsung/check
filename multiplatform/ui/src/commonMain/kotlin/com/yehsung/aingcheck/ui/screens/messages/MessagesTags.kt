@@ -27,6 +27,8 @@ object MessagesTags {
     const val MENU_REPORT_MESSAGE = "bubble-menu-report"
     fun bubble(messageID: String): String = "bubble-$messageID"
     fun pending(localID: String): String = "pending-$localID"
+    fun failedBubble(localID: String): String = "failed-$localID"
+    fun resend(localID: String): String = "resend-$localID"
     const val NEW_MESSAGE_BUTTON = "conversation-new-message"
     /** 〔판 13 · A05〕 1:1 대화 알림 끄기 종(머리 오른쪽 ⋯ 앞) · 누른 뒤 한 줄. */
     const val MUTE_BELL = "conversation-mute-bell"

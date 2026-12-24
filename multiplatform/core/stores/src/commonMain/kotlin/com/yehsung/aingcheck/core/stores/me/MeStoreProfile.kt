@@ -11,6 +11,7 @@ import com.yehsung.aingcheck.core.net.removeFolderAvatar
 import com.yehsung.aingcheck.core.net.setDisplayName
 import com.yehsung.aingcheck.core.net.uploadAvatar
 import com.yehsung.aingcheck.core.net.uploadFolderAvatar
+import com.yehsung.aingcheck.core.session.outlivingTheScreen
 import com.yehsung.aingcheck.core.wire.SwiftURL
 import com.yehsung.aingcheck.core.wire.models.DisplayNameChangeOutcome
 
@@ -23,7 +24,8 @@ val MeStore.Companion.displayNameMaxLength: Long get() = DisplayNameChangeOutcom
 /** 편집 화면을 열 때: 지금 이름으로 입력을 채우고, 쿨타임 기준 시각을 다시 읽는다. */
 fun MeStore.profileDidAppear() {
     isProfileVisible = true
-    resetAvatarRemovalRow()
+    // 결과 한 줄은 닫을 때 비운다 — 지금 남아 있으면 떠난 뒤에 온 것이다(되돌리지 못한 까닭을 돌아온 사람이 본다).
+    isConfirmingAvatarRemoval = false
     val name = displayName
     if (displayNameDraft.isEmpty() && name != null) displayNameDraft = name
     refreshDisplayNameLockNotice()
@@ -95,7 +97,9 @@ private fun MeStore.refreshDisplayNameLockNotice() {
 }
 
 /** 별명 저장(맥 `updateDisplayName` 과 같은 사전 검증·결과 문구). 성공이면 true. */
-suspend fun MeStore.saveDisplayName(): Boolean {
+suspend fun MeStore.saveDisplayName(): Boolean = outlivingTheScreen { saveDisplayNameToEnd() }
+
+private suspend fun MeStore.saveDisplayNameToEnd(): Boolean {
     if (!context.sessionStore.isSignedIn || isUpdatingDisplayName) return false
     val name = MeText.normalizedDisplayName(displayNameDraft)
     if (name.isEmpty()) {
@@ -188,7 +192,9 @@ suspend fun MeStore.saveDisplayName(): Boolean {
  * 사진 올리기. [imageData] 는 사진 고르개가 준 원본 — [encodeJpeg] 가 256px JPEG 로 줄인다(Swift `MeAvatarImage.jpegData` 자리 —
  * 플랫폼 그림 코드라 화면 갈래가 넘긴다. 못 읽으면 null).
  */
-suspend fun MeStore.uploadAvatar(imageData: ByteArray, encodeJpeg: suspend (ByteArray) -> ByteArray?) {
+suspend fun MeStore.uploadAvatar(imageData: ByteArray, encodeJpeg: suspend (ByteArray) -> ByteArray?) = outlivingTheScreen { uploadAvatarToEnd(imageData, encodeJpeg) }
+
+private suspend fun MeStore.uploadAvatarToEnd(imageData: ByteArray, encodeJpeg: suspend (ByteArray) -> ByteArray?) {
     if (!context.sessionStore.isSignedIn || isUploadingAvatar) return
     isUploadingAvatar = true
     avatarNotice = null
@@ -255,7 +261,9 @@ fun MeStore.beginAvatarRemoval() {
  * 맥은 성공 뒤 팀 상태를 다시 읽지만 그 반영 경로가 근무 세션 쓰기로 이어져(이 파일 머리말) 폰은 머리 값만 비운다 — 표는 어느 결과든 비었다.
  * 파일이 남으면 "되돌렸어요"라고 말하지 않는다(공개 버킷의 얼굴은 주소만 알면 보인다). 온전히 지웠을 때만 true.
  */
-suspend fun MeStore.performAvatarRemoval(): Boolean {
+suspend fun MeStore.performAvatarRemoval(): Boolean = outlivingTheScreen { performAvatarRemovalToEnd() }
+
+private suspend fun MeStore.performAvatarRemovalToEnd(): Boolean {
     if (isRemovingAvatar) return false
     if (!context.sessionStore.isSignedIn) {
         avatarRemovalNotice = AvatarRemovalText.signedOutMessage

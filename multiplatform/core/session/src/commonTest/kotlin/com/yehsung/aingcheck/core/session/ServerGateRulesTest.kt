@@ -197,4 +197,15 @@ class ServerGateRulesTest {
         assertEquals(Suspension("2026-12-08T00:00:00+00:00", "spam"), dated.state.suspended)
         assertEquals("group", dated.mode)
     }
+
+    /** 〔판 20 · 대표 #d_uDZi9Cee5swo〕 두 단추를 숨기는 것은 서버가 '닫힘'이라고 **분명히 답했을 때만** — 답이 없거나 칸이 없으면 닫힘이 아니다. */
+    @Test
+    fun socialLoginIsClosedOnlyWhenTheServerSaysSo() {
+        assertFalse(ServerGateState().socialLoginClosed, "답 없음")
+        assertFalse(ServerGateState(release = ClientReleaseResponse(status = "ok")).socialLoginClosed, "칸 없음")
+        assertFalse(ServerGateState(release = ClientReleaseResponse(features = AppBootstrap.Features(socialLogin = true))).socialLoginClosed)
+        assertTrue(ServerGateState(release = ClientReleaseResponse(features = AppBootstrap.Features(socialLogin = false))).socialLoginClosed)
+        assertTrue(ServerGateState(release = ClientReleaseResponse(socialLogin = false)).socialLoginClosed, "features 칸이 없을 때의 예비")
+        assertFalse(ServerGateState(release = ClientReleaseResponse(socialLogin = false, features = AppBootstrap.Features(socialLogin = true))).socialLoginClosed)
+    }
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 〔판 22〕 켜는 첫 순간의 바탕 = 앱 바탕색(AingPalette.background). 예전 테마는 늘 흰색이라 어두운 모드에서 하얗게 번쩍였다.
+     어두운 쪽 색은 values-night. LaunchBackgroundTest 가 팔레트와 맞대 본다. 막대 투명 · 글자색은 MainActivity 가 정한다. -->
+<resources>
+    <color name="aing_window_background">#FFEEEAF7</color>
+    <style name="Theme.Aing" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/aing_window_background</item>
+    </style>
+</resources>

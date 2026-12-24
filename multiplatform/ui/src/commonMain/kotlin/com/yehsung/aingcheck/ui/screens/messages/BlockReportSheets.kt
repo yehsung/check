@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -59,6 +58,8 @@ import com.yehsung.aingcheck.core.stores.messages.reportOpensFeedbackInstead
 import com.yehsung.aingcheck.core.stores.messages.submitReport
 import com.yehsung.aingcheck.core.stores.messages.reportSheetDidDisappear
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
+import com.yehsung.aingcheck.ui.components.ReportDrafts
+import com.yehsung.aingcheck.ui.components.rememberReportDraft
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
@@ -217,9 +218,10 @@ fun MessagesReportSheet(
     modifier: Modifier = Modifier,
 ) {
     val colors = AingTheme.colors
-    var reasonRaw by rememberSaveable(target.id) { mutableStateOf<String?>(null) }
+    val draft = rememberReportDraft(target.id)
+    var reasonRaw by draft.reason
     val reason = reasonRaw?.let { raw -> ContentReportReason.entries.firstOrNull { it.rawValue == raw } }
-    val detail = rememberTextFieldState()
+    val detail = draft.detail
     var alsoBlock by rememberSaveable(target.id) { mutableStateOf(target.canBlock) }
     // 사유를 고르면 "사유를 골라 주세요"는 더 이상 참이 아니다 — 스토어 문구는 시트만 지울 수 없어(internal set) 다음 제출까지 가린다.
     var noticeMasked by remember(target.id) { mutableStateOf(false) }
@@ -243,7 +245,7 @@ fun MessagesReportSheet(
         val blocked = alsoBlock && target.canBlock
         noticeMasked = false
         scope.launch {
-            val sent = store.submitReport(target.peerID, reason, detail.text.toString(), target.messageID, blocked, target.route)
+            val sent = ReportDrafts.sending(target.id) { store.submitReport(target.peerID, reason, detail.text.toString(), target.messageID, blocked, target.route) }
             if (sent) onSent(blocked)
         }
     }

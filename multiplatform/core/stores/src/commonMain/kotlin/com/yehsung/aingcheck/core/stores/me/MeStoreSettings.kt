@@ -238,16 +238,16 @@ suspend fun MeStore.signOut() {
     // 〔권고안 ③〕 계정 삭제 다시 확인(구글 · 애플 창)이 떠 있으면 먼저 그만두게 한다 — 로그아웃은 늘 동작한다(그만둠 = 지우지 않음).
     cancelAccountDeletionReauth()
     isSigningOut = true
-    val generation = context.sessionStore.sessionGeneration
-    context.meLinks.leaveLiveMatchBeforeSignOut()
-    // 그 2초 사이 다른 길(강제 로그아웃)이 이미 세션을 바꿨으면 두 번 내리지 않는다.
-    if (context.sessionStore.sessionGeneration != generation) {
+    // 〔판 20〕 부르는 작업이 거둬져도(판 나가기 답을 기다리는 동안 화면이 닫힘) 깃발은 내린다 — 남으면 '로그아웃 중'에서 앱을 껐다 켜야 풀린다.
+    try {
+        val generation = context.sessionStore.sessionGeneration
+        context.meLinks.leaveLiveMatchBeforeSignOut()
+        // 그 2초 사이 다른 길(강제 로그아웃)이 이미 세션을 바꿨으면 두 번 내리지 않는다.
+        if (context.sessionStore.sessionGeneration != generation) return
+        context.sessionStore.signOut()
+    } finally {
         isSigningOut = false
-        return
     }
-    context.sessionStore.signOut()
-    // 세션이 세대를 올리며 앱 모델이 reset() 을 불렀다 — 깃발은 거기서 이미 내려갔다.
-    isSigningOut = false
 }
 
 /**
@@ -273,19 +273,24 @@ suspend fun MeStore.deleteAccount(): Boolean {
     // 아잉 큐브 판·방은 여기서 나가지 않는다 — 서버 `delete_my_account` 가 같은 트랜잭션에서 기권·방 정리를 한다(`rummy_leave` 를 먼저 보내면 삭제가 실패해도 기권이 안 되돌아간다).
     // 세션이 비기 전에 쥔다 — 지운 계정의 점수 인편·임시 항목을 기기에 남기지 않는다(Swift MobileSessionStore.swift:350 @ ios-next-score).
     val deletingUserID = context.sessionStore.session?.userID
-    val outcome = context.sessionStore.deleteAccount(password)
-    return when (outcome) {
-        AccountDeletionOutcome.Deleted -> {
-            deletingUserID?.let { GamesMiniGameHub.forgetPendingSubmits(it, context.sessionStore.prefs) }
-            true
+    var deleted = false
+    // 〔판 20〕 소셜 길([deleteSocialAccount])과 같다 — 부르는 작업이 거둬져도 깃발은 내린다(남으면 ✕ · 뒤로 · [영구 삭제]가 모두 잠긴 채 갇힌다).
+    try {
+        return when (val outcome = context.sessionStore.deleteAccount(password)) {
+            AccountDeletionOutcome.Deleted -> {
+                deleted = true
+                deletingUserID?.let { GamesMiniGameHub.forgetPendingSubmits(it, context.sessionStore.prefs) }
+                true
+            }
+            is AccountDeletionOutcome.Failed -> {
+                accountDeletionNotice = MeText.deleteAccountFailure(outcome.reason)
+                // 〔판 10 WP-16〕 소셜만 계정이었다 — 화면을 재로그인 길로 바꾼다(세션이 고른 길).
+                accountDeletionMethod = context.sessionStore.accountDeletionMethod
+                false
+            }
         }
-        is AccountDeletionOutcome.Failed -> {
-            isDeletingAccount = false
-            accountDeletionNotice = MeText.deleteAccountFailure(outcome.reason)
-            // 〔판 10 WP-16〕 소셜만 계정이었다 — 화면을 재로그인 길로 바꾼다(세션이 고른 길).
-            accountDeletionMethod = context.sessionStore.accountDeletionMethod
-            false
-        }
+    } finally {
+        if (!deleted) isDeletingAccount = false
     }
 }
 

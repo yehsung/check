@@ -189,12 +189,12 @@ class GamesReversiPlansTest {
     @Test
     fun opponentRowButtonSaysTheFirstLockAndTheSubtitleKeepsTheWorkAxis() {
         val ok = ReversiUser("u1", "솜", isWorking = true, isCapable = true)
-        assertEquals(ReversiPhoneText.OpponentRow("근무 중", "도전"), ReversiPhoneText.opponentRow(ok))
+        assertEquals(ReversiPhoneText.OpponentRow("근무 중", "신청"), ReversiPhoneText.opponentRow(ok))
         val outdatedBusy = ok.copy(isWorking = false, isCapable = false, inMatch = true)
-        assertEquals(ReversiPhoneText.OpponentRow("근무 안 함 · 대결 중", "업데이트 필요"), ReversiPhoneText.opponentRow(outdatedBusy))
+        assertEquals(ReversiPhoneText.OpponentRow("근무 안 함 · 대결 중", "앱 업데이트 필요"), ReversiPhoneText.opponentRow(outdatedBusy))
         val legends = ReversiPhoneText.lockLegends(listOf(ok, outdatedBusy, ok.copy(focusMode = true)))
         assertEquals(3, legends.size)
-        assertEquals("업데이트 필요 · 상대 앱이 아잉 뒤집기를 아직 몰라요 — 상대가 앱을 올리면 신청할 수 있어요", legends[0])
+        assertEquals("앱 업데이트 필요 · 상대 앱이 아잉 뒤집기를 아직 몰라요 — 상대가 앱을 올리면 신청할 수 있어요", legends[0])
         assertTrue(ReversiPhoneText.lockLegends(listOf(ok)).isEmpty(), "까닭이 없으면 풀이 줄도 없다")
     }
 

@@ -24,6 +24,8 @@ class SignOutWorkGuard(val isWorkOpen: () -> Boolean, val endWork: suspend () ->
 @Composable
 fun SignOutConfirm(store: MeStore, guard: SignOutWorkGuard?, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    // 〔판 20〕 로그아웃은 이 시트가 닫힌 뒤에도 이어져야 한다(1:1 판에서 나가기 답을 최대 2초 기다린다) — 시트가 아니라 앱이 사는 동안의 자리에서 띄운다.
+    val signOut: () -> Unit = { store.context.sessionStore.scope.launch { store.signOut() } }
     val asksWork = remember { guard?.isWorkOpen() == true }
     var busy by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -38,7 +40,7 @@ fun SignOutConfirm(store: MeStore, guard: SignOutWorkGuard?, onClose: () -> Unit
                     busy = false
                     if (why == null) {
                         onClose()
-                        store.signOut()
+                        signOut()
                     } else {
                         failure = why
                     }
@@ -46,7 +48,7 @@ fun SignOutConfirm(store: MeStore, guard: SignOutWorkGuard?, onClose: () -> Unit
             },
             onKeepWork = {
                 onClose()
-                scope.launch { store.signOut() }
+                signOut()
             },
             onDismiss = onClose,
             busy = busy,
@@ -62,7 +64,7 @@ fun SignOutConfirm(store: MeStore, guard: SignOutWorkGuard?, onClose: () -> Unit
             cancelText = SettingsText.signOutCancel,
             onConfirm = {
                 onClose()
-                scope.launch { store.signOut() }
+                signOut()
             },
             onDismiss = onClose,
         )

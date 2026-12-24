@@ -138,6 +138,8 @@ object WidgetTodoToggle {
 
         // 3. 토큰 갱신 없이, 쓸 수 있는 토큰이 있을 때만 한 번.
         val token = shared.usableAccessToken(nowSeconds()) ?: return Outcome.SavedLocally(SkipReason.TokenUnusable)
+        // 〔판 20〕 그사이 로그인이 바뀌었으면 이 토큰은 다음 사람의 것이다 — 보내지 않는다(고친 줄은 앞 사람의 파일에 보낼 것으로 남는다).
+        if (shared.todoFilePath != path) return Outcome.SavedLocally(SkipReason.TokenUnusable)
         val response = try {
             sync.sync(token, request.request)
         } catch (error: Throwable) {

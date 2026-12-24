@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -47,6 +48,7 @@ import com.yehsung.aingcheck.core.stores.groups.PublicGroupRowState
 import com.yehsung.aingcheck.core.wire.models.GroupJoinPolicy
 import com.yehsung.aingcheck.core.wire.models.PublicGroupItem
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
+import com.yehsung.aingcheck.ui.components.ReportDrafts
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
@@ -183,7 +185,7 @@ fun GroupDiscoverScreen(store: GroupDiscoverStore, onBack: () -> Unit, modifier:
                 onSubmit = { kind, reason, detail ->
                     reportSending = true
                     scope.launch {
-                        val sent = store.report(target, reason, detail, kind)
+                        val sent = ReportDrafts.sending("$kind:${target.teamId}") { store.report(target, reason, detail, kind) }
                         reportSending = false
                         if (sent) reporting = null
                     }
@@ -221,7 +223,7 @@ fun GroupDiscoverContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = AingTheme.colors
-    Column(modifier.fillMaxSize().background(colors.background)) {
+    Column(modifier.fillMaxSize().background(colors.background).imePadding()) {
         GroupTopBar(GroupListText.discoverTitle, onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space8), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(

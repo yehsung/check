@@ -180,12 +180,16 @@ class CrossyDuelStore(
     var outgoing: CrossyDuelInvite? by mutableStateOf(null)
         internal set
 
+    /** 결과가 뜬 뒤 1초 잠금([다시 신청] — `games/DuelRematch.kt`). */
+    val resultLock: com.yehsung.aingcheck.core.stores.games.DuelResultLock = com.yehsung.aingcheck.core.stores.games.DuelResultLock()
+
     private val matchState = mutableStateOf<CrossyDuelMatchState?>(null)
     var match: CrossyDuelMatchState?
         get() = matchState.value
         internal set(value) {
             val old = matchState.value
             matchState.value = value
+            resultLock.note(value?.id, value?.isFinished == true, elsewhere = playingElsewhere)
             matchTransitionLine(old, value)?.let { logNotice(it) }
             if (matchJustFinished(old, value)) onMatchFinished?.invoke()
         }
@@ -210,8 +214,14 @@ class CrossyDuelStore(
     var connectionTrouble: Boolean by mutableStateOf(false)
         internal set
     /** 진행 중인 내 판을 같은 계정의 다른 기기가 두고 있다. */
-    var playingElsewhere: Boolean by mutableStateOf(false)
-        internal set
+    private val playingElsewhereState = mutableStateOf(false)
+    var playingElsewhere: Boolean
+        get() = playingElsewhereState.value
+        internal set(value) {
+            playingElsewhereState.value = value
+            // 끝난 뒤에는 이 깃발이 내려간다 — 다른 기기에서 둔 판이었음은 잠금이 기억한다([다시 신청]을 세우지 않게).
+            if (value) match?.takeIf { !it.isFinished }?.let { resultLock.notePlayedElsewhere(it.id) }
+        }
     var ranking: CrossyDuelRankingBoard? by mutableStateOf(null)
         internal set
     /** 서버에 `crossy_duel_ranking` 이 아직 없다(PGRST202). */
@@ -830,8 +840,8 @@ class CrossyDuelStore(
 
     // MARK: - 동작
 
-    /** 신청. 판돈은 고른 값을 그대로 받는다. */
-    suspend fun challenge(userID: String, stake: CrossyDuelStake) {
+    /** 신청. 판돈은 고른 값을 그대로 받는다. [peerHint] 는 [다시 신청]이 넘긴다(사람 목록이 비어 있어도 이름이 서게). */
+    suspend fun challenge(userID: String, stake: CrossyDuelStake, peerHint: CrossyDuelUser? = null) {
         if (!duelsEnabled) return
         if (isBusy || host?.session == null) return
         val target = userID.lowercase()
@@ -851,7 +861,7 @@ class CrossyDuelStore(
                         CrossyDuelRPCStatus.ok -> {
                             val id = response.matchId?.lowercase() ?: return
                             noteOwnsMatch(id)
-                            val peer = users.firstOrNull { it.id == target } ?: CrossyDuelUser(id = target, displayName = "")
+                            val peer = users.firstOrNull { it.id == target } ?: peerHint ?: CrossyDuelUser(id = target, displayName = "")
                             val expiresAt = deviceDate(response.expiresAtMs) ?: clock().addingTimeInterval(inviteTTLSeconds)
                             outgoingRevision += 1
                             outgoing = CrossyDuelInvite(id, peer, stake.rawValue, expiresAt)
@@ -953,17 +963,18 @@ class CrossyDuelStore(
     }
 
     /** 기권(확인은 화면이 받는다). 카운트다운·준비 중에도 된다. */
-    suspend fun resign() {
+    /** 거짓 = 서버에 닿지 못해 판이 그대로다 — 화면이 까닭을 말한다(탱크 · 줄다리기와 같은 규칙 · 기권할 것이 없거나 결과를 기다리는 중이면 참). */
+    suspend fun resign(): Boolean {
         val current = match
-        if (isBusy || current == null || current.isFinished || host?.session == null) return
+        if (isBusy || current == null || current.isFinished || host?.session == null) return true
         // 판정 기다림(100 도달 · 3분 얼림) 중 기권은 보내지 않는다 — 점수로 이긴 판을 넘기지 않게. 결과는 곧 온다.
-        if (raceSnapshot()?.waitingForResult == true) return
+        if (raceSnapshot()?.waitingForResult == true) return true
         val id = current.id
         isBusy = true
         setNotice(null)
         val generation = resetGeneration
         try {
-            val result = perform { service, token -> service.crossyDuelResign(token, id) } ?: return
+            val result = perform { service, token -> service.crossyDuelResign(token, id) } ?: return true
             when (result) {
                 is DuelCall.Failure -> noteActionFailure(result.error)
                 is DuelCall.Success -> {
@@ -980,6 +991,8 @@ class CrossyDuelStore(
         } finally {
             if (generation == resetGeneration) isBusy = false
         }
+        val now = match ?: return true
+        return now.id != id || now.isFinished
     }
 
     /** 결과 화면 [로비로]. **진행 중인 판에서는 아무것도 안 한다** — 빠져나가는 길은 기권뿐이다. */
@@ -1008,7 +1021,9 @@ class CrossyDuelStore(
 
     fun requestSync() {
         if (host?.session == null) return
-        if (syncJob != null) {
+        // 〔판 22〕 끝난 일은 도는 중이 아니다. 앱 범위(Main.immediate)에서 도는 조회에 합쳐진 신호는 멈춤 없이 끝나 이 칸에 끝난 Job 이 남고,
+        // `!= null` 로 물으면 그 뒤 신호(받은 신청 · 상대 수)가 로그아웃 전까지 모두 버려진다(손가락 시험에서 오목 네 번 가운데 네 번).
+        if (syncJob?.isActive == true) {
             syncPendingTrailing = true
             return
         }
@@ -1018,7 +1033,7 @@ class CrossyDuelStore(
                 syncPendingTrailing = false
                 syncOnce()
             } while (syncPendingTrailing && generation == resetGeneration)
-            if (generation == resetGeneration) syncJob = null
+            if (generation == resetGeneration && syncJob === coroutineContext[Job]) syncJob = null
         }
     }
 

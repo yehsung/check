@@ -92,7 +92,7 @@ class PhoneAlkkagiDesignDesktopTest {
     @Test fun lostDark() = shot("lost", true, "alkkagi_state__finished_resign_loss")
     @Test fun lostLight() = shot("lost", false, "alkkagi_state__finished_resign_loss")
 
-    /** 끝난 판: 판 위 덮개 → 접기 → 알약 → 펼치기 · 아래 막대 [로비로] 하나(다시 하기 없음) · 기권 단추 없음.
+    /** 끝난 판: 판 위 덮개 → 접기 → 알약 → 펼치기 · 아래 막대 [로비로](판 22 부터 [다시 신청]이 옆에) · 기권 단추 없음.
      *  판 그림은 프레임 고리가 늘 돈다 — 시계를 손으로 넘긴다(자동이면 waitForIdle 이 끝나지 않는다). */
     @Test
     fun finishedMatchFoldsAndShowsOnlyLobby() = runDesktopComposeUiTest(W, H) {

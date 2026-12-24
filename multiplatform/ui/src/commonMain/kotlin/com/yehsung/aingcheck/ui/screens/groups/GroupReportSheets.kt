@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -45,6 +43,7 @@ import com.yehsung.aingcheck.core.stores.groups.GroupListText
 import com.yehsung.aingcheck.core.stores.groups.GroupPhotoText
 import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
+import com.yehsung.aingcheck.ui.components.rememberReportDraft
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.messages.SuspendedReportPanel
@@ -101,9 +100,10 @@ fun GroupReportSheet(
     key: String = title,
 ) {
     val colors = AingTheme.colors
-    var reasonRaw by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    val draft = rememberReportDraft(key)
+    var reasonRaw by draft.reason
     val reason = reasonRaw?.let { raw -> GroupReportRules.reasons.firstOrNull { it.rawValue == raw } }
-    val detail = rememberTextFieldState()
+    val detail = draft.detail
     // 이유를 다시 고르면 지난 거절 한 줄은 더 이상 참이 아니다 — 다음 보내기까지 가린다(1:1 신고 시트와 같은 약속).
     var noticeMasked by remember(key) { mutableStateOf(false) }
     val detailText = detail.text.toString()

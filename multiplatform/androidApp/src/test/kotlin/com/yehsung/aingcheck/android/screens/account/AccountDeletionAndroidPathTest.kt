@@ -6,6 +6,7 @@
 // 실패(틀린 비밀번호 · RPC 404/5xx)면 RPC 뒤 단계가 하나도 없고 로그인 상태 그대로다(Android 정리 0 — 살아 있는 계정의 알림을 끊지 않는다).
 package com.yehsung.aingcheck.android.screens.account
 
+import com.yehsung.aingcheck.core.stores.me.MeLinks
 import com.yehsung.aingcheck.core.foundation.identity.ClientIdentity
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.foundation.platform.InstallationIdentity
@@ -94,6 +95,8 @@ class AccountDeletionAndroidPathTest {
         private val myAccountStatus: Int = 200,
         /** delete_my_account 답을 붙잡는 문(서버 단계의 잠금을 잰다). */
         private val deleteGate: CompletableDeferred<Unit>? = null,
+        /** 로그아웃 앞 1:1 판 나가기 답을 붙잡는 문. */
+        private val leaveGate: CompletableDeferred<Unit>? = null,
     ) {
         val events = mutableListOf<String>()
         val prefs = Prefs()
@@ -174,7 +177,15 @@ class AccountDeletionAndroidPathTest {
             },
             parentScope = storeScope,
         )
-        val store = MeStore(MeContext(session), storeScope, DrawableCharacterSource.of(setOf("aing")), StandardTestDispatcher(scope.testScheduler))
+        val store = MeStore(
+            MeContext(
+                session,
+                meLinks = object : MeLinks {
+                    override suspend fun leaveLiveMatchBeforeSignOut() { leaveGate?.await() }
+                },
+            ),
+            storeScope, DrawableCharacterSource.of(setOf("aing")), StandardTestDispatcher(scope.testScheduler),
+        )
 
         /** Android 정리 기록기(순서 그대로 적는다). */
         val cleanup = object : AndroidAccountCleanup {
@@ -226,6 +237,44 @@ class AccountDeletionAndroidPathTest {
         assertNull("지운 계정 이메일이 로그인 칸에 남는다", h.session.storedEmail)
         assertFalse("지운 계정의 토큰이 정리 장부에 남았다", h.session.hasPendingSignOutCleanup)
         for (key in miniGameKeys) assertNull("지운 계정의 점수가 기기에 남았다: $key", h.prefs.getString(key))
+    }
+
+    // 〔판 20〕 없으면: 지우는 도중 다른 탭으로 가면 작업이 거둬지며 '지우는 중'만 남아, 돌아온 삭제 화면의 ✕ · 뒤로 · 비밀번호 칸이 모두 잠긴다.
+    @Test
+    fun aCancelledPasswordDeletionUnlocksTheScreen() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val h = Harness(this, deleteGate = gate)
+        h.signIn()
+        advanceUntilIdle()
+        h.store.accountDeletionPassword = rightPassword
+        val run = async { AccountDeletionFlow(h.store, h.cleanup).run() }
+        runCurrent() // 끝까지 돌리면 가상 시계가 요청 제한 시간을 넘겨 실패로 끝난다.
+        assertTrue("기준선: 서버 답을 기다리는 동안은 잠근다", h.store.accountDeletionLocksClose)
+        run.cancel()
+        runCurrent()
+        assertFalse("작업이 거둬졌는데 삭제 화면이 잠겨 있다", h.store.accountDeletionLocksClose)
+        assertTrue(h.store.canDeleteAccount)
+        gate.complete(Unit)
+    }
+
+    // 〔판 20〕 없으면: 로그아웃이 1:1 판 나가기 답을 기다리는 사이 화면이 닫히면 '로그아웃 중'에서 영영 안 끝난다.
+    @Test
+    fun aCancelledSignOutIsNotLeftRunning() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val h = Harness(this, leaveGate = gate)
+        h.signIn()
+        advanceUntilIdle()
+        val run = async { h.store.signOut() }
+        advanceUntilIdle()
+        assertTrue("기준선", h.store.isSigningOut)
+        run.cancel()
+        advanceUntilIdle()
+        assertFalse("작업이 거둬졌는데 '로그아웃 중'이 남았다", h.store.isSigningOut)
+        // 다시 누르면 끝까지 간다.
+        gate.complete(Unit)
+        h.store.signOut()
+        advanceUntilIdle()
+        assertEquals(SessionPhase.SignedOut, h.session.phase)
     }
 
     @Test

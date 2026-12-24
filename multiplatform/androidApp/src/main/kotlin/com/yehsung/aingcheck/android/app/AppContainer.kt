@@ -4,6 +4,8 @@
 // 세션·스토어(W2)는 이 그릇에 조정자가 이어 붙인다. 벽시계는 조립 지점에서만 만든다(구조 시험 R2).
 package com.yehsung.aingcheck.android.app
 
+import com.yehsung.aingcheck.feature.phone.app.FileNowLastSeen
+import com.yehsung.aingcheck.core.stores.now.NowLastSeenCodec
 import android.app.Application
 import android.graphics.BitmapFactory
 import android.os.Build
@@ -201,6 +203,8 @@ class AppContainer(
                 // 〔판 14 · A48〕 내 주간 목표 — 출시 빌드는 서버 스위치를 따르고(꺼져 있으면 지금 그대로), 디버그 빌드만 꺼져 있어도 설정 줄 · 미리 보기 고리.
                 // 시험 프로세스는 읽지 않는다(판 13 과 같은 호출).
                 weeklyGoalPreview = if (runningTests.isRunningTests) null else com.yehsung.aingcheck.android.BuildConfig.DEBUG,
+                // 〔판 22 · 대표 #d_k4xs0wi71Lmo〕 마지막에 본 '지금'(앱 전용 폴더 — 위젯은 읽지 않는다). 시험 프로세스는 두지 않는다.
+                nowLastSeen = if (runningTests.isRunningTests) null else FileNowLastSeen(File(app.filesDir, NowLastSeenCodec.FILE_NAME)),
             ),
         )
     }

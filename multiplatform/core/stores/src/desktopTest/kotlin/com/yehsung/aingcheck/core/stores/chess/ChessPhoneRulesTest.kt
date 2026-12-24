@@ -70,7 +70,7 @@ class ChessPhoneRulesTest {
         assertNull(ChessPhoneText.entryBlock(null))
         // 로그인은 사유가 아니다.
         assertNull(ChessPhoneText.robotEntryBlock(signedIn = false, playing = null))
-        assertEquals("보낸 신청을 취소하면 로봇과 둘 수 있어요", ChessPhoneText.robotEntryBlockHint(ChessPhoneText.RobotBlock.outgoingInvite))
+        assertEquals("보낸 신청을 취소하면 AI와 연습할 수 있어요", ChessPhoneText.robotEntryBlockHint(ChessPhoneText.RobotBlock.outgoingInvite))
         assertEquals("을", ChessPhoneText.objectParticle("오목"))
         assertEquals("를", ChessPhoneText.objectParticle("체스"))
         assertEquals("과", ChessPhoneText.withParticle("민트별"))
@@ -81,11 +81,11 @@ class ChessPhoneRulesTest {
     @Test
     fun opponentRowSplitsTheWorkAxisFromTheBlockedReason() {
         val oldWorking = ChessUser("u", "솜사탕", null, null, isWorking = true, isCapable = false, inMatch = false)
-        assertEquals(ChessPhoneText.OpponentRow("근무 중", "업데이트 필요"), ChessPhoneText.opponentRow(oldWorking))
-        assertEquals(ChessPhoneText.OpponentRow("근무 안 함 · 대국 중", "업데이트 필요"),
+        assertEquals(ChessPhoneText.OpponentRow("근무 중", "앱 업데이트 필요"), ChessPhoneText.opponentRow(oldWorking))
+        assertEquals(ChessPhoneText.OpponentRow("근무 안 함 · 대결 중", "앱 업데이트 필요"),
             ChessPhoneText.opponentRow(oldWorking.copy(isWorking = false, inMatch = true)))
-        assertEquals(ChessPhoneText.OpponentRow("근무 중", "대국 중"), ChessPhoneText.opponentRow(oldWorking.copy(isCapable = true, inMatch = true)))
-        assertEquals("대국 중", ChessPhoneText.status(oldWorking.copy(inMatch = true)))
+        assertEquals(ChessPhoneText.OpponentRow("근무 중", "대결 중"), ChessPhoneText.opponentRow(oldWorking.copy(isCapable = true, inMatch = true)))
+        assertEquals("대결 중", ChessPhoneText.status(oldWorking.copy(inMatch = true)))
     }
 
     @Test

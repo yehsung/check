@@ -61,9 +61,9 @@ object ChessPhoneText {
     const val usersLoadFailed: String = "상대 목록을 불러오지 못했어요"
     /** Swift `MobileLoadText.retry` 와 같은 글자(파일 머리말 — 병합 뒤 접는다). */
     const val reloadUsers: String = "다시 시도"
-    const val challenge: String = "도전"
-    const val needsUpdate: String = "앱 업데이트가 필요해요"
-    const val inMatchButton: String = "대국 중"
+    const val challenge: String = "신청"
+    const val needsUpdate: String = "앱 업데이트 필요"
+    const val inMatchButton: String = "대결 중"
     const val working: String = "근무 중"
     const val notWorking: String = "근무 안 함"
 
@@ -76,7 +76,7 @@ object ChessPhoneText {
      * 게임 탭 **카드** 부제. INV-GamesChessText-13d20812 이식: 시간 수치를 싣지 않는다 — 카드는 로비를 아직 안 읽었을 수 있고 10-12 에
      * 5분 → 10분으로 늘어난 값이라 박아 두면 그 자리가 곧 거짓이 된다.
      */
-    const val cardSubtitle: String = "FIDE 규칙 · 백 선공 · 로봇과도 둬요"
+    const val cardSubtitle: String = "FIDE 규칙 · 백 선공 · AI와도 둬요"
     /** 카드 칩 — 받은 신청. 체스 서버는 받은 신청을 **한 번에 하나만** 말해 준다라 수를 세지 않는다. */
     const val incomingChip: String = "받은 신청 1건"
     const val outgoingLine: String = "보낸 신청을 기다리고 있어요"
@@ -94,8 +94,8 @@ object ChessPhoneText {
         else -> notWorking
     }
 
-    /** 비활성 [도전] 버튼의 글자 — **짧게** 말한다. */
-    const val needsUpdateButton: String = "업데이트 필요"
+    /** 비활성 [신청] 버튼의 글자 — **짧게** 말한다. */
+    const val needsUpdateButton: String = "앱 업데이트 필요"
 
     /** 상대 한 줄이 쓰는 **두 자리** — 이름 아래 회색 부제와 오른쪽 버튼 글자. */
     data class OpponentRow(val subtitle: String, val buttonTitle: String)
@@ -122,7 +122,7 @@ object ChessPhoneText {
         if (user.inMatch) {
             val partner = liveMatches.firstOrNull { it.a.id == user.id || it.b.id == user.id }
                 ?.let { if (it.a.id == user.id) it.b.displayName else it.a.displayName }
-            return partner?.let { "대국 중 · $it${withParticle(it)}" } ?: inMatchButton
+            return partner?.let { "대결 중 · $it${withParticle(it)}" } ?: inMatchButton
         }
         if (!user.isCapable) return needsUpdate
         return if (user.isWorking) working else notWorking
@@ -249,12 +249,12 @@ object ChessPhoneText {
      * INV-GamesChessText-6e13dbb8 이식: 서버는 이 판을 볼 수 없다(로봇 판은 서버에 행이 없다) — 이 줄은 **클라만 할 수 있는 말**이고,
      * 없으면 비활성 알약만 남아 "왜 안 눌리지"가 된다.
      */
-    const val blockedByRobot: String = "로봇 판을 끝내면 1:1 대결을 신청할 수 있어요"
+    const val blockedByRobot: String = "연습 판을 끝내면 1:1 대결을 신청할 수 있어요"
 
     // INV-GamesChessText-6fd8c0c9 이식: 로봇 판 중 받은 신청은 막지 않고 **묻는다** — 막으면 60초 TTL 안에 루비가 걸린 진짜 대결을 놓치고,
     // 안 물으면 1:1 판이 서는 순간 코어가 로봇 판을 버려 두던 판이 확인도 없이 사라진다. 첫 줄이 "사라진다"를, 둘째 줄이 "잃는 루비는 없다"를 말한다.
-    const val acceptEndsRobotTitle: String = "로봇 판을 끝내고 수락할까요?"
-    const val acceptEndsRobotMessage: String = "두던 로봇 판은 저장되지 않아요. 순위·루비와 상관없는 판이라 잃는 루비는 없어요."
+    const val acceptEndsRobotTitle: String = "연습 판을 끝내고 수락할까요?"
+    const val acceptEndsRobotMessage: String = "두던 연습 판은 저장되지 않아요. 순위·루비와 상관없는 판이라 잃는 루비는 없어요."
     const val acceptEndsRobotConfirm: String = "끝내고 수락"
     const val acceptEndsRobotCancel: String = "그냥 두기"
 
@@ -289,8 +289,8 @@ object ChessPhoneText {
 
     /** 그 **둘째 줄** — 언제·어떻게 풀리는지. */
     fun robotEntryBlockHint(reason: RobotBlock): String = when (reason) {
-        RobotBlock.playing -> "두던 판이 끝나면 로봇과 둘 수 있어요"
-        RobotBlock.outgoingInvite -> "보낸 신청을 취소하면 로봇과 둘 수 있어요"
+        RobotBlock.playing -> "두던 판이 끝나면 AI와 연습할 수 있어요"
+        RobotBlock.outgoingInvite -> "보낸 신청을 취소하면 AI와 연습할 수 있어요"
         RobotBlock.busy -> "잠시 뒤에 다시 눌러 보세요"
     }
 
@@ -528,8 +528,8 @@ object ChessPhoneText {
     // MARK: 로봇과 두기
     // INV-GamesChessText-5fe675a9 이식: 로봇과 두기 — 판돈 없음 · 순위 없음 · **로그인 없음**.
 
-    const val robotButton: String = "로봇과 두기"
-    const val robotButtonHelp: String = "루비·순위 없이 로봇과 연습해요"
+    const val robotButton: String = "AI와 연습"
+    const val robotButtonHelp: String = "루비·전적 없이"
     const val robotPromptTitle: String = "어느 색으로 둘까요"
     const val robotPromptCaption: String = "색을 고르면 바로 시작해요"
     const val robotPlayWhite: String = "백 · 먼저 둬요"

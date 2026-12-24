@@ -3,6 +3,7 @@
 // C§4 #6(scope=local) · #7(로그아웃 순서 · 401 이면 장부 refresh 로 한 번) · #35 + G §2-3 W2-a ⑥(삭제 순서 시나리오).
 package com.yehsung.aingcheck.core.session
 
+import com.yehsung.aingcheck.core.net.PKCE
 import com.yehsung.aingcheck.core.session.SessionFixtures.auth
 import com.yehsung.aingcheck.core.session.SessionFixtures.jwtExpired
 import com.yehsung.aingcheck.core.session.SessionFixtures.membershipOK
@@ -344,6 +345,35 @@ class SessionSignOutDeleteTest {
         assertEquals(1, signedOut)
         assertFalse(h.store.isDeletingAccount)
         h.assertClean()
+    }
+
+    /**
+     * 〔판 22 · 막힘 6번 — 아이폰 2a2e00cc0 과 같은 고침〕 이메일로 만든 계정에 구글로 들어온 사람은 적어 둔 이메일이 빈 글이다 — 로그인 토큰의
+     * 이메일로 본인 확인을 하고 지운다. 적어 둔 것이 다른 사람 메일이어도 토큰이 이긴다. 토큰에 없으면 적어 둔 것.
+     */
+    @Test
+    fun deleteAccountUsesTheTokenEmailWhenTheStoredOneIsBlankOrSomeoneElses() = runTest {
+        fun token(payload: String) = "h." + PKCE.base64URL(payload.encodeToByteArray()) + ".s"
+        for (stored in listOf("", "other@example.invalid")) {
+            val h = SessionHarness(this) { r ->
+                when {
+                    r.path == "/auth/v1/token" && r.queryValue("grant_type") == "password" -> auth("reauth-access", "reauth-refresh")
+                    r.method == "DELETE" && r.path.startsWith("/storage/v1/object/avatars/") -> SessionFixtures.emptyObject
+                    r.path.startsWith("/rest/v1/profiles") -> Reply.Json("[]")
+                    r.rpcName == "delete_my_account" -> Reply.Json("null")
+                    else -> base(r)
+                }
+            }
+            h.seed(access = token("""{"sub":"user-1","email":"mine@example.invalid","exp":4102444800}"""), refresh = "r0", email = stored)
+            h.store.launch()
+            advanceUntilIdle()
+            assertEquals("mine@example.invalid", h.store.accountEmail)
+            val before = h.server.requests.size
+            assertEquals(AccountDeletionOutcome.Deleted, h.store.deleteAccount("pw"), "맞는 비밀번호인데 못 지웠다(적어 둔 이메일 '$stored')")
+            advanceUntilIdle()
+            assertTrue(h.server.requests[before].bodyText.contains("mine@example.invalid"), "다른 이메일로 확인했다")
+            assertEquals(SessionPhase.SignedOut, h.store.phase)
+        }
     }
 
     /** 삭제 실패 갈래: 틀린 비밀번호는 RPC 0 · 로그인 그대로 / 서버 준비 안 됨(404)은 재인증 세션을 scope=local 로 닫고 로그인 그대로. */

@@ -161,8 +161,16 @@ class HillDuelStore(
 
     var lobby: HillDuelLobbyResponse? by mutableStateOf(null)
         internal set
-    var match: HillDuelMatch? by mutableStateOf(null)
-        internal set
+    /** 결과가 뜬 뒤 1초 잠금([다시 신청] — `games/DuelRematch.kt`). */
+    val resultLock: com.yehsung.aingcheck.core.stores.games.DuelResultLock = com.yehsung.aingcheck.core.stores.games.DuelResultLock()
+
+    private var matchCell: HillDuelMatch? by mutableStateOf(null)
+    var match: HillDuelMatch?
+        get() = matchCell
+        internal set(value) {
+            matchCell = value
+            resultLock.note(value?.id, value?.isFinished == true)
+        }
     var ranking: HillDuelRankingResponse? by mutableStateOf(null)
         internal set
     var rankingUnavailable: Boolean by mutableStateOf(false)
@@ -761,11 +769,12 @@ class HillDuelStore(
 
     // MARK: 신청 · 수락
 
-    suspend fun challenge(userID: String) {
+    /** [chosen] 은 [다시 신청]이 넘긴다 — 끝난 판의 판돈(내가 마지막에 고른 값이 아니다). */
+    suspend fun challenge(userID: String, chosen: Long? = null) {
         val m = match
         if (m != null && !m.isFinished) return
         if (!doorOpen || !duelsEnabled) return
-        val stake = selectedStake
+        val stake = chosen ?: selectedStake
         val response = act { service, token -> service.hillDuelChallenge(token, userID, stake) }
         if (response?.status == HillDuelRPCStatus.ok) loadLobby(users = false)
     }

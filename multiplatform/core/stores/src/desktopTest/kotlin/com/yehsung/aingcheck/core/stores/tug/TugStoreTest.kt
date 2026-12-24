@@ -86,6 +86,27 @@ class TugStoreTest {
         return rig
     }
 
+    // MARK: 기권(판 22 · 아이폰 V1032ResignNoticeTests 와 같은 규칙)
+
+    @Test
+    fun resignSaysWhetherItReachedTheServer() = runTest {
+        val r = rig()
+        assertTrue(r.store.resign(), "판이 없으면 기권할 것도 없다")
+        val nowMs = r.now.timeIntervalSince1970 * 1000
+        r.store.applyState(actionJSON(stateJSON(nowMs = nowMs, startMs = nowMs - 5_000)).state!!)
+        r.server.queue(
+            "tug_resign", StubReply.Offline,
+            StubReply.Json(stateJSON(status = "finished", nowMs = nowMs, startMs = nowMs - 5_000, result = "opponent_win", winner = PEER, reason = "resign")),
+        )
+        assertFalse(r.store.resign(), "끊겼는데 갔다고 한다")
+        assertFalse(r.store.match!!.isFinished, "못 닿은 기권이 판을 끝냈다")
+        assertEquals(TugNoticeText.checkConnection, r.store.notice)
+        assertTrue(r.store.resign())
+        assertTrue(r.store.match!!.isFinished)
+        assertEquals(TugOutcome.loss, r.store.match!!.outcome)
+        assertEquals(2, r.server.count("tug_resign"))
+    }
+
     // MARK: 와이어
 
     @Test

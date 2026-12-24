@@ -12,6 +12,7 @@ import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.fetchMyAccount
 import com.yehsung.aingcheck.core.net.setRankVisibility
 import com.yehsung.aingcheck.core.session.context.SessionContext
+import com.yehsung.aingcheck.core.session.outlivingTheScreen
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.RankBoardKind
@@ -128,7 +129,9 @@ class RankSwitchesStore(val context: SessionContext, parentScope: CoroutineScope
      * `set_rank_visibility(board, scope, on)` — 낙관 반영 · 실패면 되돌림. 성공이면 true. 그룹 쪽 토큰 · 미니게임은 이 길이 아니라 PATCH 다
      * (부르는 쪽 [com.yehsung.aingcheck.core.stores.me.setRankSwitch] 가 가른다).
      */
-    suspend fun set(board: String, scope: String, on: Boolean): Boolean {
+    suspend fun set(board: String, scope: String, on: Boolean): Boolean = outlivingTheScreen { setToEnd(board, scope, on) }
+
+    private suspend fun setToEnd(board: String, scope: String, on: Boolean): Boolean {
         if (!context.sessionStore.isSignedIn) return false
         return finish(begin(board, scope, on))
     }

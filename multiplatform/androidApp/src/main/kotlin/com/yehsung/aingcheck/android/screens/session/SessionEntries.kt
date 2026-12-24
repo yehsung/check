@@ -7,6 +7,13 @@
 // 그대로 들고 가야 해서(Dest.SignUp·PasswordReset 에는 인자가 없다) 셸 목적지 대신 이 스택을 쓴다(assembly.md). 시스템 뒤로가기는 한 칸씩 뺀다.
 package com.yehsung.aingcheck.android.screens.session
 
+import com.yehsung.aingcheck.ui.screens.session.showsSocialFirst
+import com.yehsung.aingcheck.ui.screens.session.EmailSignInScreen
+import com.yehsung.aingcheck.ui.components.kit.SubpageHeader
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.layout.Column
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -54,17 +61,19 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 
 /**
  * 로그인 아래 화면 경로를 글자로(프로세스 죽음 뒤에도 남게 — rememberSaveable). 이메일은 경로에 들어간다(그 화면의 입력값이다).
- * `signup` · `confirm:<email>` · `reset:<email>`. 모르는 모양은 null.
+ * `email` · `signup` · `confirm:<email>` · `reset:<email>`. 모르는 모양은 null.
  * 〔판 10 WP-04〕 팀 만들기 모드 가입(`signup:create`)은 없어졌다 — 판 9 에서 저장된 그 글자는 그냥 가입 화면으로 연다(프로세스 복원 · 업데이트 직후).
  */
 object AuthRouteCodec {
     fun encode(route: AuthRoute): String = when (route) {
+        AuthRoute.EmailSignIn -> "email"
         AuthRoute.SignUp -> "signup"
         is AuthRoute.SignUpConfirm -> "confirm:${route.email}"
         AuthRoute.PasswordReset -> "reset:"
     }
 
     fun decode(raw: String): AuthRoute? = when {
+        raw == "email" -> AuthRoute.EmailSignIn
         raw == "signup" || raw == "signup:create" -> AuthRoute.SignUp
         raw.startsWith("confirm:") -> AuthRoute.SignUpConfirm(raw.removePrefix("confirm:"))
         raw.startsWith("reset:") -> AuthRoute.PasswordReset
@@ -137,33 +146,71 @@ fun SignedOutEntry(
     var stack by rememberSaveable(stateSaver = listSaver<List<String>, String>({ it }, { it })) {
         mutableStateOf(listOfNotNull(initialRoute?.let(AuthRouteCodec::encode)))
     }
+    // 〔판 20〕 친 이메일 · 비밀번호는 여기서 쥔다 — 이메일 화면 위에 재설정 · 코드 화면이 쌓였다 돌아와도 그대로다.
+    val email = rememberTextFieldState(session.storedEmail ?: "")
+    val password = rememberTextFieldState()
+    /** 이메일 화면으로 가는 동안 맡아 둔 첫 화면의 한 줄(로그인이 끊긴 까닭). 이메일 실패 글이 같은 칸([SessionStore.notice])을 쓴다. */
+    var firstNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    val gate by session.serverGate.stateFlow.collectAsState()
+    val socialForced by SocialLoginDebugOverride.forced.collectAsState()
+    val showsSocial = showsSocialFirst(gate, socialForced)
+    // 구글 · 애플이 보이는 때면 새 가입은 두 단추로만 받는다 — 켠 뒤에 열렸거나, 옛 판이 저장해 둔 가입 화면으로 되살아났으면 첫 화면으로.
+    LaunchedEffect(showsSocial) { if (showsSocial && stack.firstOrNull()?.let(AuthRouteCodec::decode) == AuthRoute.SignUp) stack = emptyList() }
     val top = stack.lastOrNull()
-    BackHandler(enabled = top != null) { stack = stack.dropLast(1) }
     val route = top?.let(AuthRouteCodec::decode)
-    when (route) {
-        null -> LoginEntry(
-            session,
-            onSignUp = { stack = stack + AuthRouteCodec.encode(AuthRoute.SignUp) },
-            onPasswordReset = { email -> stack = stack + AuthRouteCodec.resetWith(email) },
-            onConfirmExit = { email -> stack = stack + AuthRouteCodec.encode(AuthRoute.SignUpConfirm(email)) },
-            modifier = modifier,
-        )
-        AuthRoute.SignUp -> SignUpEntry(
-            session, confirmEmail = null, modifier = modifier, onBackToLogin = { stack = stack.dropLast(1) },
-            inviteCode = inviteCode, onInviteUsed = onInviteUsed,
-        )
-        is AuthRoute.SignUpConfirm -> SignUpEntry(
-            session, confirmEmail = route.email, modifier = modifier, onBackToLogin = { stack = stack.dropLast(1) },
-            inviteCode = inviteCode, onInviteUsed = onInviteUsed,
-        )
-        AuthRoute.PasswordReset -> PasswordResetEntry(session, AuthRouteCodec.resetEmail(top) ?: "", modifier = modifier)
+    fun back() {
+        if (route == AuthRoute.EmailSignIn) {
+            // 이메일 실패 글과 친 비밀번호는 첫 화면으로 따라오지 않는다. 이메일은 남긴다.
+            session.notice = firstNotice
+            firstNotice = null
+            password.clearText()
+        }
+        stack = stack.dropLast(1)
     }
+    BackHandler(enabled = top != null) { back() }
+    if (route != null) {
+        // 아래 화면들의 '뒤로'(아이폰과 같은 자리). 첫 화면에는 없다.
+        Column(modifier.fillMaxSize().background(AingTheme.colors.background).statusBarsPadding()) {
+            SubpageHeader("", onBack = ::back)
+            val below = Modifier.weight(1f)
+            when (route) {
+                AuthRoute.EmailSignIn -> EmailSignInScreen(
+                    session, email, password,
+                    onPasswordReset = { typed -> stack = stack + AuthRouteCodec.resetWith(typed) },
+                    onConfirmExit = { typed -> stack = stack + AuthRouteCodec.encode(AuthRoute.SignUpConfirm(typed)) },
+                    modifier = below,
+                )
+                AuthRoute.SignUp -> SignUpEntry(
+                    session, confirmEmail = null, modifier = below, onBackToLogin = ::back, inviteCode = inviteCode, onInviteUsed = onInviteUsed,
+                )
+                is AuthRoute.SignUpConfirm -> SignUpEntry(
+                    session, confirmEmail = route.email, modifier = below, onBackToLogin = ::back, inviteCode = inviteCode, onInviteUsed = onInviteUsed,
+                )
+                AuthRoute.PasswordReset -> PasswordResetEntry(session, AuthRouteCodec.resetEmail(top) ?: "", modifier = below)
+            }
+        }
+        return
+    }
+    LoginEntry(
+        session,
+        onSignUp = { stack = stack + AuthRouteCodec.encode(AuthRoute.SignUp) },
+        onPasswordReset = { typed -> stack = stack + AuthRouteCodec.resetWith(typed) },
+        onConfirmExit = { typed -> stack = stack + AuthRouteCodec.encode(AuthRoute.SignUpConfirm(typed)) },
+        modifier = modifier,
+        socialForced = socialForced,
+        email = email,
+        password = password,
+        onEmailSignIn = {
+            firstNotice = session.notice
+            session.notice = null
+            stack = stack + AuthRouteCodec.encode(AuthRoute.EmailSignIn)
+        },
+    )
 }
 
 /**
  * 로그인(Dest.Login). 아래 화면으로 가는 길 셋은 부르는 쪽이 정한다.
- * 〔판 10 WP-16〕 켜는 날부터(서버 문 `social_login`) 머리 아래에 구글·애플 단추([social] — 셸이 내린 소셜 로그인 스토어)를 두고 이메일 칸은 기존 계정
- * 로그인으로 남긴다. 화면이 사라지면(로그인됨) 소셜 한 줄을 지운다 — 기다리는 브라우저 로그인은 버리지 않는다(Activity 가 다시 서도 복귀를 받게).
+ * 〔판 20〕 구글·애플 단추([social] — 셸이 내린 소셜 로그인 스토어) 둘과 [onEmailSignIn] 글 단추만 있다. 서버가 닫혔다고 답하면 옛 화면(이메일 칸). 화면이 사라지면(로그인됨) 소셜 한 줄을 지운다 — 기다리는 브라우저 로그인은 버리지 않는다(Activity 가 다시 서도 복귀를 받게).
  * [socialForced] 는 debug 변형 · QA 시험 판의 시험 스위치(SocialLoginDebugOverride — stub · 보통 release 는 늘 false): 켜는 날 전에도 단추를 그린다.
  * [qaBuild] 는 QA 시험 판(release-android.sh qa — 11-28 대표 #d_f2ORsvVLohMK)일 때만 true: 오른쪽 위에 '시험용' 표식을 단다. 그 밖은 지금 화면 그대로다.
  */
@@ -178,14 +225,17 @@ fun LoginEntry(
     socialNotice: String? = rememberSocialSignInNotice(),
     socialForced: Boolean = SocialLoginDebugOverride.forced.collectAsState().value,
     qaBuild: Boolean = SocialLoginDebugOverride.qaBuild(),
+    email: TextFieldState = rememberTextFieldState(session.storedEmail ?: ""),
+    password: TextFieldState = rememberTextFieldState(),
+    onEmailSignIn: () -> Unit = {},
 ) {
     val store = LocalSocialSignIn.current
     DisposableEffect(store) { onDispose { store?.clearNotice() } }
     if (!qaBuild) {
-        LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, modifier, social = social, socialNotice = socialNotice, socialForced = socialForced)
+        LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, modifier, email, password, social, socialNotice, socialForced, onEmailSignIn)
     } else {
         Box(modifier.fillMaxSize()) {
-            LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, Modifier, social = social, socialNotice = socialNotice, socialForced = socialForced)
+            LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, Modifier, email, password, social, socialNotice, socialForced, onEmailSignIn)
             QaBuildMarker(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = AingDimens.space2, end = AingDimens.sideMargin))
         }
     }

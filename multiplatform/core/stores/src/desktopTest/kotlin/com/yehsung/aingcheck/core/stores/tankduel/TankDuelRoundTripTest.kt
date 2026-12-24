@@ -8,6 +8,8 @@
 //  · 마지막 최종 보고를 낸 쪽이 판 조회를 안 하면 결과를 영영 못 받는다(§6-6).
 package com.yehsung.aingcheck.core.stores.tankduel
 
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import com.yehsung.aingcheck.core.rules.lockstep.LockstepWaitLevel
 import com.yehsung.aingcheck.core.rules.lockstep.TankDuelSeat
 import com.yehsung.aingcheck.core.rules.minigame.tankduel.TankDuelOutcome
@@ -137,6 +139,94 @@ class TankDuelRoundTripTest {
         }
     }
 
+    // ---- 〔판 20〕 판 중 [나가기] — '지금 나가면 이 판은 져요'가 사실이어야 한다
+
+    /** 없으면: 떠난 사람의 탱크가 가만히 선 채 판이 끝까지 이어진다(상대는 몇 분을 기다린다). */
+    @Test
+    fun leavingWhileConnectedEndsTheMatchAtOnce() = runTest {
+        val p = pair()
+        bsdAcceptedPair(p.a, p.b)
+        bsdRun(p.clock, p.net, listOf(p.a, p.b), steps = 30 * 30, until = { p.a.screen == TankDuelScreen.playing })
+        p.a.leaveMatch()
+        bsdRun(p.clock, p.net, listOf(p.b), steps = 30 * 5, until = { p.b.match?.isFinished == true })
+        assertEquals(TankDuelOutcome.win, p.b.match?.outcome, "상대가 바로 이기지 않는다")
+        assertEquals(1, p.server.calls(BSD_A, "tank_duel_resign").size)
+        assertEquals(TankDuelOutcome.loss, p.a.match?.outcome)
+        assertTrue(p.a.session == null && !p.a.framesJoined)
+    }
+
+    /** 없으면: 앞서 있던 사람이 나가도 시간이 다 돼 이긴다. */
+    @Test
+    fun leavingWhileAheadStillLoses() = runTest {
+        val p = pair()
+        bsdAcceptedPair(p.a, p.b)
+        bsdRun(p.clock, p.net, listOf(p.a, p.b), steps = 30 * 170, kicks = listOf(false, true), until = { p.a.myScore > p.a.theirScore && !p.a.playedOut })
+        assertTrue(p.a.myScore > p.a.theirScore && p.a.canResign, "기준선: A 가 앞선 판 — ${p.a.myScore} : ${p.a.theirScore}")
+        p.a.leaveMatch()
+        bsdRun(p.clock, p.net, listOf(p.b), steps = 30 * 5, until = { p.b.match?.isFinished == true })
+        assertEquals(TankDuelOutcome.win, p.b.match?.outcome)
+        assertEquals(TankDuelOutcome.loss, p.a.match?.outcome, "앞선 채 나간 사람이 지지 않았다")
+    }
+
+    /** 없으면: 끊긴 채 나간 뒤에도 앱이 보고를 이어 가, 다시 붙는 순간 자리 비움이 풀려 판이 안 끝난다. */
+    @Test
+    fun leavingWhileOfflineEndsByAwayAndTheResultIsThereOnReturn() = runTest {
+        val p = pair()
+        bsdAcceptedPair(p.a, p.b)
+        bsdRun(p.clock, p.net, listOf(p.a, p.b), steps = 30 * 30, until = { p.a.screen == TankDuelScreen.playing })
+        val rpcs = listOf("tank_duel_resign", "tank_duel_state", "tank_duel_lobby", "tank_duel_report")
+        for (rpc in rpcs) p.rig.offline += BSD_A to rpc
+        p.a.leaveMatch()
+        p.a.isWindowVisible = false
+        // 보고 길만 다시 열려도 떠난 앱은 보고하지 않는다.
+        p.rig.offline -= BSD_A to "tank_duel_report"
+        val reports = p.server.calls(BSD_A, "tank_duel_report").size
+        val steps = bsdRun(p.clock, p.net, listOf(p.a, p.b), steps = 30 * 25, until = { p.b.match?.isFinished == true })
+        assertEquals(reports, p.server.calls(BSD_A, "tank_duel_report").size, "떠난 판을 앱이 계속 보고한다")
+        assertEquals(TankDuelOutcome.win, p.b.match?.outcome)
+        assertEquals("disconnect", p.server.match?.endReason)
+        assertTrue(steps in 30 * 14..30 * 23, "약 18초 뒤 끝나야 한다 — ${steps / 30}초")
+        // 다시 붙어 돌아오면 결과가 보인다.
+        for (rpc in rpcs) p.rig.offline -= BSD_A to rpc
+        p.a.refreshState()
+        assertTrue(p.a.match?.isFinished == true && p.a.match?.outcome == TankDuelOutcome.loss)
+    }
+
+    /** 없으면: 끊긴 채 나간 뒤 곧 다시 붙으면 판이 되살아나거나, 기권이 끝내 안 간다. */
+    @Test
+    fun reconnectingSoonAfterLeavingSendsTheResignInsteadOfResuming() = runTest {
+        val p = pair()
+        bsdAcceptedPair(p.a, p.b)
+        bsdRun(p.clock, p.net, listOf(p.a, p.b), steps = 30 * 30, until = { p.a.screen == TankDuelScreen.countdown })
+        p.rig.offline += BSD_A to "tank_duel_resign"
+        p.a.leaveMatch()
+        runCurrent()
+        assertTrue(p.a.awaitingResult && !p.a.canResign && p.a.match?.isFinished == false)
+        p.rig.offline.clear()
+        p.a.refreshState()
+        runCurrent()
+        assertNull(p.a.session, "떠난 판이 되살아났다")
+        assertEquals(TankDuelOutcome.loss, p.a.match?.outcome)
+    }
+
+    /** 없으면: 내 점수를 보낸 뒤 나가면 이긴 판을 기권으로 바꾼다. */
+    @Test
+    fun leavingAfterPlayingItOutSendsNoResign() = runTest {
+        val p = pair()
+        bsdAcceptedPair(p.a, p.b)
+        // 최종 보고가 서버에 닿지 못한다 — 보고 깃발이 내려간 사이에도 결과는 이미 정해졌다.
+        bsdRun(p.clock, p.net, listOf(p.a, p.b), steps = 30 * 200, until = {
+            if (p.a.session?.confirmedState?.engine?.scores?.any { it >= 2 } == true) p.rig.offline += BSD_A to "tank_duel_report"
+            p.a.session?.final != null
+        })
+        assertNotNull(p.a.session?.final, "기준선: 끝까지 둔 판")
+        assertTrue(p.a.playedOut && !p.a.canResign)
+        p.a.leaveMatch()
+        runCurrent()
+        assertEquals(0, p.server.calls(BSD_A, "tank_duel_resign").size, "이미 끝난 결과를 기권으로 바꿨다")
+        assertNotNull(p.a.session, "최종 보고를 다시 내려면 판을 쥐고 있어야 한다")
+    }
+
     @Test
     fun differentFinalsVoidDispute() = runTest {
         val p = pair()
@@ -203,5 +293,85 @@ class TankDuelRoundTripTest {
                 assertEquals(1006L, closes[0].long("code"))
             }
         }
+    }
+
+    // ---- 〔판 22〕 끊긴 채 나간 뒤 기권이 저절로 간다(refreshState 를 직접 부르지 않고 시간만 흘린다)
+
+    private suspend fun TestScope.left(p: Pair2): Unit {
+        bsdAcceptedPair(p.a, p.b)
+        bsdRun(p.rig.clock, p.net, listOf(p.a, p.b), steps = 30 * 30, until = { p.a.screen == TankDuelScreen.playing })
+        assertEquals(TankDuelScreen.playing, p.a.screen, "기준선: 도는 판")
+        p.rig.offline += BSD_A to "tank_duel_resign"
+        p.a.leaveMatch()
+        runCurrent()
+        assertEquals(0, resigns(p), "기준선: 첫 기권은 못 갔다")
+        assertTrue(p.a.match?.isFinished == false)
+    }
+
+    private fun resigns(p: Pair2) = p.rig.server.calls(BSD_A, "tank_duel_resign").size
+
+    private fun TestScope.pass(seconds: Int) {
+        advanceTimeBy(seconds * 1_000L)
+        runCurrent()
+    }
+
+    /** 없으면: 아주 짧게 끊겨 실시간이 그대로면 다시 붙음이 없어 기권이 끝내 안 간다. 다시 보낸 것도 실패하면 또 보낸다. */
+    @Test
+    fun leftResignGoesByItselfOnceTheServerIsReachable() = runTest {
+        val p = pair()
+        left(p)
+        pass(7) // 2초 · 6초의 다시 보내기도 끊긴 채
+        assertEquals(0, resigns(p))
+        p.rig.offline.clear()
+        pass(8)
+        assertEquals(1, resigns(p), "이어졌는데 기권이 저절로 안 갔다")
+        assertEquals(TankDuelOutcome.loss, p.a.match?.outcome)
+        pass(120)
+        assertEquals(1, resigns(p), "끝난 판에 기권을 또 보냈다")
+    }
+
+    /** 없으면: 첫 기권이 답을 기다리는 사이 다시 붙으면 건너뛰고, 그 첫 요청이 실패하면 다시 없다. */
+    @Test
+    fun leftResignSurvivesAReconnectWhileTheFirstOneIsStillWaiting() = runTest {
+        val p = pair()
+        bsdAcceptedPair(p.a, p.b)
+        bsdRun(p.rig.clock, p.net, listOf(p.a, p.b), steps = 30 * 30, until = { p.a.screen == TankDuelScreen.playing })
+        p.rig.slowOffline += BSD_A to "tank_duel_resign"
+        p.a.leaveMatch()
+        pass(10)
+        p.a.handleSignal() // 다시 붙음 = 초인종이 판을 다시 읽는다
+        runCurrent()
+        assertEquals(0, resigns(p), "기준선: 첫 요청이 아직 답을 기다린다")
+        p.rig.slowOffline.clear()
+        pass(20 + 3) // 30초에 첫 요청이 실패 → 2초 뒤 다시
+        assertEquals(1, resigns(p), "첫 기권이 늦게 실패한 뒤 다시 가지 않았다")
+        assertEquals(TankDuelOutcome.loss, p.a.match?.outcome)
+    }
+
+    /** 없으면: 서버가 먼저 끝낸 판에 기권을 계속 보내거나, 판이 안 풀려 다른 1:1 이 막힌다. */
+    @Test
+    fun leftResignStopsWhenTheMatchHasAlreadyEnded() = runTest {
+        val p = pair()
+        left(p)
+        p.b.resign()
+        assertTrue(p.b.match?.isFinished == true, "기준선: 상대 쪽에서 판이 끝났다")
+        p.rig.offline.clear()
+        pass(3)
+        assertTrue(p.a.match?.isFinished == true, "끝난 판인데 아직 두는 중이라 다른 1:1 을 막는다")
+        val sent = resigns(p)
+        assertTrue(sent <= 1)
+        pass(120)
+        assertEquals(sent, resigns(p))
+    }
+
+    /** 없으면: 앞 사람이 못 보낸 기권이 다음 사람의 로그인으로 나간다. */
+    @Test
+    fun leftResignIsDroppedWhenSomeoneElseSignsIn() = runTest {
+        val p = pair()
+        left(p)
+        p.a.reset()
+        p.rig.offline.clear()
+        pass(120)
+        assertEquals(0, resigns(p), "로그인이 바뀌었는데 앞 사람의 기권이 나갔다")
     }
 }

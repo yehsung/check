@@ -357,7 +357,7 @@ class TankDuelTouchDeviceTest {
             val r = TankDuelTouchRig(meSide = 0)
             made = r
             a.setContent {
-                AingTheme(dark = true) {
+                AingTheme(dark = InstrumentationRegistry.getArguments().getString("dark") != "false") { // -e dark false → 밝은 모드(기본 어두움)
                     // 앱 셸처럼 상태 표시줄 · 내비 막대 자리를 비운다(시험 Activity 는 끝에서 끝까지 그린다 — API 35+).
                     Box(Modifier.fillMaxSize().background(AingTheme.colors.background).systemBarsPadding()) {
                         TankDuelPhoneScreen(r.facts, r.art, onBack = {}, frameLoop = true)
@@ -369,7 +369,7 @@ class TankDuelTouchDeviceTest {
         val r = made!!
         rig = r
         waitTag(TankDuelTags.MOVE_STICK)
-        report("enter", "기기 안 판(진짜 TankDuelStore 둘 · 메모리 입력 채널 · 스텁 서버) · 진짜 판 화면 TankDuelPhoneScreen(프레임 시계 켬) · 나 = 왼쪽(L) · 어두운 모드")
+        report("enter", "기기 안 판(진짜 TankDuelStore 둘 · 메모리 입력 채널 · 스텁 서버) · 진짜 판 화면 TankDuelPhoneScreen(프레임 시계 켬) · 나 = 왼쪽(L) · ${if (InstrumentationRegistry.getArguments().getString("dark") != "false") "어두운" else "밝은"} 모드")
         return r
     }
 

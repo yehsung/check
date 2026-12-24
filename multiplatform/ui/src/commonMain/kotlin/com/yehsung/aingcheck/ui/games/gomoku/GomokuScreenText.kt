@@ -29,10 +29,10 @@ object GomokuScreenText {
         return "${record.wins}승 ${record.losses}패 ${record.draws}무"
     }
 
-    /** 상대 행 상태 칩. 우선순위: 대국 중 > 업데이트 필요 > 근무 중/근무 안 함. */
+    /** 상대 행 상태 칩. 우선순위: 대결 중 > 앱 업데이트 필요 > 근무 중/근무 안 함. */
     fun status(user: GomokuUser): String {
-        if (user.inMatch) return "대국 중"
-        if (!user.isCapable) return "업데이트 필요"
+        if (user.inMatch) return "대결 중"
+        if (!user.isCapable) return "앱 업데이트 필요"
         return if (user.isWorking) "근무 중" else "근무 안 함"
     }
 
@@ -64,7 +64,7 @@ object GomokuScreenText {
         if (user.inMatch) {
             val partner = liveMatches.firstOrNull { it.a.id == user.id || it.b.id == user.id }
                 ?.let { if (it.a.id == user.id) it.b.displayName else it.a.displayName }
-            return partner?.let { "대국 중 · $it${GomokuPhoneText.withParticle(it)}" } ?: "대국 중"
+            return partner?.let { "대결 중 · $it${GomokuPhoneText.withParticle(it)}" } ?: "대결 중"
         }
         if (!user.isCapable) return GomokuPhoneText.needsUpdate
         return if (user.isWorking) "근무 중" else "근무 안 함"

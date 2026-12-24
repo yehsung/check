@@ -223,7 +223,7 @@ object MeStageLayout {
 @Composable
 private fun MeStageIdentity(store: MeStore, mood: CharacterMood?, open: (MeDestination) -> Unit, myGroups: MeMyGroupsRow? = null) {
     val colors = AingTheme.colors
-    val email = store.context.sessionStore.profile?.email
+    val email = store.context.sessionStore.accountEmail
     val name = MeHomeRules.identityName(store.displayName, store.headerState.hasLoaded, email)
     // 이름 줄은 무대 캐릭터 몸 왼쪽에서 멈춘다(몸 아래 끝 = 카드 위 끝 + 48 — 이름 줄 높이와 겹친다. 아이폰 유리 판은 몸이 흐리게 비친다).
     // 그룹 줄은 몸 아래 끝보다 아래라 카드 폭을 다 쓴다('내 그룹 3개 · 이름' 이 몸 옆 좁은 칸에 갇히면 수까지 말줄임된다).

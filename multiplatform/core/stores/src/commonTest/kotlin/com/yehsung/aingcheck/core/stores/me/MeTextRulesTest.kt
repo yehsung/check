@@ -36,20 +36,19 @@ class MeTextRulesTest {
     }
 
     @Test
-    fun dailyRowContentHasThreeShapesAndShowsFailureOnlyWhereTheButtonIs() {
+    fun dailyRowContentHasThreeShapes() {
         val progress = MeDailyMissionRowContent.make(DailyMissionStatus.Mission("tetris", mission("daily_tetris", achieved = false, claimed = false)))
         assertEquals("+5", progress.rewardChip)
-        assertNull(progress.claimAmount)
         assertEquals("0/1", progress.progress)
-        val claimable = MeDailyMissionRowContent.make(DailyMissionStatus.Mission("gomoku", mission("daily_gomoku", true, false, progress = 1)), failed = true)
-        assertNull(claimable.rewardChip, "칩 '+5' 옆 버튼 '+5' 는 헷갈린다 — 칩을 감춘다")
-        assertEquals(5L, claimable.claimAmount)
-        assertEquals(MeText.claimFailed, claimable.caption)
-        assertTrue(claimable.showsFailure)
+        val claimable = MeDailyMissionRowContent.make(DailyMissionStatus.Mission("gomoku", mission("daily_gomoku", true, false, progress = 1)))
+        assertEquals("+5", claimable.rewardChip, "받는 단추는 맨 위 칸에만 있다 — 줄은 보상 글을 그대로 둔다")
+        assertEquals(1.0, claimable.fraction)
+        assertNull(claimable.progress)
+        assertNull(claimable.claimedMark)
         assertEquals("circle.grid.3x3.fill", claimable.icon)
-        val claimed = MeDailyMissionRowContent.make(DailyMissionStatus.Mission("flappy", mission("daily_flappy", true, true, progress = 1)), failed = true)
+        val claimed = MeDailyMissionRowContent.make(DailyMissionStatus.Mission("flappy", mission("daily_flappy", true, true, progress = 1)))
         assertEquals(MeText.claimedMark, claimed.claimedMark)
-        assertEquals("보조", claimed.caption, "버튼이 없는 줄은 실패를 말하지 않는다")
+        assertEquals("보조", claimed.caption)
         assertEquals(MeText.missionFallbackIcon, MeText.dailyMissionIcon("새게임"))
         assertEquals("cube.fill", MeText.dailyMissionIcon("rummy"))
         // 언덕 드라이브 일일 줄(서버 daily_hill)은 코어 MiniGameKind.hill.icon — 맥 · iOS 와 한 벌인 기호(폰은 ui SfSymbols 가 자동차로 잇는다).
@@ -70,9 +69,6 @@ class MeTextRulesTest {
         val progress = MeDailyMissionRowContent.make(DailyMissionStatus.Mission("rummy", mission("daily_rummy", false, false)), rummyPlayable = true)
         assertEquals("", progress.caption)
         assertTrue(progress.showsCaptionLine, "진행 숫자가 있는 줄인데 사라졌다")
-        val failed = MeDailyMissionRowContent.make(DailyMissionStatus.Mission("rummy", mission("daily_rummy", true, false, progress = 1)), failed = true, rummyPlayable = true)
-        assertEquals(MeText.claimFailed, failed.caption, "실패 문장은 큐브 줄에도 나온다")
-        assertTrue(failed.showsCaptionLine)
     }
 
     /**
@@ -94,8 +90,6 @@ class MeTextRulesTest {
             MeDailyMissionRowContent.make(DailyMissionStatus.Mission("rummy", mission("daily_rummy", true, false, progress = 1)), reversiPlayable = true).caption,
             "리버시 깃발이 큐브 줄을 비웠다",
         )
-        val failed = MeDailyMissionRowContent.make(DailyMissionStatus.Mission("reversi", row()), failed = true, reversiPlayable = true)
-        assertEquals(MeText.claimFailed, failed.caption, "실패 문장은 리버시 줄에도 나온다")
     }
 
     @Test

@@ -41,6 +41,9 @@ object YutWire {
     const val broadcastEvent = "yut"
     /** 반응 글쇠(서버 yut_reaction_keys 와 같은 순서). */
     val reactionKeys = listOf("joy", "heart", "sad", "angry", "sleepy", "surprised")
+    /** 글쇠마다 보이는 이모지(단추 · 말풍선이 같은 것을 쓴다). 단추는 앞의 넷만 낸다. */
+    val reactionFaces = mapOf("joy" to "😄", "heart" to "❤️", "sad" to "😢", "angry" to "😠", "sleepy" to "😴", "surprised" to "😮")
+    val reactionButtons: List<Pair<String, String>> = reactionKeys.take(4).map { it to reactionFaces.getValue(it) }
 }
 
 @Serializable(with = YutRPCStatus.Serializer::class)

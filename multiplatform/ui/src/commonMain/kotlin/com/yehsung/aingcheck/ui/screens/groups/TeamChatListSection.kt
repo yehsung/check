@@ -48,6 +48,8 @@ import com.yehsung.aingcheck.ui.theme.AingType
 
 /** 대화방 화면 · 절의 시험 표식. */
 object TeamChatTags {
+    /** 〔판 20〕 보내지 못한 글의 [다시 보내기]. */
+    fun resend(localID: Long): String = "team-chat-resend-$localID"
     const val SECTION = "team-chat-section"
     const val ROOM_SCREEN = "team-chat-room"
     /** 〔판 16 · 10번〕 처음 불러오기 실패 줄 + [다시 시도]. */

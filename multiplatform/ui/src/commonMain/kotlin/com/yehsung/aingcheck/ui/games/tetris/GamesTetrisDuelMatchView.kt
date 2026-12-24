@@ -6,6 +6,8 @@
 // 조각이 계속 떨어진다** — 판돈이 걸린 판이다).
 package com.yehsung.aingcheck.ui.games.tetris
 
+import com.yehsung.aingcheck.ui.games.GamesRematchBar
+import com.yehsung.aingcheck.core.stores.games.rematching
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -114,7 +116,6 @@ import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
 import com.yehsung.aingcheck.ui.games.GamesResultOverlay
 import com.yehsung.aingcheck.ui.games.GamesResultTone
 import com.yehsung.aingcheck.ui.games.GamesResultMetrics
-import com.yehsung.aingcheck.ui.games.GamesResultActions
 import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.components.CharacterExpression
@@ -249,8 +250,9 @@ fun GamesTetrisDuelMatchView(
         chrome.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.fillMaxWidth()) }
         val result = chrome.result
         if (result != null) {
-            // 〔B14 · 폰〕 조작 줄 자리(화면 아래)에 [로비로] 50 — 1:1 테트리스에는 '다시 하기'가 없다(옛 결과 카드와 같다).
-            if (phone) GamesResultActions(againTitle = null, lobbyTitle = TetrisPhoneText.backToLobby, onLobby = { tetris.backToLobby() })
+            // 〔B14 · 폰〕 조작 줄 자리(화면 아래)에 [로비로][다시 신청]. 거절 · 실패 한 줄은 바로 위 안내 줄이 말한다.
+            if (phone) GamesRematchBar(remember(tetris) { tetris.rematching() }, store.tetrisEntryBlock != null, store.rubyBalance, onLobby = { tetris.backToLobby() },
+                lobbyTitle = TetrisPhoneText.backToLobby)
             else ResultCard(result, stakeFree = chrome.stake <= 0) { tetris.backToLobby() }
         } else {
             Controls(tetris, chrome)

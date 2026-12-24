@@ -46,7 +46,7 @@ interface RealtimeSignalReceiver {
  *  1. `.catchUp`·`.drain` → **take_pokes 가 아니다**(C§4 #15, G §2-3 W2-f ②). 등록된 [onMessageActivity] 핸들러들을 부른다 — 조용하던 창의 첫 신호는 **곧바로**(앞쪽),
  *     그 1초 창 안에 또 온 신호들은 창 끝에 **한 번**(뒤쪽 합치기)(+ `.catchUp` 은 오목·테트리스 `realtimeDidJoin`). take_pokes 는 원자 소비라 폰이 부르면 맥의 말풍선을 훔친다(R3).
  *  2. `.messageReadSignal` → 등록된 [onMessageRead] 핸들러들(뒤쪽 1초 합치기만 — 앞쪽 즉시 처리는 없다).
- *  3. `.gomokuSignal` → 오목 `handleSignal()` · `.tetrisSignal` → 테트리스 `handleSignal()`. `.chessSignal` 은 **일부러 빈 가지**다(아래).
+ *  3. `.gomokuSignal` → 오목 `handleSignal()` · `.tetrisSignal` → 테트리스 `handleSignal()`. `.chessSignal` → 체스 화면이 떠 있을 때만 체스 `handleSignal()`(아래).
  *  4. 연결은 **앱이 active 이고 로그인 상태일 때만**. background 로 가면 `.willSleep` 으로 내려놓는다.
  * 토큰 갱신은 세션 스토어의 조정자를 지난다([SessionStore.refreshForRealtime]) — 갱신 주체가 둘이 되지 않게.
  *
@@ -71,6 +71,9 @@ class PhoneRealtimeRunner(
 
     /** 오목 신호를 받을 스토어(조립이 붙인다). */
     var gomoku: RealtimeSignalReceiver? = null
+
+    /** 체스 신호를 받을 스토어(판 22 · 조립이 화면이 떠 있을 때만 넘긴다). */
+    var chess: RealtimeSignalReceiver? = null
 
     /** 테트리스 대결 신호를 받을 스토어(조립이 붙인다 — 오목 칸과 같은 꼴·같은 자리). */
     var tetris: RealtimeSignalReceiver? = null
@@ -313,6 +316,8 @@ class PhoneRealtimeRunner(
                     // 〔판 13 · REACTIONS-HIDE-contract §2-4〕 끊긴 사이 놓친 대화방 새 글 · 반응 · 가림 — 안 읽은 수 + 열린 방 첫 쪽(1초 합치기).
                     teamChat?.invoke()
                     gomoku?.realtimeDidJoin()
+                    // 〔판 22〕 체스도 같은 자리다 — 끊긴 사이 온 [다시 신청]과 상대의 기권을 따라잡는다(체스 화면이 떠 있을 때만).
+                    chess?.realtimeDidJoin()
                     // 〔12-18 맞춤 ⑤〕 서버에 다시 닿았다 — 끊긴 동안 끝낸 미니게임 판을 곧바로 올린다.
                     miniGamesPending?.invoke()
                     // INV-MobileRealtimeRunner-b94b3ac4 이식: 테트리스도 같은 자리다 — 판 중에 소켓이 끊겼다 붙으면 그 사이의 방해 줄을 **보고 왕복이
@@ -343,11 +348,10 @@ class PhoneRealtimeRunner(
                 RealtimeEffect.Drain -> requestMessageActivity(now)
                 RealtimeEffect.MessageReadSignal -> requestMessageRead()
                 RealtimeEffect.GomokuSignal -> gomoku?.handleSignal()
-                // INV-MobileRealtimeRunner-04360395 이식: **일부러 빈 가지**다. ① 폰 체스는 받은함 RPC 가 없어(로비 `me` 로만 온다) 이 신호를 소비할
-                //   주체를 정하지 않았다 — 여기서 체스 재조회를 이으면 상대가 한 수 둘 때마다 화면이 안 떠 있어도 조회가 나간다(게임 탭 배지가 체스를
-                //   안 세는 근거와 같다). ② 그래서 초인종이 와도 폰은 다음 폴링까지 모른다 — 체스 화면이 떠 있으면 코어 폴링이 금방 갚는다.
-                //   ③ **`.drain` 으로 떨어뜨리면 안 된다**: 수마다 메시지 조회가 한 번씩 더 나간다. 가지를 따로 비워 두는 것이 그 차단이다.
-                RealtimeEffect.ChessSignal -> Unit
+                // 〔판 22〕 체스도 잇는다. 전에는 "화면이 안 떠 있어도 수마다 조회가 나간다"는 까닭으로 비워 두었는데(INV-MobileRealtimeRunner-04360395), 코어 폴링은
+                //   상대 차례에만 돌아 ① 내 차례에 상대가 기권한 것 ② 끝난 화면에 온 [다시 신청]을 영영 몰랐다(손가락 시험). 그 까닭은 조립이 지킨다 —
+                //   **체스 화면이 떠 있을 때만** 스토어로 넘긴다. `.drain` 으로 떨어뜨리면 안 되는 것은 그대로다(수마다 메시지 조회).
+                RealtimeEffect.ChessSignal -> chess?.handleSignal()
                 // INV-MobileRealtimeRunner-d94b411a 이식: 테트리스 초인종은 판 중 공격마다 울린다 — **`.drain` 으로 떨어뜨리면** 그 울림마다 메시지
                 //   요약·이력 조회가 한 번씩 더 나간다. 잇는 것(방해 줄이 늦지 않게 — 맥과 같은 구조)과 따로 두는 것은 별개의 요구다.
                 RealtimeEffect.TetrisSignal -> tetris?.handleSignal()

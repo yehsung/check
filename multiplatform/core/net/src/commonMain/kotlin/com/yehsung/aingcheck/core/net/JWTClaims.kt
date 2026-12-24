@@ -17,16 +17,23 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 object JWTClaims {
     fun expiry(accessToken: String): SwiftDate? = numericClaim("exp", accessToken)?.let { SwiftDate(it) }
 
-    /** 페이로드(가운데 조각)의 숫자 클레임. 소수도 받는다(RFC 7519 NumericDate). 글자·불이면 null. */
-    fun numericClaim(name: String, accessToken: String): Double? {
+    /** 이 토큰의 계정 이메일(글자가 아니거나 못 읽으면 null). 아이폰 `MobileSessionStore.tokenEmail` 과 같다. */
+    fun email(accessToken: String): String? = (payloadObject(accessToken)?.get("email") as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    private fun payloadObject(accessToken: String): JsonObject? {
         val parts = accessToken.split('.')
         if (parts.size < 2) return null
         val payload = base64URLDecode(parts[1]) ?: return null
-        val obj = try {
+        return try {
             Json.parseToJsonElement(payload.decodeToString()) as? JsonObject
         } catch (e: Exception) {
             null
-        } ?: return null
+        }
+    }
+
+    /** 페이로드(가운데 조각)의 숫자 클레임. 소수도 받는다(RFC 7519 NumericDate). 글자·불이면 null. */
+    fun numericClaim(name: String, accessToken: String): Double? {
+        val obj = payloadObject(accessToken) ?: return null
         val value = obj[name] as? JsonPrimitive ?: return null
         if (value.isString) return null
         // JSONSerialization 은 불도 NSNumber 로 준다 → Swift 는 true 를 1.0 으로 읽는다(같은 동작을 옮긴다).

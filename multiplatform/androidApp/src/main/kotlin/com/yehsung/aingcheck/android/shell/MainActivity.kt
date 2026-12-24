@@ -14,6 +14,9 @@
 //   Activity.onConfigurationChanged 는 뷰 나무로 내려가기 **전**에 불려 거기서 고쳐도 덮인다. 답은 첫 호출부터 [barStyle] 하나를 쓰는 것이다 — 값을 잡지 않고 돌 때마다 묻는다.
 package com.yehsung.aingcheck.android.shell
 
+import androidx.compose.ui.graphics.toArgb
+import com.yehsung.aingcheck.ui.theme.AingColors
+import android.graphics.drawable.ColorDrawable
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -77,6 +80,8 @@ class MainActivity : ComponentActivity(), SystemBarIconHost {
         return lightIconHolds > 0 || container.appearance.mode.isDark(systemDark)
     }
 
+    private fun windowBackground(dark: Boolean): Int = (if (dark) AingColors.Dark else AingColors.Light).background.toArgb()
+
     private fun applySystemBars() {
         enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
         // auto 는 내비 막대 강제 대비를 켠다. 끈다 — 숨은 View 가 다시 켜므로 구성 변경 뒤에도 끈다(setContent 의 LaunchedEffect).
@@ -99,6 +104,8 @@ class MainActivity : ComponentActivity(), SystemBarIconHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         applySystemBars()
         super.onCreate(savedInstanceState)
+        // 〔판 22〕 화면 모드를 기기와 다르게 고른 사람: 창 바탕을 고른 모드 색으로(첫 그림이 서기 전에 기기 쪽 색이 비치지 않게).
+        window.setBackgroundDrawable(ColorDrawable(windowBackground(barsAreDark(resources))))
         logIntent("onCreate", intent, restored = savedInstanceState != null)
         // 〔WP-16 검토〕 켜는 날 전 소셜 단추 시험 스위치(debug 변형 · QA 시험 판만 읽는다 — stub · 보통 release 는 무시).
         SocialLoginDebugOverride.apply(intent)

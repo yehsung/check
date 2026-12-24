@@ -6,8 +6,12 @@
 // 기준선은 언제나 다른 입력(같은 화면 · 역할 / 모드 / is_soma · admin_managed 만 다름).
 package com.yehsung.aingcheck.ui.screens.settingscommon
 
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import com.yehsung.aingcheck.ui.screens.session.LocalDesktopWording
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -85,37 +89,55 @@ class WP19SettingsGroupDesktopTest {
         }
     }
 
+    private class Inviting : SettingsActions by NoSettingsActions {
+        val opened = mutableListOf<String>()
+        override fun openInvite(teamID: String) {
+            opened += teamID
+        }
+    }
+
+    /** 〔판 22〕 폰: 그룹 묶음은 '초대 코드 · AB12CD34 ›' 한 줄 — 누르면 고른 그룹의 초대 시트(코드 · 링크 보내기는 거기 있다). */
     @Test
-    fun groupOwnerSharesTheServerLinkAsIs() = runComposeUiTest {
+    fun phoneOwnerSeesOneInviteRowThatOpensTheSheet() = runComposeUiTest {
+        val store = settings(TestServerMode.group, teamMine("owner", ownerInvite))
+        val actions = Inviting()
+        setContent {
+            ScreenScene(false, art, Modifier.size(380.dp, 2000.dp)) { SettingsScreen(store, AppearanceStore(ScreenMemoryPrefs()), actions, it, scrollable = false) }
+        }
+        onNodeWithText("AB12CD34").assertExists()
+        onAllNodesWithTag(SettingsTags.GROUP_INVITE).assertCountEquals(0)
+        onNode(hasClickAction() and hasAnyAncestor(hasTestTag(SettingsTags.ROW_INVITE))).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("team-1"), actions.opened)
+    }
+
+    // 없으면: 초대할 수 없는 사람에게 눌러도 할 일이 없는 줄이 선다.
+    @Test
+    fun phoneMemberWithoutInviteRightsHasNoInviteRow() = runComposeUiTest {
+        val store = settings(TestServerMode.group, teamMine("member", null))
+        setContent { ScreenScene(false, art, Modifier.size(380.dp, 2000.dp)) { SettingsScene(store, AingAppearanceMode.Light, notifications, it) } }
+        onAllNodesWithTag(SettingsTags.ROW_INVITE).assertCountEquals(0)
+        onNodeWithTag(SettingsTags.ROW_APPEARANCE).assertExists()
+    }
+
+    /** Windows 는 기능 동결 — 예전 그룹 절 · 절 제목 그대로고 폰의 짧은 줄은 없다. */
+    @Test
+    fun windowsKeepsTheOldGroupSection() = runComposeUiTest {
         val store = settings(TestServerMode.group, teamMine("owner", ownerInvite))
         val actions = Sharing()
         setContent {
-            ScreenScene(false, art, Modifier.size(380.dp, 2000.dp)) { modifier ->
-                val appearance = remember { AppearanceStore(ScreenMemoryPrefs().apply { putString(AingAppearanceMode.STORAGE_KEY, "light") }) }
-                SettingsScreen(store, appearance, actions, modifier, notifications = { NotificationSettingsSection(notifications) }, scrollable = false)
+            CompositionLocalProvider(LocalDesktopWording provides true) {
+                ScreenScene(false, art, Modifier.size(380.dp, 2600.dp)) { SettingsScreen(store, AppearanceStore(ScreenMemoryPrefs()), actions, it, scrollable = false) }
             }
         }
-        onNodeWithTag(SettingsTags.GROUP_INVITE).assertExists()
-        onNodeWithText(MeText.groupSection).assertExists()
-        onNodeWithText("아잉 데모팀").assertExists()
+        for (title in listOf(MeText.groupSection, MeText.rankSection, MeText.safetySection, MeText.accountSection)) onNodeWithText(title).assertExists()
+        for (tag in listOf(SettingsTags.ROW_RANK, SettingsTags.ROW_APPEARANCE, SettingsTags.ROW_INVITE, SettingsTags.ROW_NOTIFICATIONS)) onAllNodesWithTag(tag).assertCountEquals(0)
         onNodeWithTag(SettingsTags.GROUP_INVITE_CODE).assertTextEquals("AB12CD34")
-        onAllNodesWithText(MeText.inviteCodeTitle).assertCountEquals(0)
-        onAllNodesWithText(MeText.inviteCodeShare).assertCountEquals(0)
         // 긴 설정 화면(스크롤 없이 그림)의 아래쪽 — 좌표 누르기 대신 단추의 누름 동작을 부른다.
         onNodeWithTag(SettingsTags.GROUP_INVITE_SHARE).performSemanticsAction(SemanticsActions.OnClick)
         val text = actions.shared
         assertEquals(GroupManageText.shareText("아잉 데모팀", link, "AB12CD34"), text)
         assertTrue(text!!.lines().contains(link), "서버 링크를 그대로 싣는다(◇38)")
         assertFalse("팀 코드" in text, "옛 팀 코드 문장이 아니다")
-    }
-
-    @Test
-    fun memberWithoutInviteRightsSeesADashAndNoShare() = runComposeUiTest {
-        val store = settings(TestServerMode.group, teamMine("member", null))
-        setContent { ScreenScene(false, art, Modifier.size(380.dp, 2000.dp)) { SettingsScene(store, AingAppearanceMode.Light, notifications, it) } }
-        onNodeWithTag(SettingsTags.GROUP_INVITE).assertExists()
-        onNodeWithTag(SettingsTags.GROUP_INVITE_CODE).assertTextEquals("—")
-        onAllNodesWithTag(SettingsTags.GROUP_INVITE_SHARE).assertCountEquals(0)
     }
 
     @Test

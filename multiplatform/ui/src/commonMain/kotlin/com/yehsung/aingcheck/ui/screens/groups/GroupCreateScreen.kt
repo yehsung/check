@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -74,7 +75,7 @@ fun GroupCreateScreen(
     // 서버 문(모드 · 정지 · 자격)은 StateFlow — 모아서 읽어 다시 그린다. 판정 값은 스토어 것을 쓴다.
     val gate by store.groups.context.serverGate.stateFlow.collectAsState()
     val name = rememberStoreField(store.name) { if (store.name != it) { store.name = it; store.clearNotice() } }
-    Column(modifier.fillMaxSize().background(colors.background)) {
+    Column(modifier.fillMaxSize().background(colors.background).imePadding()) {
         GroupTopBar(GroupListText.createTitle, actions::back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space8), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(

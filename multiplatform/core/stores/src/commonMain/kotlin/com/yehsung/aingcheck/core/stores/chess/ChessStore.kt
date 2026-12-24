@@ -278,6 +278,9 @@ class ChessStore(
     /** 보낸 신청(부분 유니크 인덱스로 한 사람당 하나뿐이다). */
     var outgoing: ChessInvite? by mutableStateOf(null)
 
+    /** 결과가 뜬 뒤 1초 잠금([다시 신청] — `games/DuelRematch.kt`). */
+    val resultLock: com.yehsung.aingcheck.core.stores.games.DuelResultLock = com.yehsung.aingcheck.core.stores.games.DuelResultLock()
+
     private var matchCell by mutableStateOf<ChessMatchState?>(null)
 
     /** 지금 판. 대입마다 Swift `didSet` 몫([matchDidChange])이 돈다. */
@@ -286,6 +289,7 @@ class ChessStore(
         set(value) {
             val old = matchCell
             matchCell = value
+            resultLock.note(value?.id, value?.isFinished == true)
             matchDidChange(old, value)
         }
 
@@ -431,6 +435,7 @@ class ChessStore(
     private var stateInFlight = false
     private var stateAgain = false
     private var lobbyInFlight = false
+    private var lobbyAgain = false
     private var attentionKey: String? = null
     var shownResultIDs: Set<String> = emptySet()
         private set
@@ -599,25 +604,33 @@ class ChessStore(
     // MARK: - 조회
 
     suspend fun refreshLobby() {
-        if (host?.session == null || lobbyInFlight) return
+        if (host?.session == null) return
+        // 〔판 22〕 도는 중 온 부름(신호)은 끝난 뒤 한 번 더 — 그냥 돌아가면 판이 끝난 직후의 [다시 신청]이 다음 계기까지 안 보인다(뒤집기와 같은 꼴).
+        if (lobbyInFlight) {
+            lobbyAgain = true
+            return
+        }
         lobbyInFlight = true
         val generation = resetGeneration
         try {
-            lastLobbyRequestAt = clock()
-            lobbyRequestOutgoingRevision = outgoingRevision
-            when (val result = perform { service, token -> service.chessLobby(token) }) {
-                null -> Unit
-                is CallResult.Success -> applyLobby(result.value)
-                is CallResult.Failure -> {
-                    if (isSchemaMissing(result.error)) {
-                        log("lobby unavailable — chess functions missing on server")
-                        setNotice(ChessNoticeText.unavailable)
-                    } else {
-                        log("lobby request failed")
+            do {
+                lobbyAgain = false
+                lastLobbyRequestAt = clock()
+                lobbyRequestOutgoingRevision = outgoingRevision
+                when (val result = perform { service, token -> service.chessLobby(token) }) {
+                    null -> Unit
+                    is CallResult.Success -> applyLobby(result.value)
+                    is CallResult.Failure -> {
+                        if (isSchemaMissing(result.error)) {
+                            log("lobby unavailable — chess functions missing on server")
+                            setNotice(ChessNoticeText.unavailable)
+                        } else {
+                            log("lobby request failed")
+                        }
+                        if (!lobbyLoadFailed) lobbyLoadFailed = true
                     }
-                    if (!lobbyLoadFailed) lobbyLoadFailed = true
                 }
-            }
+            } while (lobbyAgain && generation == resetGeneration)
         } finally {
             if (generation == resetGeneration) lobbyInFlight = false
         }
@@ -704,48 +717,54 @@ class ChessStore(
         }
         stateInFlight = true
         val generation = resetGeneration
-        var nextID: String? = requested
-        while (nextID != null) {
-            val matchID: String = nextID
-            nextID = null
-            stateInFlightID = matchID
-            var forceFull = false
-            do {
-                stateAgain = false
-                val current = match
-                val since = if (!forceFull && current?.id == matchID) current.plyCount else 0
-                forceFull = false
-                lastStateRequestAt = clock()
-                if (outgoing?.id == matchID) lastOutgoingRequestAt = lastStateRequestAt
-                val result = perform { service, token -> service.chessState(token, matchID, since.toLong()) }
-                if (generation != resetGeneration) return
-                when (result) {
-                    is CallResult.Success -> {
-                        val response = result.value
-                        when (response.status) {
-                            ChessRPCStatus.ok -> {
-                                if (applyState(response.state, since) == StateApplyOutcome.needsFull && since > 0) {
-                                    forceFull = true
-                                    stateAgain = true
+        try {
+            var nextID: String? = requested
+            while (nextID != null) {
+                val matchID: String = nextID
+                nextID = null
+                stateInFlightID = matchID
+                var forceFull = false
+                do {
+                    stateAgain = false
+                    val current = match
+                    val since = if (!forceFull && current?.id == matchID) current.plyCount else 0
+                    forceFull = false
+                    lastStateRequestAt = clock()
+                    if (outgoing?.id == matchID) lastOutgoingRequestAt = lastStateRequestAt
+                    val result = perform { service, token -> service.chessState(token, matchID, since.toLong()) }
+                    if (generation != resetGeneration) return
+                    when (result) {
+                        is CallResult.Success -> {
+                            val response = result.value
+                            when (response.status) {
+                                ChessRPCStatus.ok -> {
+                                    if (applyState(response.state, since) == StateApplyOutcome.needsFull && since > 0) {
+                                        forceFull = true
+                                        stateAgain = true
+                                    }
                                 }
+                                ChessRPCStatus.notFound -> dropMatchOrInvite(matchID)
+                                ChessRPCStatus.unsupportedClient -> setNotice(ChessNoticeText.updateMine)
+                                else -> log("state refused status=${response.status.rawValue}")
                             }
-                            ChessRPCStatus.notFound -> dropMatchOrInvite(matchID)
-                            ChessRPCStatus.unsupportedClient -> setNotice(ChessNoticeText.updateMine)
-                            else -> log("state refused status=${response.status.rawValue}")
                         }
+                        is CallResult.Failure -> if (isSchemaMissing(result.error)) setNotice(ChessNoticeText.unavailable)
+                        null -> Unit
                     }
-                    is CallResult.Failure -> if (isSchemaMissing(result.error)) setNotice(ChessNoticeText.unavailable)
-                    null -> Unit
+                } while (stateAgain)
+                val pending = pendingStateID
+                if (pending != null) {
+                    pendingStateID = null
+                    nextID = pending
                 }
-            } while (stateAgain)
-            val pending = pendingStateID
-            if (pending != null) {
-                pendingStateID = null
-                nextID = pending
+            }
+        } finally {
+            // 취소로 끝나도 깃발을 내린다 — 남으면 그 뒤 조회가 모두 합쳐지기만 한다(로그아웃이 끼었으면 새 세대의 깃발이라 두고 간다).
+            if (generation == resetGeneration) {
+                stateInFlightID = null
+                stateInFlight = false
             }
         }
-        stateInFlightID = null
-        stateInFlight = false
     }
 
     enum class StateApplyOutcome { applied, needsFull, ignored }
@@ -1162,7 +1181,8 @@ class ChessStore(
 
     // MARK: - 동작
 
-    suspend fun challenge(userID: String) {
+    /** [chosen] · [peerHint] 는 [다시 신청]이 넘긴다 — 끝난 판의 판돈(내가 마지막에 고른 값이 아니다)과 상대(사람 목록이 비어 있어도 이름이 서게). */
+    suspend fun challenge(userID: String, chosen: ChessStake? = null, peerHint: ChessUser? = null) {
         if (isBusy || host?.session == null) return
         // §8-17 #1: 깃발이 꺼진 빌드는 신청 RPC 를 한 건도 내지 않는다.
         if (duelsLocked) {
@@ -1170,7 +1190,7 @@ class ChessStore(
             return
         }
         val target = userID.lowercase()
-        val stake = selectedStake.rawValue
+        val stake = (chosen ?: selectedStake).rawValue
         isBusy = true
         setNotice(null)
         val generation = resetGeneration
@@ -1188,7 +1208,7 @@ class ChessStore(
                     when (response.status) {
                         ChessRPCStatus.ok -> {
                             val id = response.matchId?.lowercase() ?: return
-                            val peer = users.firstOrNull { it.id == target }
+                            val peer = users.firstOrNull { it.id == target } ?: peerHint
                                 ?: ChessUser(
                                     id = target, displayName = "", avatarURL = null, characterID = null,
                                     isWorking = true, isCapable = true, inMatch = false,
@@ -1409,7 +1429,9 @@ class ChessStore(
 
     fun requestSync() {
         if (host?.session == null) return
-        if (syncTask != null) {
+        // 〔판 22〕 끝난 일은 도는 중이 아니다. 앱 범위(Main.immediate)에서 도는 조회에 합쳐진 신호는 멈춤 없이 끝나 이 칸에 끝난 Job 이 남고,
+        // `!= null` 로 물으면 그 뒤 신호(받은 신청 · 상대 수)가 로그아웃 전까지 모두 버려진다(손가락 시험에서 오목 네 번 가운데 네 번).
+        if (syncTask?.isActive == true) {
             syncPendingTrailing = true
             return
         }
@@ -1419,7 +1441,7 @@ class ChessStore(
                 syncPendingTrailing = false
                 syncOnce()
             } while (syncPendingTrailing && generation == resetGeneration)
-            if (generation == resetGeneration) syncTask = null
+            if (generation == resetGeneration && syncTask === coroutineContext[Job]) syncTask = null
         }
     }
 
@@ -1431,7 +1453,12 @@ class ChessStore(
 
     /** 조인 직후·깨어남의 따라잡기: 로비 한 번(+ 그 응답이 가리키는 판). **`syncOnce` 가 아니다** — 그 사이 온 신청을 영영 모른다. */
     suspend fun catchUp() {
+        // 〔판 22〕 끊긴 사이 상대가 기권하면 로비의 진행 중 판이 비어 아래 조회가 안 나가고, 내 차례라 폴링도 안 묻는다 — 들고 있던 판이 그대로면 그 판을
+        // 한 번 읽는다(오목 `catchUp` 과 같은 꼴 · AI 판은 `refreshMatch` 가 막는다).
+        val held = match
         refreshLobby()
+        val current = match
+        if (held != null && !held.isFinished && current != null && current.id == held.id && !current.isFinished) refreshMatch(held.id)
     }
 
     fun realtimeDidJoin() {
@@ -1478,6 +1505,14 @@ class ChessStore(
     }
 
     /**
+     * 〔판 22〕 폴링 한 걸음의 조회를 **폴링 작업의 취소 밖에서** 돌리고 끝날 때까지 기다린다(뒤집기 `ReversiStore.outsidePolling` 과 같은 꼴). 화면을 떠나는 순간
+     * `stopPolling` 의 취소가 날던 조회에 닿으면 '도는 중' 깃발이 선 채 남아, 그 뒤 모든 조회가 합쳐지기만 하고 상대 수 · 신청을 로그아웃 전까지 못 받는다.
+     */
+    private suspend fun outsidePolling(body: suspend () -> Unit) {
+        launch { body() }.join()
+    }
+
+    /**
      * 안전망 한 걸음. **창이 안 보이면 아무것도 하지 않는다**. 진행 중 내 판이 상대 차례거나 깃발+유예가 지났으면 [statePollSeconds] 마다 상태
      * (구독 중 · 소켓이 35초 안에 들렸고 상대 깃발과 내 남은 시간이 둘 다 30초보다 멀면 4초, 아니면 1.5초 / 미구독 1초) · 보낸 신청이 있으면 5초마다 그 판의 상태 · 로비를 보고 있으면 30초마다 목록 · 관전 2초 / 순위 60초. 분기 사이사이 `isWindowVisible` 을
      * 다시 본다 — 기다리는 중에 창이 내려갈 수 있다.
@@ -1490,14 +1525,14 @@ class ChessStore(
             val overdue = current.isFlagOverdue(now, graceSeconds)
             if (waiting || overdue) {
                 val interval = statePollSeconds(host?.realtimeState, current.clock, current.myColor, now)
-                if (now.timeIntervalSince(lastStateRequestAt) >= interval) refreshMatch(current.id)
+                if (now.timeIntervalSince(lastStateRequestAt) >= interval) outsidePolling { refreshMatch(current.id) }
             }
         }
         if (!isWindowVisible) return
         val sent = outgoing
-        if (sent != null && now.timeIntervalSince(lastOutgoingRequestAt) >= outgoingPollSeconds) refreshMatch(sent.id)
+        if (sent != null && now.timeIntervalSince(lastOutgoingRequestAt) >= outgoingPollSeconds) outsidePolling { refreshMatch(sent.id) }
         if (!isWindowVisible) return
-        if (phase == ChessPhase.lobby && now.timeIntervalSince(lastLobbyRequestAt) >= lobbyPollSeconds) refreshLobby()
+        if (phase == ChessPhase.lobby && now.timeIntervalSince(lastLobbyRequestAt) >= lobbyPollSeconds) outsidePolling { refreshLobby() }
         if (!isWindowVisible) return
         pollSpectatorFeatures(now)
     }
@@ -1530,6 +1565,7 @@ class ChessStore(
         stateInFlight = false
         stateAgain = false
         lobbyInFlight = false
+        lobbyAgain = false
         stateInFlightID = null
         pendingStateID = null
         if (phase != ChessPhase.lobby) phase = ChessPhase.lobby

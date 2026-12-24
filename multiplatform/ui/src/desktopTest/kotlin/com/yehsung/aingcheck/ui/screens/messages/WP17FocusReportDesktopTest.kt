@@ -210,10 +210,13 @@ class WP17FocusReportDesktopTest {
                 waitForIdle()
                 onNodeWithTag(SettingsTags.FOCUS_MODE).performScrollTo()
                 onNodeWithText(MessagesFocusText.settingsTitle).assertExists()
+                onNodeWithText(MessagesFocusText.settingsDetail).assertDoesNotExist() // 꺼져 있을 때는 설명이 없다
                 // 스위치(M3 Switch — 줄 안의 켜고 끄는 마디)를 누른다.
                 onNode(hasAnyAncestor(hasTestTag(SettingsTags.FOCUS_MODE)) and isToggleable()).performClick()
                 testScheduler.advanceUntilIdle()
                 waitForIdle()
+                // 켜면 바로 아래에 '나도 보낼 수 없어요' — 모르면 메시지가 고장 난 줄 안다.
+                onNodeWithText(MessagesFocusText.settingsDetail).assertExists()
             }
             assertEquals(listOf("""{"p_on":true}"""), r.toggles().map { it.bodyText }, "$mode")
             assertEquals(true, r.store.myFocusMode)

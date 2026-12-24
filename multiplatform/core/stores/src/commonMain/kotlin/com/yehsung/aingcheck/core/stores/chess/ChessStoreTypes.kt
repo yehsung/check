@@ -319,7 +319,7 @@ object ChessNoticeText {
     /** 앞 착수·기권이 아직 왕복 중이라 잠긴 동안 또 눌렀다. */
     const val sending: String = "보내는 중이에요"
     const val busy: String = "이미 진행 중인 대국이 있어요"
-    const val targetBusy: String = "상대가 다른 대국 중이에요"
+    const val targetBusy: String = "상대가 다른 대결 중이에요"
     /** 서버가 내 수를 거절했다(합법 수가 아니다). 판을 다시 받아 그린다. */
     const val illegalMove: String = "지금은 둘 수 없는 수예요"
     /** 시계 밀림으로 수를 못 받았다(`retry`). **시간패가 아니다** — 다시 누르면 된다. */

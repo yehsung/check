@@ -89,25 +89,12 @@ object BumpSoccerBackPlan {
     fun systemBack(model: BumpSoccerPracticeModel, onBack: () -> Unit) = systemBack(model, null, onBack)
 
     /**
-     * 1:1 이 있으면 먼저 덮개를 닫는다(기권 확인 · 판돈 덮개). 3-2-1 · 판 중에는 나가지 않는다 — 기권할 수 있으면 기권 확인을 열고, 아니면(내 최종 보고 뒤 ·
-     * 다른 기기 판) 그대로 머문다. 준비 · 느린 연결 · 결과는 나간다(닫기는 기권이 아니다 — 판은 흐르고 끝난 판은 접힌다).
+     * 1:1 이 있으면 그 규칙 한 곳([BumpSoccerDuelFacts.back] — 덮개 먼저 · 판 중이면 '판을 나갈까요?' · 그 밖은 나간다).
      */
     fun systemBack(model: BumpSoccerPracticeModel, duel: BumpSoccerDuelFacts?, onBack: () -> Unit, live: Boolean = duel?.isLive == true) {
         if (duel != null) {
-            if (duel.confirmingResign) {
-                duel.confirmingResign = false
-                return
-            }
-            if (duel.stakeTarget != null) {
-                duel.stakeTarget = null
-                return
-            }
-            if (duel.store.match != null) {
-                if (live) {
-                    if (duel.store.canResign) duel.confirmingResign = true
-                    return
-                }
-                onBack()
+            if (duel.store.match != null || duel.confirmingResign || duel.stakeTarget != null) {
+                duel.back(onBack, live)
                 return
             }
         }

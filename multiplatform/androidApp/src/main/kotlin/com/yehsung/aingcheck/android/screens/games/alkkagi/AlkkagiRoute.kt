@@ -13,7 +13,7 @@ import com.yehsung.aingcheck.core.stores.games.GamesStore
 import com.yehsung.aingcheck.ui.games.alkkagi.GamesAlkkagiScreen
 
 @Composable
-fun AlkkagiRoute(store: GamesStore, myUserID: String?, myName: String?, onBack: () -> Unit, modifier: Modifier = Modifier, myCharacterID: String? = null) {
+fun AlkkagiRoute(store: GamesStore, myUserID: String?, myName: String?, onBack: () -> Unit, modifier: Modifier = Modifier, myCharacterID: String? = null, onTabBarHidden: (Boolean) -> Unit = {}) {
     val alkkagi = store.alkkagi
     if (alkkagi == null) {
         LaunchedEffect(Unit) { onBack() }
@@ -23,5 +23,5 @@ fun AlkkagiRoute(store: GamesStore, myUserID: String?, myName: String?, onBack: 
     val back = com.yehsung.aingcheck.android.screens.games.rememberDuelLeaveGuard(
         com.yehsung.aingcheck.core.stores.games.DuelLeaveRules.alkkagi(alkkagi.state), onBack,
     )
-    GamesAlkkagiScreen(store, alkkagi, myUserID, myName, rememberDisplayRefreshHz(), modifier, back, rememberReduceMotion(), myCharacterID = myCharacterID)
+    GamesAlkkagiScreen(store, alkkagi, myUserID, myName, rememberDisplayRefreshHz(), modifier, back, rememberReduceMotion(), myCharacterID = myCharacterID, onTabBarHidden = onTabBarHidden)
 }

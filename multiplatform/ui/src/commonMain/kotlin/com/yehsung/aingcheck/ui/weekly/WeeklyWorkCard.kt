@@ -1,23 +1,19 @@
 // 원본: Sources/CheckMobileKit/Me/MeWeeklyWorkViews.swift @ 3bd04bd (MeWeeklyWorkCard · MeWeeklyTierChip)
 //
 // 「이번 주 근무」 카드(v0.3.55) — 게이지는 **지금 퀘스트 하나**다(코어 WeeklyWorkGauge — 맥 줄과 한 벌): 제목 "이번 주 근무 · 40시간 달성하기" →
-// 값 "23시간 12분 / 40시간" + 보상 보석 "+50" → 막대(이번 주 누적 ÷ 퀘스트 시간) → 세 칸 칩 → [받기] 줄 → 규칙 한 줄.
+// 값 "23시간 12분 / 40시간" + 보상 보석 "+50" → 막대(이번 주 누적 ÷ 퀘스트 시간) → 세 칸 칩 → 규칙 한 줄.
 // 값은 전부 서버(weekly_work_status())가 준 것이다 — 칸 시간 · 루비(20h 20 · 40h 50 · 60h 200, 기억 weekly-work-reward-decisions)를
 // 이 파일에 박지 않는다. 서버에 함수가 없으면 카드가 통째로 빠진다(스토어 showsWeeklyWork).
 //
-// INV-MeWeeklyWorkViews-d92a4146 이식: ★ **v0.3.58 받기** — 받기 서버가 받을 것이 있다고 말하면(스토어 showsWeeklyClaim — 어느 주든) 칸 칩 아래에
-//   [받기 +N] 이 서고 **한 번에 전부** 받는다. 도전 미션 줄과 같은 버튼 · 같은 연출(MeClaimButton · MeClaimBurstView)이고, **실패도 이 카드 안**에서
-//   말한다(토스트 · 알림창을 쓰지 않는다). 햅틱은 「미션」 화면 한 곳 — 여기도 달면 한 번 받고 두 번 운다. 옛 서버(받기 칸 없음)는 버튼이 없고
-//   cron 이 준 칸을 '+N 받음' 칩으로 알린다.
+// INV-MeWeeklyWorkViews-d92a4146: 받는 단추 · 실패 글 · 연출 · 햅틱은 여기 없다 — 화면 맨 위 칸(판 22 — missions/RewardBox.kt)에만 있다. 받을 수 있는
+//   칸은 칩의 선물 기호로 보인다. 옛 서버(받기 칸 없음)는 cron 이 준 칸을 '+N 받음' 칩으로 알린다.
 package com.yehsung.aingcheck.ui.weekly
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,19 +35,12 @@ import com.yehsung.aingcheck.core.rules.weekly.WeeklyWorkGauge
 import com.yehsung.aingcheck.core.rules.weekly.WeeklyWorkStatus
 import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.MeText
-import com.yehsung.aingcheck.core.stores.me.canClaimWeeklyWork
-import com.yehsung.aingcheck.core.stores.me.claimWeeklyWork
-import com.yehsung.aingcheck.core.stores.me.showsWeeklyClaim
 import com.yehsung.aingcheck.core.stores.me.showsWeeklyWork
-import com.yehsung.aingcheck.core.stores.me.weeklyClaimBurst
-import com.yehsung.aingcheck.core.stores.me.weeklyClaimableRuby
 import com.yehsung.aingcheck.ui.components.RubyGain
 import com.yehsung.aingcheck.ui.components.RubyGainStyle
 import com.yehsung.aingcheck.ui.components.RubyIcon
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
-import com.yehsung.aingcheck.ui.missions.MeClaimBurstView
-import com.yehsung.aingcheck.ui.missions.MeClaimButton
 import com.yehsung.aingcheck.ui.missions.MissionTags
 import com.yehsung.aingcheck.ui.shop.MeProgressBar
 import com.yehsung.aingcheck.ui.shop.MeType
@@ -61,7 +50,7 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 
 @Composable
-fun MeWeeklyWorkCard(store: MeStore, reduceMotion: Boolean = false, frozenBurstProgress: Float? = null, modifier: Modifier = Modifier) {
+fun MeWeeklyWorkCard(store: MeStore, modifier: Modifier = Modifier) {
     if (!store.showsWeeklyWork) return
     val c = AingTheme.colors
     val status = store.weeklyWork
@@ -80,7 +69,6 @@ fun MeWeeklyWorkCard(store: MeStore, reduceMotion: Boolean = false, frozenBurstP
             // 보이스오버는 막대를 건너뛴다 — 같은 사실은 바로 위 값 줄이 정확히 읽는다(막대 백분율 반올림이 "100%" 라고 거짓말했다).
             MeProgressBar(gauge.fill, done = gauge.isComplete, modifier = Modifier.padding(vertical = 2.dp).clearAndSetSemantics { })
             TierChips(status)
-            ClaimRow(store, reduceMotion, frozenBurstProgress)
         } else {
             Text(
                 if (store.weeklyWorkState.hasFailed) MeText.weeklyLoadFailed else MeText.loading,
@@ -152,25 +140,5 @@ private fun TierChip(tier: WeeklyWorkStatus.Tier) {
         Text(MeText.weeklyTierHours(tier.hours), style = MeType.footnote.copy(fontWeight = FontWeight.SemiBold), color = tint, maxLines = 1)
         RubyIcon(rememberRuby(14f), 14.dp, Modifier.alpha(if (tier.claimed || isClaimable) 1f else 0.75f))
         Text("${tier.ruby}", style = MeType.footnote.copy(fontWeight = FontWeight.SemiBold).digits(), color = tint, maxLines = 1)
-    }
-}
-
-/** [받기 +N] 한 줄(v0.3.58) — 받을 것이 있을 때만. **한 번에 전부**라 버튼은 하나다. 실패는 이 줄 왼쪽이 말한다. */
-@Composable
-private fun ClaimRow(store: MeStore, reduceMotion: Boolean, frozenBurstProgress: Float?) {
-    if (!store.showsWeeklyClaim) return
-    val c = AingTheme.colors
-    Box(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-            if (store.weeklyClaimFailed) {
-                Text(MeText.claimFailed, style = MeType.caption.copy(fontWeight = FontWeight.SemiBold), color = c.pending, maxLines = 2, modifier = Modifier.weight(1f))
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            MeClaimButton(store.weeklyClaimableRuby, inFlight = store.weeklyClaimInFlight, enabled = store.canClaimWeeklyWork) { store.claimWeeklyWork() }
-        }
-        store.weeklyClaimBurst?.let { burst ->
-            MeClaimBurstView(burst.amount, burst.serial, reduceMotion, Modifier.align(Alignment.CenterEnd), frozenBurstProgress)
-        }
     }
 }

@@ -9,6 +9,14 @@
 //  그룹 한 줄 알림(GroupsStore.notice — 닫기 · 보인 뒤 떠나면 걷힘) · 정지면 [+ 그룹] · [초대] · 목표 연필 · 개인 카드 단추 없음(읽기 · 대화방 입구는 그대로).
 package com.yehsung.aingcheck.android.screens.now
 
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
+import com.yehsung.aingcheck.core.stores.now.NowLastSeenStorage
 import com.yehsung.aingcheck.core.wire.models.WorkStatus
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -184,7 +192,9 @@ class NowGroupScreenTest {
         override fun putBoolean(key: String, value: Boolean) { values[key] = value }
         override fun remove(key: String) { values.remove(key) }
     }
-    private val session = SessionStore(
+    private val session = newSession()
+
+    private fun newSession() = SessionStore(
         service = SupabaseWorkService("https://demo.invalid", "stub-anon-key", HttpClient(engine) { SupabaseWorkService.clientConfig(this) },
             { clock.now() }, RulesWireTextRules, { "ABCDEF12-0000-4000-8000-000000000000" }),
         vault = vault, prefs = prefs,
@@ -231,11 +241,98 @@ class NowGroupScreenTest {
             }
             groups = GroupsStore(context, scope)
             teamChat = TeamChatStore(context, groups, scope)
-            store = NowStore(context, scope, NowTodoStorage(todoDir.absolutePath, JvmTodoFileSystem()))
+            store = NowStore(context, scope, NowTodoStorage(todoDir.absolutePath, JvmTodoFileSystem()), lastSeenStorage = lastSeen)
             controller = PhoneWorkController(store, RubyBalanceCell())
             store.phoneWork = controller
             store.appDidBecomeActive()
             withTimeout(10_000) { while (!(store.hasFinishedRefreshAttempt && !store.isRefreshing)) delay(10) }
+        }
+    }
+
+    /** 〔판 22〕 마지막에 본 '지금' 파일(null = 이 기능이 없는 조립 — 다른 시험들). */
+    private var lastSeen: MemoryLastSeen? = null
+
+    private class MemoryLastSeen(@Volatile var text: String? = null) : NowLastSeenStorage {
+        override fun read(): String? = text
+        override fun write(text: String) { this.text = text }
+        override fun remove() { text = null }
+    }
+
+    /** 같은 기기에서 앱을 다시 켠 순간(서버에 아직 아무것도 안 물었다 — 실행 확인도 안 끝났다). */
+    private fun restart() {
+        val fresh = SessionContext(newSession())
+        groups = GroupsStore(fresh, scope)
+        teamChat = TeamChatStore(fresh, groups, scope)
+        store = NowStore(fresh, scope, NowTodoStorage(todoDir.absolutePath, JvmTodoFileSystem()), lastSeenStorage = lastSeen)
+        controller = PhoneWorkController(store, RubyBalanceCell())
+        store.phoneWork = controller
+    }
+
+    /** 칸들의 위 · 아래 자리(dp). 그룹 카드는 답 전([NowGroupTags.SAVED_CARD])과 뒤([NowGroupTags.GROUP_CARD])의 표식이 다르다. */
+    @OptIn(ExperimentalTestApi::class)
+    private fun places(fontScale: Float): Map<String, Pair<Float, Float>> {
+        val found = LinkedHashMap<String, Pair<Float, Float>>()
+        runComposeUiTest {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f, fontScale)) { AingTheme(dark = false) { nowScreen() } }
+            }
+            waitForIdle()
+            val group = if (onAllNodesWithTag(NowGroupTags.SAVED_CARD).fetchSemanticsNodes().isEmpty()) NowGroupTags.GROUP_CARD else NowGroupTags.SAVED_CARD
+            for ((name, tag) in listOf("내 카드" to NowTags.STATUS_CARD, "그룹 카드" to group, "할 일" to NowTags.TODO_FIELD)) {
+                val b = onNodeWithTag(tag).fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
+                found[name] = b
+            }
+        }
+        return found
+    }
+
+    /** 〔판 22 · 대표 #d_k4xs0wi71Lmo〕 서버 답 앞뒤로 칸의 자리가 같다(큰 글자 포함) — 답이 와도 아래가 밀리지 않는다. */
+    @Test
+    fun theFirstScreenStandsWhereTheAnsweredScreenStands() {
+        teams = listOf(group("g-1", "주말 스터디", role = "owner", inviteCode = "ABCD2345"))
+        lastSeen = MemoryLastSeen()
+        load()
+        val answered = listOf(1f, 1.5f).associateWith(::places)
+        restart()
+        assertEquals("전제: 이번 실행은 아직 아무것도 안 받았다", null, store.myWork)
+        for ((scale, places) in answered) assertEquals("글자 크기 $scale", places, places(scale))
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun theFirstScreenShowsTheLastValuesAndNothingCanBePressed() {
+        teams = listOf(group("g-1", "주말 스터디", role = "owner", inviteCode = "ABCD2345"))
+        lastSeen = MemoryLastSeen()
+        load()
+        restart()
+        show {
+            onNodeWithTag(NowGroupTags.SAVED_CARD).assert(hasContentDescription("주말 스터디, 1명 근무 중 · 방금"))
+            onNodeWithTag(NowTags.WORK_START).assertExists().assertIsNotEnabled()
+            onNodeWithText(NowText.groupNobodyWorking).assertDoesNotExist()
+            onNodeWithTag(NowGroupTags.PERSONAL_CARD).assertDoesNotExist()
+            for (x in listOf(0.2f, 0.5f, 0.8f)) for (y in listOf(0.2f, 0.85f)) {
+                onNodeWithTag(NowGroupTags.SAVED_CARD).performTouchInput { click(Offset(width * x, height * y)) }
+            }
+            onNodeWithTag(NowTags.WORK_START).performTouchInput { click() }
+            waitForIdle()
+            assertEquals("서버가 답하기 전인데 눌렸다", emptyList<String>(), opened)
+            assertNull(store.pendingWork)
+        }
+    }
+
+    /** 저장한 것이 없으면(새로 설치) 자리만 — 거짓 글이 없다. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun theVeryFirstLaunchShowsOnlyPlaces() {
+        teams = listOf(group("g-1", "주말 스터디", role = "owner"))
+        load()
+        lastSeen = MemoryLastSeen()
+        restart()
+        show {
+            onNodeWithTag(NowGroupTags.SAVED_CARD).assertExists()
+            onNodeWithTag(NowTags.WORK_START).assertIsNotEnabled()
+            for (text in listOf("주말 스터디", NowText.groupNobodyWorking, NowText.notWorking, "0:00:00")) onNodeWithText(text).assertDoesNotExist()
+            onNodeWithTag(NowTags.WORKING_FACES).assertDoesNotExist()
         }
     }
 

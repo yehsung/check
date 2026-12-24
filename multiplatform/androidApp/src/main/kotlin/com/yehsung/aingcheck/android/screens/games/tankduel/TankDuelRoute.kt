@@ -47,7 +47,7 @@ fun TankDuelRoute(
     val facts = remember(games, store) { tankDuelFacts(games, store, myUserID, myCharacterID) }
     TankDuelSceneLifecycle(facts)
     val playing = store.match != null
-    val backTaken = playing || facts.stakeTarget != null || facts.confirmingResign
+    val backTaken = playing || facts.stakeTarget != null || facts.confirmingResign || facts.askingLeave
     BackHandler(enabled = backTaken) { TankDuelBackPlan.systemBack(facts, onBack) }
     LaunchedEffect(playing) { onTabBarHidden(playing) }
     DisposableEffect(games) {
@@ -72,27 +72,9 @@ internal fun tankDuelFacts(games: GamesStore, store: TankDuelStore, myUserID: St
     myUserID = { myUserID },
 )
 
-/** 시스템 뒤로 가기 길(시험이 직접 부른다). */
+/** 시스템 뒤로 가기 길(시험이 직접 부른다) — 머리의 뒤로 단추와 같은 규칙 한 곳([TankDuelFacts.back]). */
 object TankDuelBackPlan {
-    /**
-     * 먼저 덮개를 닫는다(기권 확인 · 판돈 덮개). 3-2-1 · 판 중에는 나가지 않는다 — 기권할 수 있으면 기권 확인을 열고, 아니면(내 최종 보고 뒤 ·
-     * 다른 기기 판) 그대로 머문다. 준비 · 느린 연결 · 결과 · 로비는 나간다(닫기는 기권이 아니다 — 판은 흐르고 끝난 판은 접힌다).
-     */
-    fun systemBack(facts: TankDuelFacts, onBack: () -> Unit, live: Boolean = facts.isLive) {
-        if (facts.confirmingResign) {
-            facts.confirmingResign = false
-            return
-        }
-        if (facts.stakeTarget != null) {
-            facts.stakeTarget = null
-            return
-        }
-        if (facts.store.match != null && live) {
-            if (facts.store.canResign) facts.confirmingResign = true
-            return
-        }
-        onBack()
-    }
+    fun systemBack(facts: TankDuelFacts, onBack: () -> Unit, live: Boolean = facts.isLive) = facts.back(onBack, live)
 }
 
 /** ON_PAUSE · 창 초점 잃음 → 쥔 막대를 놓는다(놓음이 안 올 수 있는 길 — 판은 멈추지 않는다). 첫 초점 값은 변화가 아니다. */

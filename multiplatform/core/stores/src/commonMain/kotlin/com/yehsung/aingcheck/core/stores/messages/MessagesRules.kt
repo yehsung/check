@@ -136,8 +136,14 @@ data class MessagesPendingOutgoing(
     val replyTo: com.yehsung.aingcheck.core.wire.models.ChatReplyTo? = null,
 ) {
     sealed interface State {
+        /** 〔판 20 · 대표 #d_slXtli4QPfdV〕 앞 글의 답을 기다리는 중(아직 안 나갔다). 화면은 [sending] 과 같다. */
+        data object queued : State
+
         /** 서버 왕복 중. */
         data object sending : State
+
+        /** 〔판 20〕 보내지 못했다 — 줄은 남고 느낌표 · [다시 보내기]. 다시 보내도 같은 번호([id])다. */
+        data object failed : State
 
         /** 서버가 받았다(ok). 번호는 응답을 받은 순간의 일련번호 — 그보다 **나중에 띄운** 이력이 반영되면 사라진다. */
         data class sent(val settledSerial: Int) : State
@@ -165,7 +171,11 @@ object MessagesPendingRules {
         val kept = ArrayList<MessagesPendingOutgoing>()
         for (item in pending) {
             val state = item.state
-            if (state is MessagesPendingOutgoing.State.sent && appliedSerial > state.settledSerial) continue
+            // 아직 안 나간 말은 이 응답에 있을 수 없다 — 짝지으면 같은 글을 잇달아 보낼 때 뒤 글이 안 나간 채 사라진다.
+            if (state == MessagesPendingOutgoing.State.queued) {
+                kept += item
+                continue
+            }
             val match = applied.firstOrNull { entry ->
                 entry.isMine && entry.peerUserID == item.peerUserID && entry.body == item.body &&
                     entry.id !in previousHistoryIDs && entry.id !in claimed &&
@@ -175,6 +185,7 @@ object MessagesPendingRules {
                 claimed += match.id
                 continue
             }
+            if (state is MessagesPendingOutgoing.State.sent && appliedSerial > state.settledSerial) continue
             kept += item
         }
         return kept

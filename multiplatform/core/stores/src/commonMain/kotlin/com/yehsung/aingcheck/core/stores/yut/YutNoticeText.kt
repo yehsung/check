@@ -5,6 +5,7 @@
 package com.yehsung.aingcheck.core.stores.yut
 
 import com.yehsung.aingcheck.core.rules.yut.YutPhase
+import com.yehsung.aingcheck.core.rules.yut.YutMove
 import com.yehsung.aingcheck.core.rules.yut.YutThrow
 import com.yehsung.aingcheck.core.stores.games.DuelGroupText
 import com.yehsung.aingcheck.core.wire.games.YutPerson
@@ -20,7 +21,7 @@ object YutNoticeText {
     fun name(person: YutPerson?): String = person?.displayName?.takeIf { it.isNotEmpty() } ?: someone
 
     // 로비 · 방
-    const val practiceTitle = "컴퓨터와 연습"
+    const val practiceTitle = "AI와 연습"
     const val practiceDetail = "혼자서 컴퓨터와 두어요. 기록에는 남지 않아요."
     const val roomTitle = "방 만들기"
     const val roomDetail = "둘이 모이면 방장이 시작해요. 1:1로 겨뤄요."
@@ -95,13 +96,16 @@ object YutNoticeText {
     }
     const val throwing = "던지는 중…"
     const val lastThrowLabel = "던진 결과"
-    fun pickPiece(t: YutThrow): String = "${t.label}! 빛나는 말을 눌러 ${stepsWord(t)} 가요"
-    const val confirmMove = "도착 고리나 말을 한 번 더 누르면 가요"
+    const val pickPiece = "옮길 말을 눌러요"
+    const val pickTarget = "갈 곳을 눌러요"
+    /** 갈 곳 잔상을 읽어 주는 말(화면에는 안 보인다). */
+    fun targetLabel(move: YutMove): String =
+        "${move.result.label}${if (move.result == YutThrow.yut) "으" else ""}로 ${if (move.exits) "나가기" else "${stepsWord(move.result)} 가기"}" +
+            (if (move.captures.isEmpty()) "" else " · 잡기") + (if (move.stacksWith.isEmpty()) "" else " · 업기")
     const val stacked = "내 말끼리 업혔어요 · 이제 둘이 함께 가요"
     const val stackedBubble = "업었다!"
     const val captureBanner = "잡았다!"
     const val captureBannerSub = "한 번 더 던져요"
-    const val canCapture = "잡을 수 있어요"
     const val myTurnTag = "내 차례"
     const val turnTag = "차례"
     const val stackTag = "업힘"

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +51,8 @@ import com.yehsung.aingcheck.core.stores.messages.reportOpensFeedbackInstead
 import com.yehsung.aingcheck.core.stores.messages.reportSheetDidDisappear
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
+import com.yehsung.aingcheck.ui.components.ReportDrafts
+import com.yehsung.aingcheck.ui.components.rememberReportDraft
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
@@ -164,9 +165,10 @@ fun DuelReportSheet(
 ) {
     val colors = AingTheme.colors
     val key = "${target.kind}:${target.ref}:${target.peerID}"
-    var reasonRaw by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    val draft = rememberReportDraft(key)
+    var reasonRaw by draft.reason
     val reason = reasonRaw?.let { raw -> ContentReportReason.entries.firstOrNull { it.rawValue == raw } }
-    val detail = rememberTextFieldState()
+    val detail = draft.detail
     var alsoBlock by rememberSaveable(key) { mutableStateOf(true) }
     var noticeMasked by remember(key) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -185,7 +187,7 @@ fun DuelReportSheet(
         val blocked = alsoBlock
         noticeMasked = false
         scope.launch {
-            val sent = store.submitDuelReport(target, reason, detail.text.toString(), blocked)
+            val sent = ReportDrafts.sending(key) { store.submitDuelReport(target, reason, detail.text.toString(), blocked) }
             if (sent) onSent(blocked)
         }
     }

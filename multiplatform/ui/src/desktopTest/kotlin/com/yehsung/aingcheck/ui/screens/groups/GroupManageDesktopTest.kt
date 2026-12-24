@@ -811,7 +811,7 @@ class GroupManageDesktopTest {
             onAllNodesWithTag(GroupManageTags.TOGGLE_PUBLIC).assertCountEquals(0)
             onNode(hasText("새벽반") and hasAnyAncestor(hasTestTag(GroupManageTags.ROW_NAME))).assertExists()
             onNode(hasText(GroupManageText.visibilityPublic) and hasAnyAncestor(hasTestTag(GroupManageTags.ROW_VISIBILITY))).assertExists()
-            onNode(hasText(GroupManageText.goalHours(40)) and hasAnyAncestor(hasTestTag(GroupManageTags.ROW_GOAL))).assertExists()
+            onNode(hasText("1인당 주 40시간") and hasAnyAncestor(hasTestTag(GroupManageTags.ROW_GOAL))).assertExists()
 
             // 이름: 줄 → 시트 → 고쳐 저장 → team_update 이름 · 시트 닫힘.
             onNodeWithTag(GroupManageTags.ROW_NAME).performClick()

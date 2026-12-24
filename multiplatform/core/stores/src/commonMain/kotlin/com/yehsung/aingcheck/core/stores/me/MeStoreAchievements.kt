@@ -1,6 +1,7 @@
 // 원본: Sources/CheckMobileKit/Me/MeStoreAchievements.swift @ 1b8260d · :132 (streakDays) @ 1ca907fa · claimCharacterMission @ 0c3168bd(폰 1.0.18)
 package com.yehsung.aingcheck.core.stores.me
 
+import kotlinx.coroutines.Job
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown
@@ -226,17 +227,18 @@ internal fun MeStore.applyAchievementStatus(status: AchievementStatus, rubyWrite
 // MARK: 받기
 
 /** 도전 미션 받기. [key] 가 null 이면 받을 것 전부. **같은 키가 떠 있으면 요청 0건**. */
-fun MeStore.claimAchievement(key: String?) {
-    if (!context.sessionStore.isSignedIn || !achievementsAvailable) return
+fun MeStore.claimAchievement(key: String?): Job? {
+    if (!context.sessionStore.isSignedIn || !achievementsAvailable) return null
     val slot = key ?: MeStore.ACHIEVEMENT_CLAIM_ALL_SLOT
     // 전부 받기가 떠 있으면 낱개도 기다린다 — 같은 행을 두 요청이 함께 잡지 않게.
-    if (slot in achievementClaimsInFlight || MeStore.ACHIEVEMENT_CLAIM_ALL_SLOT in achievementClaimsInFlight) return
+    if (slot in achievementClaimsInFlight || MeStore.ACHIEVEMENT_CLAIM_ALL_SLOT in achievementClaimsInFlight) return null
     // '떠 있음'은 띄우는 이 자리에서 적는다.
     achievementClaimsInFlight = achievementClaimsInFlight + slot
     val generation = context.generation
+    val visit = missionsVisit
     val rubyWriteAtDeparture = context.ruby.rubyWriteSerial
     val service = context.service
-    launch {
+    return launch {
         try {
             val status = try {
                 AchievementStatus.decode(context.withSessionRetry { s -> service.achievementClaimRaw(s.accessToken, key) })
@@ -260,7 +262,7 @@ fun MeStore.claimAchievement(key: String?) {
             noteLocalWrite(MeStore.ACHIEVEMENT_CLAIM_WRITE_KEY)
             applyAchievementStatus(status, rubyWriteAtDeparture)
             markAchievementClaim(key, failed = false)
-            celebrateAchievementClaims(status)
+            celebrateAchievementClaims(status, visit)
         } finally {
             if (generation == context.generation) achievementClaimsInFlight = achievementClaimsInFlight - slot
         }
@@ -272,14 +274,14 @@ fun MeStore.claimAchievement(key: String?) {
  * 같은 규약): 같은 키는 한 번에 하나 · 실패는 그 줄 · 응답이 상태를 옮긴다. 루비가 아니라 캐릭터가 오므로 받으면 상점을 다시 읽어 보유를
  * 맞춘다(고르기 · 상점 칸이 서버 보유로 선다).
  */
-fun MeStore.claimCharacterMission(key: String) {
-    if (!context.sessionStore.isSignedIn || !achievementsAvailable) return
-    if (key in achievementClaimsInFlight) return
+fun MeStore.claimCharacterMission(key: String): Job? {
+    if (!context.sessionStore.isSignedIn || !achievementsAvailable) return null
+    if (key in achievementClaimsInFlight) return null
     achievementClaimsInFlight = achievementClaimsInFlight + key
     val generation = context.generation
     val rubyWriteAtDeparture = context.ruby.rubyWriteSerial
     val service = context.service
-    launch {
+    return launch {
         try {
             val protocolNumber = shopProtocolVersion()
             val response = try {
@@ -302,7 +304,7 @@ fun MeStore.claimCharacterMission(key: String) {
                 else -> markAchievementClaim(key, failed = true)
             }
             if (response.outcome != AchievementCharacterClaimResponse.Outcome.ok || response.claimedCharacterIDs.isEmpty()) return@launch
-            loadShop()
+            if (!noteRewardShop(got = true)) loadShop()
         } finally {
             if (generation == context.generation) achievementClaimsInFlight = achievementClaimsInFlight - key
         }
@@ -310,10 +312,7 @@ fun MeStore.claimCharacterMission(key: String) {
 }
 
 /** 받을 것 전부 받기(`achievement_claim(null)`) — 받을 것이 없으면 요청 0건. */
-fun MeStore.claimAllAchievements() {
-    if (achievementClaimableCount <= 0) return
-    claimAchievement(null)
-}
+fun MeStore.claimAllAchievements(): Job? = if (achievementClaimableCount <= 0) null else claimAchievement(null)
 
 /** 받기 실패 표시를 세우거나 내린다. [key] 가 null(전부 받기)이면 지금 받을 수 있는 줄 전부. 바뀔 때만 대입한다. */
 private fun MeStore.markAchievementClaim(key: String?, failed: Boolean) {
@@ -328,23 +327,55 @@ private fun MeStore.markAchievementClaim(key: String?, failed: Boolean) {
 }
 
 /** 이 호출이 넣은 지급만큼 연출한다 — 줄(계열)마다 하나. */
-private fun MeStore.celebrateAchievementClaims(status: AchievementStatus) {
+private fun MeStore.celebrateAchievementClaims(status: AchievementStatus, visit: Int?) {
     val perSeries = LinkedHashMap<String, Long>()
     for (claim in status.claimedNow) {
         if (claim.reward <= 0) continue
         val series = status.series(claim.key) ?: claim.key
         perSeries[series] = (perSeries[series] ?: 0L) + claim.reward
     }
-    for ((series, amount) in perSeries) startClaimBurst(MeClaimBurst.achievementTarget(series), amount)
+    for ((series, amount) in perSeries) startClaimBurst(MeClaimBurst.achievementTarget(series), amount, visit)
 }
 
 // MARK: 연출
 
-/** 연출 하나를 세운다(순번을 올려 같은 줄의 두 번째 받기도 처음부터 다시 그려지게). */
-internal fun MeStore.startClaimBurst(target: String, amount: Long) {
-    if (amount <= 0) return
+/**
+ * 연출 하나를 세운다(순번을 올려 같은 줄의 두 번째 받기도 처음부터 다시 그려지게). **미션 화면을 보는 동안 받은 것만** — [visit] 은 [받기]를 누른 때의
+ * 화면([missionsVisit])이다. 나간 뒤, 또는 나갔다 다시 들어온 뒤에 온 답은 루비만 옮기고 움직이지 않는다(이미 받은 것).
+ * 맨 위 '받을 보상' 칸이 도는 동안은 세우지 않고 모은다 — 끝나고 그 칸에서 한 번만 떠오른다(판 22 · [claimReward]).
+ */
+internal fun MeStore.startClaimBurst(target: String, amount: Long, visit: Int?) {
+    rewardTally?.let {
+        it.ruby += maxOf(0L, amount)
+        return
+    }
+    if (amount <= 0 || visit == null || visit != missionsVisit) return
     missionClaimBurstSerial += 1
     missionClaimBursts = missionClaimBursts + (target to MeClaimBurst(missionClaimBurstSerial, target, amount))
+}
+
+/** 지금 보고 있는 미션 화면(들어올 때마다 새 번호). 안 보고 있으면 null. */
+internal val MeStore.missionsVisit: Int? get() = if (missionsPagesOnScreen > 0) missionsVisitSerial else null
+
+/** 미션 화면이 나타났다. */
+fun MeStore.missionsPageDidAppear() {
+    missionsPagesOnScreen += 1
+    missionsVisitSerial += 1
+}
+
+/** 미션 화면을 떠났다(뒤로 · 다른 탭 · 그 위에 다른 화면). 보던 연출은 여기서 끝이다 — 다시 열어도 되살리지 않는다. */
+fun MeStore.missionsPageDidDisappear() {
+    missionsPagesOnScreen = maxOf(0, missionsPagesOnScreen - 1)
+    if (missionsPagesOnScreen == 0) clearMissionClaimBursts()
+}
+
+/**
+ * 〔판 20 · 대표 12-23 "들어갈 때마다 다시 나온다"〕 이 연출은 끝까지 보였다 — 걷는다. 걷지 않으면 줄이 다시 그려질 때마다 이미 받은 루비가 또 떠오른다.
+ * 그 사이 같은 줄에 새 연출이 섰으면(순번이 다르다) 그것은 둔다.
+ */
+fun MeStore.claimBurstDidEnd(serial: Int) {
+    val ended = missionClaimBursts.values.firstOrNull { it.serial == serial } ?: return
+    missionClaimBursts = missionClaimBursts - ended.target
 }
 
 fun MeStore.clearMissionClaimBursts() {
@@ -476,9 +507,9 @@ internal fun MeStore.drainAchievementsGameRefetch() {
  * 일일 미션 받기. [key] 가 null 이면 오늘 받을 것 전부. **지금 받을 수 있는 줄이 아니면 요청 0건** · 같은 키(또는 전부)가 떠 있어도 0건.
  * 받을 수 있던 줄인데 리셋을 넘겨 막혔으면 넘김을 적고(버튼이 그 자리에서 내려간다) 조회를 한 번 부른다(반응 없는 버튼 금지).
  */
-fun MeStore.claimDailyMission(key: String?) {
-    if (!context.sessionStore.isSignedIn || !achievementsAvailable || !dailyMissionsAvailable) return
-    val daily = achievements?.daily ?: return
+fun MeStore.claimDailyMission(key: String?): Job? {
+    if (!context.sessionStore.isSignedIn || !achievementsAvailable || !dailyMissionsAvailable) return null
+    val daily = achievements?.daily ?: return null
     val claimable = daily.claimable(dailyServerNowMs(daily))
     val wanted = if (key != null) claimable.any { it.key == key } else claimable.isNotEmpty()
     if (!wanted) {
@@ -487,15 +518,16 @@ fun MeStore.claimDailyMission(key: String?) {
             noteDailyMissionRollover()
             retryAchievements()
         }
-        return
+        return null
     }
     val slot = key ?: MeStore.ACHIEVEMENT_CLAIM_ALL_SLOT
-    if (slot in dailyMissionClaimsInFlight || MeStore.ACHIEVEMENT_CLAIM_ALL_SLOT in dailyMissionClaimsInFlight) return
+    if (slot in dailyMissionClaimsInFlight || MeStore.ACHIEVEMENT_CLAIM_ALL_SLOT in dailyMissionClaimsInFlight) return null
     dailyMissionClaimsInFlight = dailyMissionClaimsInFlight + slot
     val generation = context.generation
+    val visit = missionsVisit
     val rubyWriteAtDeparture = context.ruby.rubyWriteSerial
     val service = context.service
-    launch {
+    return launch {
         try {
             val status = try {
                 AchievementStatus.decode(context.withSessionRetry { s -> service.dailyMissionClaimRaw(s.accessToken, key) })
@@ -515,7 +547,7 @@ fun MeStore.claimDailyMission(key: String?) {
             noteLocalWrite(MeStore.ACHIEVEMENT_CLAIM_WRITE_KEY)
             applyAchievementStatus(status, rubyWriteAtDeparture)
             markDailyMissionClaim(key, failed = false)
-            celebrateDailyMissionClaims(status)
+            celebrateDailyMissionClaims(status, visit)
         } finally {
             if (generation == context.generation) dailyMissionClaimsInFlight = dailyMissionClaimsInFlight - slot
         }
@@ -527,9 +559,7 @@ fun MeStore.claimDailyMission(key: String?) {
  * INV-MeStoreAchievements-88b2550f 이식: 여기서 "받을 것이 있는가"를 **미리 세지 않는다** — 세면 날을 넘긴 순간 그냥 돌아와 화면에 남은
  *   어제 [전부 받기]가 **반응 없는 버튼**이 된다. 판정 · 넘김 처리는 낱개와 같은 길([claimDailyMission]) 하나가 한다.
  */
-fun MeStore.claimAllDailyMissions() {
-    claimDailyMission(null)
-}
+fun MeStore.claimAllDailyMissions(): Job? = claimDailyMission(null)
 
 private fun MeStore.markDailyMissionClaim(key: String?, failed: Boolean) {
     val claimable = achievements?.daily?.let { d -> d.claimable(dailyServerNowMs(d)).map { it.key } } ?: emptyList()
@@ -543,8 +573,8 @@ private fun MeStore.markDailyMissionClaim(key: String?, failed: Boolean) {
     if (next != dailyMissionClaimFailedKeys) dailyMissionClaimFailedKeys = next
 }
 
-private fun MeStore.celebrateDailyMissionClaims(status: AchievementStatus) {
+private fun MeStore.celebrateDailyMissionClaims(status: AchievementStatus, visit: Int?) {
     for (claim in status.claimedNow) {
-        if (claim.reward > 0) startClaimBurst(MeClaimBurst.dailyTarget(claim.key), claim.reward)
+        if (claim.reward > 0) startClaimBurst(MeClaimBurst.dailyTarget(claim.key), claim.reward, visit)
     }
 }

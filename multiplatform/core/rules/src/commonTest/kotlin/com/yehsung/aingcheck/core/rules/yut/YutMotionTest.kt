@@ -1,7 +1,10 @@
 // 원본: Tests/CheckMobileKitTests/V1026YutScreenTests.swift @ games/yut-tug-ui-ios 0ed434ee0 — Android(판 15)
 package com.yehsung.aingcheck.core.rules.yut
 
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -97,17 +100,22 @@ class YutMotionTest {
         }
     }
 
+    /** 윷가락은 결과 줄 앞에 그려진다 — 그래서 멈춘 뒤에는 말판 안에만 있어야 결과 글 · [윷 던지기]를 가리지 않는다. */
     @Test
-    fun tapRuleLivesInOnePlace() {
-        val moves = state(listOf(3, -1, -1, -1), listOf(5, 13, 13, -1)).legalMoves()
-        val a = moves.first()
-        val b = moves.last()
-        assertTrue(a != b)
-        assertEquals(YutTapRule.Outcome.Show(a), YutTapRule.tap(a, null, secondTap = true))
-        assertEquals(YutTapRule.Outcome.Move(a), YutTapRule.tap(a, a, secondTap = true))
-        assertEquals(YutTapRule.Outcome.Show(b), YutTapRule.tap(b, a, secondTap = true), "다른 말을 누르면 그 말의 길로 바뀐다")
-        assertEquals(YutTapRule.Outcome.Move(a), YutTapRule.tap(a, null, secondTap = false))
-        assertEquals(if (YutTapRule.confirmsWithSecondTap) YutTapRule.Outcome.Show(a) else YutTapRule.Outcome.Move(a), YutTapRule.tap(a, null))
+    fun restingSticksStayInsideTheBoard() {
+        val g = YutGeometry(1000f)
+        for (i in 0 until 4) {
+            var t = YutThrowMotion.landed
+            while (t < YutThrowMotion.end) {
+                val s = YutThrowMotion.stick(i, t, false)
+                val at = g.board(s.x, s.y)
+                val r = s.angle * PI / 180
+                val halfW = g.stickWidth / 2 * abs(cos(r)) + g.stickHeight / 2 * abs(sin(r))
+                val halfH = g.stickWidth / 2 * abs(sin(r)) + g.stickHeight / 2 * abs(cos(r))
+                assertTrue(at.first - halfW > 50 && at.first + halfW < 950 && at.second - halfH > 50 && at.second + halfH < 900, "가락 $i 가 ${t}초에 말판 밖에 멈췄다")
+                t += 0.05
+            }
+        }
     }
 
     @Test

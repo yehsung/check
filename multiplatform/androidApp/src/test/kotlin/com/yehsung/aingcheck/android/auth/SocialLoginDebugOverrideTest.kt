@@ -130,7 +130,7 @@ class SocialLoginDebugOverrideTest {
     }
 
     /**
-     * 부르는 자리(LoginEntry): QA 판은 문이 닫힌 서버에서도 구글·애플 단추와 '시험용' 표식을 그리고 이메일 로그인은 그대로다.
+     * 부르는 자리(LoginEntry): QA 판은 문이 닫힌 서버에서도 구글·애플 단추와 '시험용' 표식을 그리고 이메일은 글 단추 다음이다.
      * 기준선(다른 입력): 보통 release 의 값(깃발 꺼짐 · 표식 없음)이면 같은 서버에서 단추 · 표식이 없다.
      */
     @OptIn(ExperimentalTestApi::class)
@@ -138,7 +138,10 @@ class SocialLoginDebugOverrideTest {
     fun qaLoginEntryShowsSocialAndMarkerWhileTheGateIsClosed() {
         val scope = TestScope()
         val h = ScreenHarness(scope, DemoFixtures(emptyList()))
-        assertFalse("장면: 서버 문이 닫혀 있다", h.session.serverGate.stateFlow.value.socialLoginOpen)
+        h.session.serverGate.applyRelease(
+            com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse(status = "ok", features = com.yehsung.aingcheck.core.wire.models.AppBootstrap.Features(socialLogin = false)),
+        )
+        assertTrue("장면: 서버 문이 닫혀 있다", h.session.serverGate.stateFlow.value.socialLoginClosed)
         SocialLoginDebugOverride.resetForTest(AppVariantKind.RELEASE, qaForceSocial = true)
         val qa = mutableStateOf(true)
         try {
@@ -159,8 +162,8 @@ class SocialLoginDebugOverrideTest {
                 onNodeWithTag(SocialTags.APPLE).assertExists()
                 onNodeWithTag(SocialLoginDebugOverride.QA_MARKER_TAG).assertExists()
                 onNodeWithText(SocialLoginDebugOverride.QA_MARKER_TEXT).assertExists()
-                onNodeWithTag(SessionTags.EMAIL).assertExists()
-                onNodeWithTag(SessionTags.SIGN_IN).assertExists()
+                onNodeWithTag(SessionTags.EMAIL_SIGN_IN).assertExists()
+                onNodeWithTag(SessionTags.EMAIL).assertDoesNotExist()
                 runOnUiThread {
                     SocialLoginDebugOverride.resetForTest(AppVariantKind.RELEASE, qaForceSocial = false)
                     qa.value = false

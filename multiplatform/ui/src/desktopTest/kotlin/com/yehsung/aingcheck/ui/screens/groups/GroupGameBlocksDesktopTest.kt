@@ -2,6 +2,11 @@
 // 〔판 14 · 그룹 게임 잠그기〕 그룹 설정 '막은 게임' 칸 — 그룹장 · 부그룹장 체크 + '모두 막기' + 저장 · 그룹원 읽기만 · 스위치 꺼짐이면 칸 없음.
 package com.yehsung.aingcheck.ui.screens.groups
 
+import com.yehsung.aingcheck.core.stores.groups.GroupManageText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,7 +68,7 @@ class GroupGameBlocksDesktopTest {
         fun patches(): List<String> = h.requests.filter { it.rpcName == "team_update" }.map { it.bodyText }
     }
 
-    private fun TestScope.rig(role: String, blocks: String = "[]", switchOn: Boolean = true): Rig {
+    private fun TestScope.rig(role: String, blocks: String = "[]", switchOn: Boolean = true, updateReply: String = """{"status":"ok"}"""): Rig {
         val h = ScreenHarness(this, DemoFixtures(emptyList()))
         h.serverMode = TestServerMode.group
         val boot = ServerModeFixtures.appBootstrapGroup.replace("\"features\":{", "\"features\":{\"team_game_blocks\":$switchOn,")
@@ -73,8 +78,8 @@ class GroupGameBlocksDesktopTest {
                 "team_mine" -> """{"status":"ok","mode":"group","teams":[${row(role, saved)}],"requests_out":[]}"""
                 "app_bootstrap" -> boot
                 "team_update" -> {
-                    saved = Regex("\"game_blocks\":(\\[[^]]*])").find(r.bodyText)!!.groupValues[1]
-                    """{"status":"ok"}"""
+                    if ("\"ok\"" in updateReply) saved = Regex("\"game_blocks\":(\\[[^]]*])").find(r.bodyText)!!.groupValues[1]
+                    updateReply
                 }
                 else -> null
             }
@@ -90,12 +95,15 @@ class GroupGameBlocksDesktopTest {
 
     private val actions = GroupSettingsActions({}, {}, {}, {})
 
+    /** 〔판 22〕 고르는 칸은 '막은 게임' 안쪽 화면에 선다. */
+    private fun editor(r: Rig): @Composable () -> Unit = frame { GroupGameBlocksScreen(r.store, onBack = {}) }
+
     // 없으면: 그룹장이 고른 게임이 저장되지 않거나(저장 단추 · 체크 줄 · p_patch 한 줄 중 하나가 빠짐) · '모두 막기'를 켜도 낱개가 따로 눌려 섞인 값이 간다.
     @Test
     fun leaderTicksGamesSavesAndAllGreysTheRest() = runTest {
         val r = rig("owner")
         runComposeUiTest {
-            setContent { frame { GroupSettingsScreen(r.store, actions) }() }
+            setContent(editor(r))
             waitForIdle()
             onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsNotEnabled()
             // 〔12-12〕 내린 언덕 드라이브 · 박치기 축구는 줄이 없다. 〔12-18 다시 엶 · #d_uplcKyndgOiX〕 윷놀이 · 줄다리기 줄은 다시 선다.
@@ -117,7 +125,7 @@ class GroupGameBlocksDesktopTest {
         assertEquals(GameBlockText.saved, r.store.notice)
 
         runComposeUiTest {
-            setContent { frame { GroupSettingsScreen(r.store, actions) }() }
+            setContent(editor(r))
             waitForIdle()
             onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.tetris)).performScrollTo().assertIsOn()
             onNodeWithTag(GroupGameBlockTags.ALL).performScrollTo().assertIsOff().performClick()
@@ -139,7 +147,7 @@ class GroupGameBlocksDesktopTest {
             val h = if (editable) 900 else 200
             for (dark in listOf(false, true)) {
                 val img = DesktopSnapshots.render(390, h) {
-                    ScreenScene(dark, repoArt, Modifier) { Box(Modifier.size(390.dp, h.dp).padding(16.dp)) { GroupGameBlocksCard(r.store, editable) } }
+                    ScreenScene(dark, repoArt, Modifier) { Box(Modifier.size(390.dp, h.dp).padding(16.dp)) { if (editable) GroupGameBlocksEditor(r.store) else GroupGameBlocksSummaryCard(r.store) } }
                 }
                 DesktopSnapshots.writePng(img, java.io.File(out, "ggl-v2-settings-$name-${if (dark) "dark" else "light"}.png"))
                 kotlin.test.assertTrue(img.distinctColors() >= 16, "$name 카드가 그려지지 않았다")
@@ -159,7 +167,7 @@ class GroupGameBlocksDesktopTest {
         val member = rig("member", blocks = """["bump_soccer"]""")
         val memberMixed = rig("member", blocks = """["chess","bump_soccer"]""")
         runComposeUiTest {
-            setContent { frame { GroupSettingsScreen(owner.store, actions) }() }
+            setContent(editor(owner))
             waitForIdle()
             onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.bumpSoccer)).assertCountEquals(0)
             for (key in listOf("tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong")) {
@@ -196,7 +204,7 @@ class GroupGameBlocksDesktopTest {
         val onlyHidden = rig("owner", blocks = """["bump_soccer"]""")
         val mixed = rig("owner", blocks = """["chess","bump_soccer"]""")
         runComposeUiTest {
-            setContent { frame { GroupSettingsScreen(onlyHidden.store, actions) }() }
+            setContent(editor(onlyHidden))
             waitForIdle()
             onNodeWithTag(GroupGameBlockTags.ALL).performScrollTo().assertIsOff().performClick()
             onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsEnabled() // 기준선: 켜면 저장할 값이 바뀐다
@@ -205,7 +213,7 @@ class GroupGameBlocksDesktopTest {
             onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsNotEnabled()
         }
         runComposeUiTest {
-            setContent { frame { GroupSettingsScreen(mixed.store, actions) }() }
+            setContent(editor(mixed))
             waitForIdle()
             onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.chess)).performScrollTo().assertIsOn()
             onNodeWithTag(GroupGameBlockTags.ALL).performScrollTo().performClick()
@@ -241,16 +249,143 @@ class GroupGameBlocksDesktopTest {
             onNodeWithTag(GroupGameBlockTags.SUMMARY).performScrollTo().assertTextEquals(GameBlockText.settingsAllOn)
         }
         runComposeUiTest {
-            setContent { frame { GroupSettingsScreen(owner.store, actions) }() }
+            // 기준선: 역할만 다름 — 그룹장은 한 줄 '막은 게임 · 2개 ›'(고르는 칸은 안쪽 화면).
+            var opened = 0
+            setContent { frame { GroupSettingsScreen(owner.store, GroupSettingsActions({}, {}, {}, {}, openGameBlocks = { opened += 1 })) }() }
             waitForIdle()
-            onAllNodesWithTag(GroupGameBlockTags.SUMMARY).assertCountEquals(0) // 기준선: 역할만 다름
-            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertExists()
+            onAllNodesWithTag(GroupGameBlockTags.SUMMARY).assertCountEquals(0)
+            onAllNodesWithTag(GroupGameBlockTags.SAVE).assertCountEquals(0)
+            onNodeWithTag(GroupGameBlockTags.ROW).performScrollTo()
+            onNode(hasText("2개") and hasAnyAncestor(hasTestTag(GroupGameBlockTags.ROW))).assertExists()
+            onNodeWithTag(GroupGameBlockTags.ROW).performClick()
+            waitForIdle()
+            assertEquals(1, opened)
         }
         runComposeUiTest {
             setContent { frame { GroupSettingsScreen(off.store, actions) }() }
             waitForIdle()
             onAllNodesWithTag(GroupGameBlockTags.CARD).assertCountEquals(0)
+            onAllNodesWithTag(GroupGameBlockTags.ROW).assertCountEquals(0)
         }
         assertEquals(emptyList(), member.patches() + owner.patches() + off.patches())
+    }
+
+    @Test
+    fun rowSaysHowManyAndNeverCountsTakenDownGames() {
+        assertEquals("없음", gameBlocksCount(emptyList()))
+        assertEquals("2개", gameBlocksCount(listOf("gomoku", "chess")))
+        assertEquals("모두", gameBlocksCount(listOf("all")))
+        assertEquals("없음", gameBlocksCount(listOf("bump_soccer")))
+        assertEquals("1개", gameBlocksCount(listOf("chess", "bump_soccer")))
+    }
+
+    /** 막은 게임 화면 + 껍데기의 시스템 뒤로 자리(켜져 있으면 화면이 받고, 아니면 그냥 나간다). */
+    private class Page {
+        var backs = 0
+        var system: (() -> Unit)? = null
+        fun systemBack() = system?.invoke() ?: run { backs += 1 }
+    }
+
+    private fun page(store: GroupSettingsStore, p: Page): @Composable () -> Unit = frame {
+        GroupGameBlocksScreen(store, onBack = { p.backs += 1 }, systemBack = { enabled, onBack -> p.system = if (enabled) onBack else null })
+    }
+
+    // 없으면: 고르고 저장을 잊은 채 나가면 고른 것이 말없이 사라진다. 묻지 않아도 될 때(안 고침 · 되돌림)는 묻지 않는다.
+    @Test
+    fun leavingWithUnsavedPicksAsksAndSaveSendsOnce() = runTest {
+        val r = rig("owner")
+        val p = Page()
+        runComposeUiTest {
+            setContent(page(r.store, p))
+            waitForIdle()
+            assertEquals(null, p.system, "고친 것이 없으면 시스템 뒤로를 붙잡지 않는다")
+            val chess = GroupGameBlockTags.row(GameBlockKeys.chess)
+            onNodeWithTag(chess).performScrollTo().performClick()
+            onNodeWithTag(chess).performClick()
+            waitForIdle()
+            assertEquals(null, p.system, "켰다 끄면 고친 것이 없다")
+
+            onNodeWithTag(chess).performClick()
+            waitForIdle()
+            // 시스템 뒤로 → 물음 · 시트를 그냥 닫으면 고르던 화면 그대로.
+            runOnIdle { p.systemBack() }
+            waitForIdle()
+            onNodeWithText(GroupManageText.gameBlocksAskSave).assertExists()
+            assertEquals(0, p.backs)
+            onNodeWithTag(GroupManageTags.CONFIRM).performClick()
+            repeat(3) {
+                testScheduler.advanceUntilIdle()
+                waitForIdle()
+            }
+            assertEquals(1, p.backs, "저장되면 나간다")
+        }
+        assertEquals(1, r.patches().size)
+        assertEquals(listOf("chess"), r.store.gameBlocks)
+        assertEquals(false, r.store.groups.hasUnsavedGameBlocks("g-1"))
+    }
+
+    @Test
+    fun discardLeavesWithoutSending() = runTest {
+        val r = rig("owner", blocks = """["gomoku"]""")
+        val p = Page()
+        runComposeUiTest {
+            setContent(page(r.store, p))
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.chess)).performScrollTo().performClick()
+            onNodeWithTag(GroupManageTags.BACK).performClick()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.CONFIRM_CANCEL).performClick()
+            waitForIdle()
+        }
+        assertEquals(1, p.backs)
+        assertEquals(emptyList(), r.patches())
+        assertEquals(null, r.store.groups.gameBlocksDraft("g-1"))
+        assertEquals(listOf("gomoku"), r.store.gameBlocks)
+    }
+
+    // 없으면: 저장이 안 됐는데 화면이 닫혀 저장된 줄 알거나, 고른 것이 지워져 처음부터 다시 고른다.
+    @Test
+    fun failedSaveStaysWithThePicksAndTheReason() = runTest {
+        val r = rig("owner", updateReply = """{"status":"invalid"}""")
+        val p = Page()
+        runComposeUiTest {
+            setContent(page(r.store, p))
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.chess)).performScrollTo().performClick()
+            onNodeWithTag(GroupManageTags.BACK).performClick()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.CONFIRM).performClick()
+            repeat(3) {
+                testScheduler.advanceUntilIdle()
+                waitForIdle()
+            }
+            assertEquals(0, p.backs)
+            onNodeWithText(GameBlockText.saveFailed).assertExists()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.chess)).performScrollTo().assertIsOn()
+            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsEnabled()
+        }
+        assertEquals(1, r.patches().size)
+        assertEquals(emptyList(), r.store.gameBlocks)
+    }
+
+    /** 뒤로 말고 다른 길(탭 다시 누르기 · 알림)로 나갔다 오면 화면 스토어는 새것이다 — 고르던 값은 남아 있다. 로그아웃하면 없다. */
+    @Test
+    fun picksSurviveLeavingByAnotherWayButNotSigningOut() = runTest {
+        val r = rig("owner")
+        runComposeUiTest {
+            setContent(page(r.store, Page()))
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.chess)).performScrollTo().performClick()
+            waitForIdle()
+        }
+        runComposeUiTest {
+            setContent(page(GroupSettingsStore(r.store.groups, "g-1"), Page()))
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.chess)).performScrollTo().assertIsOn()
+            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsEnabled()
+        }
+        r.store.groups.reset()
+        assertEquals(null, r.store.groups.gameBlocksDraft("g-1"))
+        assertEquals(emptyList(), r.patches())
     }
 }

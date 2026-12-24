@@ -3,6 +3,7 @@ package com.yehsung.aingcheck.core.stores.messages
 
 import com.yehsung.aingcheck.core.rules.text.ChatReplyText
 import com.yehsung.aingcheck.core.rules.text.ChatReplyRules
+import com.yehsung.aingcheck.core.session.outlivingTheScreen
 import com.yehsung.aingcheck.core.wire.models.ChatReplyTo
 import com.yehsung.aingcheck.core.net.setFocusSchedule
 import com.yehsung.aingcheck.core.net.fetchMyFocusSchedule
@@ -360,17 +361,27 @@ class MessagesStore(
     var unsendDoorClosed: Boolean by mutableStateOf(false)
         private set
 
-    /** 전송 왕복 중인가. **한 번에 하나** — 순서가 곧 상대가 읽는 순서라 두 전송을 나란히 띄우지 않는다. */
-    var isSending: Boolean by mutableStateOf(false)
+    /** 〔판 20〕 지금 글을 보내고 있는 상대들. **한 대화 안에서는 한 번에 하나** — 순서가 곧 상대가 읽는 순서라 나란히 띄우지 않고 줄을 세운다. */
+    var sendingPeers: Set<String> by mutableStateOf(emptySet())
         private set
+
+    /** 사진을 보내고 있는 상대(사진은 한 번에 하나 — 그동안 이 상대에게 친 글은 줄에서 기다린다). */
+    var photoSendingPeer: String? by mutableStateOf(null)
+        private set
+
+    /** 전송 왕복 중인가(글 · 사진). 글 보내기는 이것으로 막지 않는다 — 이모티콘 · 사진 문만 본다. */
+    val isSending: Boolean get() = photoSendingPeer != null || sendingPeers.isNotEmpty()
 
     /** 사진 보내기(MessagesStorePhotos.kt)가 쓰는 두 문 — 설정자는 이 파일 안에 닫아 둔 채 이 둘로만 바꾼다. */
     internal fun noteSendNotice(peerID: String, notice: String?) {
         sendNotices = if (notice == null) sendNotices - peerID else sendNotices + (peerID to notice)
     }
 
-    internal fun markSending(value: Boolean) {
-        if (isSending != value) isSending = value
+    /** 사진 보내기의 시작 · 끝(null). 끝나면 그사이 그 상대에게 친 글이 이어서 나간다. */
+    internal fun markPhotoSending(peerID: String?) {
+        val previous = photoSendingPeer
+        photoSendingPeer = peerID
+        if (peerID == null && previous != null) pumpSends(previous)
     }
 
     // ---------------------------------------------------------------- 메시지 사진(판 9 · 아이폰 1.0.19 5b6ab3ac · 맥 0.3.86 — MessagesStorePhotos.kt)
@@ -585,7 +596,8 @@ class MessagesStore(
         drafts = emptyMap()
         pendingOutgoing = emptyList()
         sendNotices = emptyMap()
-        isSending = false
+        sendingPeers = emptySet()
+        photoSendingPeer = null
         unsendingIDs = emptySet()
         unsendDoorClosed = false
         // 내 집중은 계정의 값이다 — 남기면 다음 사람이 앞 사람의 집중으로 잠긴다(조회 순번 · 날아가는 표시는 장부째 바뀐다).
@@ -842,11 +854,11 @@ class MessagesStore(
     }
 
     /**
-     * 확정된 입력으로 지금 보낼 수 있는가(왕복 중 아님 · 집중이 막지 않음 · 본문이 서버 경계 안). 근무 여부는 보지 않는다(서버도 안 본다 — v0.3.30).
+     * 확정된 입력으로 지금 보낼 수 있는가(〔판 20〕 앞 글을 보내는 중이어도 된다 — 줄에 선다 · 집중이 막지 않음 · 본문이 서버 경계 안). 근무 여부는 보지 않는다(서버도 안 본다 — v0.3.30).
      * 집중(판 7)은 본다 — [focusBlock] 한 규칙이고, 이모티콘([canSendSticker])과 두 전송 문([sendDraft] · [sendSticker])이 같은 것을 본다.
      */
     fun canSend(peerID: String): Boolean {
-        if (!isSignedIn || peerID.isEmpty() || isSending || focusBlock(peerID) != null) return false
+        if (!isSignedIn || peerID.isEmpty() || focusBlock(peerID) != null) return false
         // 〔판 10 · WP-11〕 막힘 사유(정지 · 탈퇴 · 같은 그룹 아님)는 짝 게이트 셋(글 · 이모티콘 · 사진)과 화면 단추가 같은 [sendBlock] 하나를 본다.
         if (sendBlock(peerID) != null) return false
         return MessageBody.validate(draft(peerID)) is MessageBodyValidation.ok
@@ -1199,7 +1211,9 @@ class MessagesStore(
      * 예약 저장(끄기 = enabled false, 값은 남김). 서버가 곧바로 판정한다(지금이 예약 안이면 바로 켜짐 — 응답에 실린다).
      * true = 저장됨(화면이 닫힌다). 거절 · 실패는 [focusScheduleNotice] 한 줄 · not_enabled · 함수 없음은 줄을 숨긴다(화면도 닫힌다 — true).
      */
-    suspend fun saveFocusSchedule(schedule: com.yehsung.aingcheck.core.wire.models.FocusSchedule): Boolean {
+    suspend fun saveFocusSchedule(schedule: com.yehsung.aingcheck.core.wire.models.FocusSchedule): Boolean = outlivingTheScreen { saveFocusScheduleToEnd(schedule) }
+
+    private suspend fun saveFocusScheduleToEnd(schedule: com.yehsung.aingcheck.core.wire.models.FocusSchedule): Boolean {
         if (!canToggleFocusMode || focusScheduleAvailable != true || isSavingFocusSchedule) return false
         if (schedule.enabled && !FocusScheduleRules.canSave(schedule)) {
             focusScheduleNotice = if (schedule.days and FocusScheduleRules.EVERY_DAY == 0) FocusScheduleText.noDays else FocusScheduleText.invalid
@@ -1387,7 +1401,8 @@ class MessagesStore(
 
     /**
      * [보내기]. **조합 중이면 보내지 않는다**(`isComposing` — 화면이 조합을 확정한 뒤 다시 부른다). 보냈으면(왕복을 띄웠으면) true.
-     * 누르는 즉시 입력칸을 비우고 자리 말풍선을 세운다. 서버가 거절하면 말풍선을 거두고, 그 사이 새로 친 글이 없으면 입력칸에 글을 되돌린다.
+     * 누르는 즉시 입력칸을 비우고 자리 말풍선을 세운다. 〔판 20 · 대표 #d_slXtli4QPfdV〕 답을 못 받으면 그 줄이 느낌표 · [다시 보내기]로 남고, 서버가
+     * 거절하면 입력칸이 비었을 때만 글을 되돌린다(다음 글을 치고 있으면 칸은 두고 느낌표 줄로 남긴다) — **보내지 못한 글은 사라지지 않는다**.
      * 입력칸을 비우는 자리는 **여기 하나다**(이모티콘 입구는 초안을 읽지도 쓰지도 않는다).
      *
      * 집중(판 7)이 막으면 [canSend] 가 거짓이라 요청을 띄우지 않고 false 다 — **초안은 그대로 남는다**(비우는 줄보다 앞에서 돌아선다).
@@ -1398,6 +1413,11 @@ class MessagesStore(
         if (isComposing || !canSend(peerID)) return false
         val validation = MessageBody.validate(draft(peerID)) as? MessageBodyValidation.ok ?: return false
         drafts = drafts + (peerID to "")
+        // 답을 못 받은 같은 글이 느낌표로 남아 있는데 똑같이 다시 쳤다 — 새 글이 아니라 그 줄을 다시 보낸다(두 통이 되지 않게).
+        failedTwin(validation.value, peerID, replyDrafts[peerID]?.messageID)?.let { twin ->
+            takeReplyDraft(peerID)
+            return resendFailed(twin)
+        }
         return performSend(validation.value, peerID, restoresDraftOnFailure = true, replyTo = takeReplyDraft(peerID))
     }
 
@@ -1442,7 +1462,7 @@ class MessagesStore(
     }
 
     /**
-     * 지금 아잉이 이모티콘을 보낼 수 있는가(1.0.12). 입력칸 글을 보지 않는다 — 남는 조건은 [canSend] 첫 줄의 넷과 글자 그대로 같다
+     * 지금 아잉이 이모티콘을 보낼 수 있는가(1.0.12). 입력칸 글을 보지 않는다 — [canSend] 의 조건에 왕복 중이 아닐 것을 더한다
      * (집중은 본다 — 판 7, 글과 같은 [focusBlock] 규칙).
      */
     fun canSendSticker(peerID: String): Boolean =
@@ -1467,103 +1487,189 @@ class MessagesStore(
      *  창 안에 같은 상대에게 같은 본문을 다시 보내면 그 키를 쓴다. 서버가 확정 답을 준 전송은 기억하지 않는다. ⓓ 말풍선 확정은 그대로 이력 재조회가 거둔다.
      */
     private fun performSend(body: String, peerID: String, restoresDraftOnFailure: Boolean, replyTo: ChatReplyTo? = null): Boolean {
-        val generation = context.generation
         val now = context.clock.now()
         val localID = reusableSendKey(peerID, body, now) ?: newLocalID()
         pendingOutgoing = pendingOutgoing +
-            MessagesPendingOutgoing(localID, peerID, body, now, MessagesPendingOutgoing.State.sending, replyTo)
+            MessagesPendingOutgoing(localID, peerID, body, now, MessagesPendingOutgoing.State.queued, replyTo)
+        if (restoresDraftOnFailure) runtime.composerSends += localID
         sendNotices = sendNotices - peerID
-        isSending = true
-        val service = context.service
+        enqueueSend(localID, peerID)
+        return true
+    }
+
+    // ---------------------------------------------------------------- 〔판 20〕 대화마다 한 줄로 차례대로 보내기
+
+    private fun enqueueSend(id: String, peerID: String) {
+        runtime.sendLanes.getOrPut(peerID) { ArrayDeque() }.addLast(id)
+        pumpSends(peerID)
+    }
+
+    /** 그 대화의 줄을 앞에서부터 하나씩 보낸다. 이미 돌고 있거나 그 상대에게 사진을 보내는 중이면 끝난 뒤 이어진다. */
+    private fun pumpSends(peerID: String) {
+        if (peerID in sendingPeers || photoSendingPeer == peerID) return
+        val first = nextQueuedSend(peerID) ?: return
+        sendingPeers = sendingPeers + peerID
+        val generation = context.generation
         scope.launch {
-            var notice: String? = null
-            var succeeded = false
-            var cancelled = false
-            var refreshesDirectory = false
-            var refreshesHistory = false
-            // 〔답장〕 서버가 원글에 답할 수 없다고 했다(글은 안 들어갔다) — 띠는 내린 채, 쓴 글은 입력칸으로, '원래 글에 답할 수 없어요'.
-            var replyUnavailable = false
-            suspend fun roundTrip(): Result<PokeSendResponse> = try {
-                Result.success(context.withSessionRetry { session -> service.sendMessage(session.accessToken, peerID, body, localID, replyTo?.messageID) })
-            } catch (error: Throwable) {
-                Result.failure(error)
-            }
-            var result = roundTrip()
-            if (generation != context.generation) return@launch
-            val firstFailure = result.exceptionOrNull()
-            if (firstFailure != null && runtime.serverKnowsSendKey && MessagesSendRules.isAmbiguousFailure(firstFailure)) {
-                // ⓑ 응답 유실 재시도 — 같은 코루틴 · 같은 키 · 한 번. 기다리는 동안 로그아웃했으면 나가지 않는다(세대 가드).
-                sleep(sendRetryDelaySeconds)
+            var id: String? = first
+            while (id != null) {
+                deliverSend(id, peerID, generation)
+                // 로그아웃했으면 줄 · 표시는 이미 비었다 — 다음 계정의 것을 건드리지 않는다.
                 if (generation != context.generation) return@launch
-                result = roundTrip()
-                if (generation != context.generation) return@launch
+                id = nextQueuedSend(peerID)
             }
-            result.fold(
-                onSuccess = onSuccess@{ response ->
-                    if (replyTo != null && ChatReplyRules.isUnavailable(response.status)) {
-                        replyUnavailable = true
-                        notice = ChatReplyText.unavailable
-                        runtime.unconfirmedSends.removeAll { it.key == localID || (it.peerUserID == peerID && it.body == body) }
-                        return@onSuccess
-                    }
-                    // 게이트가 꺼진 조립(Windows v1 동결)은 sender_focused 를 갈래가 생기기 전처럼 일반 안내로 접는다 — 동작 그대로.
-                    val outcome = MessageSendOutcome.of(response).let {
-                        if (!focusSendGate && it == MessageSendOutcome.SenderFocused) MessageSendOutcome.Invalid else it
-                    }
-                    // 〔판 10 · WP-11〕 group 의 invalid 는 그 상대가 읽기만으로 보이면 '같은 그룹이 아니라서'(서버는 이유를 싣지 않는다 — 계약 §0-5 ③).
-                    notice = MessagesSendRules.notice(outcome, response.maxLength, isGroupMode, canReach(peerID))
-                    succeeded = outcome == MessageSendOutcome.Ok
-                    // 〔판 10 · WP-11〕 group 의 invalid — 소속이 바뀌었을 수 있다. 이력(can_send)과 명부를 다시 받아 읽기만 판정이 따라오게 한다.
-                    if (isGroupMode && outcome == MessageSendOutcome.Invalid) refreshesHistory = true
-                    // ★ 게이트가 켜졌으면 지금 탭 명부도 받는다(겹치기 순서 함정 — [refreshPeopleDirectories]). 상대를 여기서 집중으로 찍지는 않는다
-                    //   ([isPeerFocused] 주석). `target_focused` 문구는 명부가 그 사람을 집중으로 알게 되면 상태로 넘어간다([settleFocusNotices]).
-                    refreshesDirectory = outcome == MessageSendOutcome.TargetNotWorking ||
-                        (focusSendGate && outcome == MessageSendOutcome.TargetFocused) || refreshesHistory
-                    // 내 집중으로 거절했다 — 이 폰은 몰랐다. 켜짐으로 들인다. 문구는 [sendNotices] 에 적지 않는다: 켜짐을 들인 순간부터 [focusBlock] 이
-                    // 같은 문장(MessageNoticeText.senderFocused)을 입력줄에 띄우고, 맥에서 끈 값을 받으면 그 줄과 함께 사라진다. 적어 두면 집중이 풀린 뒤에도
-                    // "맥에서 집중을 끄면 보낼 수 있어요"가 켜진 [보내기] 위에 남는다(아이폰 1.0.17 99bd480d · 검토 F1).
-                    // 게이트가 꺼진 조립은 위에서 Invalid 로 접혀 이 갈래에 오지 않는다.
-                    if (outcome == MessageSendOutcome.SenderFocused) {
-                        adoptServerSenderFocused()
-                        notice = null
-                    }
-                    // 깃발은 **마지막 ok** 가 정한다 — message_id 없는 ok 는 키를 모르는 판이다. 거절 status 는 판을 말하지 않으니 건드리지 않는다.
-                    if (succeeded) runtime.serverKnowsSendKey = response.messageId != null
-                    // 이 폰이 보낸 말은 사진 칸을 물어본 것으로 친다(글이라 물을 것이 없다 — 보낼 때마다 묻지 않게).
-                    if (succeeded) noteMessageSentForPhotos(response.messageId, peerID)
-                    // 확정 답 — 이 키·이 (상대, 본문)의 기억을 지운다.
-                    runtime.unconfirmedSends.removeAll { it.key == localID || (it.peerUserID == peerID && it.body == body) }
-                },
-                onFailure = { error ->
-                    if (AuthErrorRules.classify(error) == AuthErrorDisposition.cancelled) cancelled = true else notice = MessagesSendRules.connectionNotice
-                    // ⓒ 던져진 실패는 모두 "답을 못 읽었다"로 기억한다(4xx·취소 포함) — 넓게 잡는 쪽이 두 통을 막는다.
-                    rememberUnconfirmedSend(peerID, body, localID)
-                },
-            )
-            isSending = false
-            if (succeeded) {
-                val index = pendingOutgoing.indexOfFirst { it.id == localID }
-                if (index >= 0) {
-                    pendingOutgoing = pendingOutgoing.toMutableList().also {
-                        it[index] = it[index].copy(state = MessagesPendingOutgoing.State.sent(runtime.nextSerial()))
+            sendingPeers = sendingPeers - peerID
+        }
+    }
+
+    /** 줄 맨 앞의 글을 꺼내 '보내는 중'으로 둔다. */
+    private fun nextQueuedSend(peerID: String): String? {
+        val lane = runtime.sendLanes[peerID] ?: return null
+        while (true) {
+            val id = lane.removeFirstOrNull() ?: break
+            if (pendingOutgoing.none { it.id == id && it.state == MessagesPendingOutgoing.State.queued }) continue
+            setPendingState(id, MessagesPendingOutgoing.State.sending)
+            return id
+        }
+        runtime.sendLanes.remove(peerID)
+        return null
+    }
+
+    private fun setPendingState(id: String, state: MessagesPendingOutgoing.State) {
+        pendingOutgoing = pendingOutgoing.map { if (it.id == id) it.copy(state = state) else it }
+    }
+
+    /** 느낌표 줄의 [다시 보내기] — 같은 번호 · 같은 답장으로 줄 끝에 다시 선다. 막힌 상태(집중 · 정지 …)면 보내지 않는다(까닭은 입력줄이 말한다). */
+    fun resendFailed(id: String): Boolean {
+        val item = pendingOutgoing.firstOrNull { it.id == id && it.state == MessagesPendingOutgoing.State.failed } ?: return false
+        val peerID = item.peerUserID
+        if (!isSignedIn || focusBlock(peerID) != null || sendBlock(peerID) != null) return false
+        // 지금 보내는 글이니 맨 아래로 내린다(서버도 그 차례로 둔다).
+        pendingOutgoing = pendingOutgoing.filter { it.id != id } +
+            item.copy(createdAt = context.clock.now(), state = MessagesPendingOutgoing.State.queued)
+        sendNotices = sendNotices - peerID
+        enqueueSend(id, peerID)
+        return true
+    }
+
+    /** 느낌표 줄을 길게 눌러 [지우기] — 이 폰에서만 걷는다(서버에 닿지 않은 글이다). 지운 글의 까닭이 입력칸 위에 남지 않게 함께 내린다. */
+    fun discardFailed(id: String) {
+        val item = pendingOutgoing.firstOrNull { it.id == id && it.state == MessagesPendingOutgoing.State.failed } ?: return
+        pendingOutgoing = pendingOutgoing.filter { it.id != id }
+        sendNotices = sendNotices - item.peerUserID
+        runtime.composerSends -= id
+    }
+
+    /** 답을 못 받은 채 느낌표로 남은 같은 글 · 같은 답장(같은 번호를 다시 쓸 수 있는 동안만). */
+    private fun failedTwin(body: String, peerID: String, replyTo: String?): String? {
+        val now = context.clock.now()
+        return pendingOutgoing.lastOrNull { item ->
+            item.state == MessagesPendingOutgoing.State.failed && item.peerUserID == peerID && item.body == body && item.replyTo?.messageID == replyTo &&
+                runtime.unconfirmedSends.any { it.key == item.id && now.timeIntervalSince(it.failedAt) <= unconfirmedSendReuseSeconds }
+        }?.id
+    }
+
+    private suspend fun deliverSend(localID: String, peerID: String, generation: Int) {
+        val item = pendingOutgoing.firstOrNull { it.id == localID } ?: return
+        val body = item.body
+        val replyTo = item.replyTo
+        val service = context.service
+        var notice: String? = null
+        var succeeded = false
+        var answered = false
+        var refreshesDirectory = false
+        var refreshesHistory = false
+        // 〔답장〕 서버가 원글에 답할 수 없다고 했다(글은 안 들어갔다) — 띠는 내린 채, 쓴 글은 입력칸으로, '원래 글에 답할 수 없어요'.
+        var replyUnavailable = false
+        suspend fun roundTrip(): Result<PokeSendResponse> = try {
+            Result.success(context.withSessionRetry { session -> service.sendMessage(session.accessToken, peerID, body, localID, replyTo?.messageID) })
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+        var result = roundTrip()
+        if (generation != context.generation) return
+        val firstFailure = result.exceptionOrNull()
+        if (firstFailure != null && runtime.serverKnowsSendKey && MessagesSendRules.isAmbiguousFailure(firstFailure)) {
+            // ⓑ 응답 유실 재시도 — 같은 코루틴 · 같은 키 · 한 번. 기다리는 동안 로그아웃했으면 나가지 않는다(세대 가드).
+            sleep(sendRetryDelaySeconds)
+            if (generation != context.generation) return
+            result = roundTrip()
+            if (generation != context.generation) return
+        }
+        result.fold(
+            onSuccess = onSuccess@{ response ->
+                answered = true
+                if (replyTo != null && ChatReplyRules.isUnavailable(response.status)) {
+                    replyUnavailable = true
+                    notice = ChatReplyText.unavailable
+                    forgetUnconfirmedSends(peerID, body, localID)
+                    return@onSuccess
+                }
+                // 게이트가 꺼진 조립(Windows v1 동결)은 sender_focused 를 갈래가 생기기 전처럼 일반 안내로 접는다 — 동작 그대로.
+                val outcome = MessageSendOutcome.of(response).let {
+                    if (!focusSendGate && it == MessageSendOutcome.SenderFocused) MessageSendOutcome.Invalid else it
+                }
+                // 〔판 10 · WP-11〕 group 의 invalid 는 그 상대가 읽기만으로 보이면 '같은 그룹이 아니라서'(서버는 이유를 싣지 않는다 — 계약 §0-5 ③).
+                notice = MessagesSendRules.notice(outcome, response.maxLength, isGroupMode, canReach(peerID))
+                succeeded = outcome == MessageSendOutcome.Ok
+                // 〔판 10 · WP-11〕 group 의 invalid — 소속이 바뀌었을 수 있다. 이력(can_send)과 명부를 다시 받아 읽기만 판정이 따라오게 한다.
+                if (isGroupMode && outcome == MessageSendOutcome.Invalid) refreshesHistory = true
+                // ★ 게이트가 켜졌으면 지금 탭 명부도 받는다(겹치기 순서 함정 — [refreshPeopleDirectories]). 상대를 여기서 집중으로 찍지는 않는다
+                //   ([isPeerFocused] 주석). `target_focused` 문구는 명부가 그 사람을 집중으로 알게 되면 상태로 넘어간다([settleFocusNotices]).
+                refreshesDirectory = outcome == MessageSendOutcome.TargetNotWorking ||
+                    (focusSendGate && outcome == MessageSendOutcome.TargetFocused) || refreshesHistory
+                // 내 집중으로 거절했다 — 이 폰은 몰랐다. 켜짐으로 들인다. 문구는 [sendNotices] 에 적지 않는다: 켜짐을 들인 순간부터 [focusBlock] 이
+                // 같은 문장(MessageNoticeText.senderFocused)을 입력줄에 띄우고, 맥에서 끈 값을 받으면 그 줄과 함께 사라진다. 적어 두면 집중이 풀린 뒤에도
+                // "맥에서 집중을 끄면 보낼 수 있어요"가 켜진 [보내기] 위에 남는다(아이폰 1.0.17 99bd480d · 검토 F1).
+                // 게이트가 꺼진 조립은 위에서 Invalid 로 접혀 이 갈래에 오지 않는다.
+                if (outcome == MessageSendOutcome.SenderFocused) {
+                    adoptServerSenderFocused()
+                    notice = null
+                }
+                // 깃발은 **마지막 ok** 가 정한다 — message_id 없는 ok 는 키를 모르는 판이다. 거절 status 는 판을 말하지 않으니 건드리지 않는다.
+                if (succeeded) runtime.serverKnowsSendKey = response.messageId != null
+                // 이 폰이 보낸 말은 사진 칸을 물어본 것으로 친다(글이라 물을 것이 없다 — 보낼 때마다 묻지 않게).
+                if (succeeded) noteMessageSentForPhotos(response.messageId, peerID)
+                // 확정 답 — 이 키·이 (상대, 본문)의 기억을 지운다.
+                forgetUnconfirmedSends(peerID, body, localID)
+            },
+            onFailure = {
+                // ⓒ 던져진 실패는 모두 "답을 못 읽었다"로 기억한다(4xx·취소 포함) — 넓게 잡는 쪽이 두 통을 막는다.
+                // 이력이 이미 이 말을 들고 왔으면 기억하지 않는다 — 다음에 친 같은 말은 새 말이다.
+                if (pendingOutgoing.any { it.id == localID }) rememberUnconfirmedSend(peerID, body, localID)
+            },
+        )
+        if (succeeded) {
+            runtime.composerSends -= localID
+            setPendingState(localID, MessagesPendingOutgoing.State.sent(runtime.nextSerial()))
+            // 방금 보낸 말이 서버 행으로 서게 이력을 곧바로 받는다(자리 말풍선은 그 응답이 거둔다).
+            requestActivityRefresh(includeHistory = true)
+            return
+        }
+        when {
+            // 왕복하는 사이 이력이 이 말을 들고 와 자리 말풍선이 이미 진짜 행으로 바뀌었다(답만 잃었다) — 되돌리거나 느낌표를 세우지 않는다.
+            pendingOutgoing.none { it.id == localID } -> runtime.composerSends -= localID
+            // 답을 못 받았다 — 줄이 느낌표 · [다시 보내기]로 남는다(문구를 겹쳐 세우지 않는다). 입력칸은 건드리지 않는다.
+            !answered -> setPendingState(localID, MessagesPendingOutgoing.State.failed)
+            // 서버가 거절했다 — 다시 보내도 같다. 칸이 비었으면 글을 돌려놓고, 다음 글을 치고 있으면(또는 이모티콘) 느낌표 줄로 남긴다.
+            else -> {
+                if (localID in runtime.composerSends && draft(peerID).isEmpty()) {
+                    pendingOutgoing = pendingOutgoing.filter { it.id != localID }
+                    runtime.composerSends -= localID
+                    drafts = drafts + (peerID to body)
+                    // 〔답장〕 답장이 거절된 게 아니면 띠도 되돌린다(그 사이 다른 글에 [답장]을 눌렀으면 그대로).
+                    if (replyTo != null && !replyUnavailable && peerID !in replyDrafts && replyOn) replyDrafts = replyDrafts + (peerID to replyTo)
+                } else {
+                    // 원래 글에 답할 수 없다 — [다시 보내기]는 보통 글로 간다.
+                    pendingOutgoing = pendingOutgoing.map {
+                        if (it.id == localID) it.copy(state = MessagesPendingOutgoing.State.failed, replyTo = replyTo.takeUnless { replyUnavailable }) else it
                     }
                 }
-                // 방금 보낸 말이 서버 행으로 서게 이력을 곧바로 받는다(자리 말풍선은 그 응답이 거둔다).
-                requestActivityRefresh(includeHistory = true)
-                return@launch
+                notice?.let { sendNotices = sendNotices + (peerID to it) }
             }
-            pendingOutgoing = pendingOutgoing.filter { it.id != localID }
-            // 되돌리는 쪽만 입력칸을 만진다. "비어 있을 때만" — 왕복 중에 새로 친 글을 실패한 옛 글이 덮으면 안 된다.
-            if (restoresDraftOnFailure && draft(peerID).isEmpty()) drafts = drafts + (peerID to body)
-            // 〔답장〕 그 밖의 실패(망 · 거절)면 띠도 되돌린다(그 사이 다른 글에 [답장]을 눌렀으면 그대로). 답할 수 없는 원글이면 띠는 내린 채 — 다시 보내면 보통 글.
-            if (replyTo != null && !replyUnavailable && restoresDraftOnFailure && peerID !in replyDrafts && replyOn) {
-                replyDrafts = replyDrafts + (peerID to replyTo)
-            }
-            if (!cancelled && notice != null) sendNotices = sendNotices + (peerID to notice)
-            if (refreshesDirectory) refreshPeopleDirectories()
-            if (refreshesHistory) requestActivityRefresh(includeHistory = true)
         }
-        return true
+        if (refreshesDirectory) refreshPeopleDirectories()
+        if (refreshesHistory) requestActivityRefresh(includeHistory = true)
     }
 
     // ---------------------------------------------------------------- 사람 찾기
@@ -1576,9 +1682,20 @@ class MessagesStore(
         return if (pendingOutgoing.any { it.id == entry.key }) null else entry.key
     }
 
+    /**
+     * 이 전송과 같은 (상대, 본문)의 옛 기억을 지운다. 느낌표로 남아 있는 **다른 줄**의 기억은 둔다 — 같은 글자의 답장 줄 · 보통 줄은 서로 다른 글이라,
+     * 지우면 그 줄을 똑같이 다시 쳤을 때 새 번호로 나가 두 통이 된다([failedTwin]).
+     */
+    private fun forgetUnconfirmedSends(peerID: String, body: String, key: String) {
+        runtime.unconfirmedSends.removeAll { entry ->
+            entry.key == key || (entry.peerUserID == peerID && entry.body == body &&
+                pendingOutgoing.none { it.id == entry.key && it.state == MessagesPendingOutgoing.State.failed })
+        }
+    }
+
     /** 답을 못 받고 끝난 전송을 기억한다(같은 키·같은 (상대, 본문)의 옛 기억은 바꿔 끼운다 · 시각은 마지막 실패). */
     private fun rememberUnconfirmedSend(peerID: String, body: String, key: String) {
-        runtime.unconfirmedSends.removeAll { it.key == key || (it.peerUserID == peerID && it.body == body) }
+        forgetUnconfirmedSends(peerID, body, key)
         runtime.unconfirmedSends += MessagesUnconfirmedSend(peerID, body, key, context.clock.now())
         // 끝없이 쌓이지 않게 — 오래된 것부터 버린다.
         while (runtime.unconfirmedSends.size > 16) runtime.unconfirmedSends.removeAt(0)
@@ -1727,7 +1844,13 @@ class MessagesStore(
             }
             applyPokeLog(conversation, serial)
             val reconciled = MessagesPendingRules.reconcile(pendingOutgoing, previousIDs, sorted, serial)
-            if (reconciled != pendingOutgoing) pendingOutgoing = reconciled
+            if (reconciled != pendingOutgoing) {
+                // 답을 못 받았지만 실은 들어간 말이 이력에 섰다 — 그 번호를 잊는다. 안 잊으면 일부러 또 친 같은 말을 서버가 앞 글로 여겨 삼킨다.
+                val left = reconciled.mapTo(HashSet()) { it.id }
+                val landed = pendingOutgoing.map { it.id }.filterNot { it in left }.toSet()
+                runtime.unconfirmedSends.removeAll { it.key in landed }
+                pendingOutgoing = reconciled
+            }
             if (!historyLoaded) historyLoaded = true
             if (historyFailed) historyFailed = false
             historyFetchedAt = context.clock.now()
@@ -2014,7 +2137,7 @@ class MessagesStore(
                 if (error is SupabaseWorkServiceError && isMissingFunction(error)) {
                     // 옛 서버 — 메시지 갈래만 옛 함수로 접는다. 경계가 없으면 아무것도 올리지 않는다
                     // (옛 mark_messages_read 는 p_through 가 null 이면 그 사람의 최신까지 올린다).
-                    if (through != null) {
+                    if (through != null && generation == context.generation) {
                         try {
                             val response = context.withSessionRetry { session -> service.markMessagesRead(session.accessToken, peer, through) }
                             succeeded = response.isOK
@@ -2368,6 +2491,10 @@ private class MessagesRuntime {
 
     /** 서버의 확정 답을 못 받은 전송들. */
     val unconfirmedSends: MutableList<MessagesUnconfirmedSend> = ArrayList()
+
+    /** 〔판 20〕 대화마다 아직 안 나간 글의 줄(자리 말풍선 id · 앞에서부터) · 입력칸에서 보낸 글(거절되면 칸으로 되돌린다 — 이모티콘은 여기 없다). */
+    val sendLanes: MutableMap<String, ArrayDeque<String>> = HashMap()
+    val composerSends: MutableSet<String> = HashSet()
 
     var historyStale: Boolean
         get() = historyStaleSerial != null

@@ -77,7 +77,7 @@ object GamesText {
     const val seeAllRankings: String = "순위 탭에서 전체 보기"
 
     /** 허브 오목 칩: 진행 중인 판. */
-    const val activeMatchChip: String = "대국 중"
+    const val activeMatchChip: String = "대결 중"
     fun incomingChip(count: Int): String = "받은 신청 ${count}건"
 
     /** "오늘 내 순위" 행 부제 — 1등 한 줄과 참여 수("1위 민트별 962점 · 8명 참여"). 순위표를 모르면 불러오는 중·실패를 말한다. */
@@ -294,6 +294,14 @@ object GamesMiniGameText {
         return if (knowsBoard) noRankToday else null
     }
 
+    /**
+     * 〔판 20 · 대표 #d_l7lZ4CrWlfEF〕 [오늘] 순위 카드 바닥 글(위에서부터 한 줄씩 — 아이폰 `prizeFooterLines` 와 같다). 그룹 표는 상금을 겨루는 사람과 다른
+     * 모음이라 사람 수 · 지급 조건 대신 누가 겨루는지 말한다. [players] 를 모르면(불러오는 중 · 실패) 그 줄이 없다.
+     */
+    fun prizeFooterLines(players: Int?, groupBoard: Boolean): List<String> =
+        if (groupBoard) listOf(prizeCaption, com.yehsung.aingcheck.core.stores.rankings.RankingsText.prizeAmongGlobal)
+        else listOfNotNull(prizeCaption, players?.let(::quorumCaption))
+
     /** 정족수 안내(맥 `MiniGamePanel.quorumCaption` 과 같은 문장). */
     fun quorumCaption(players: Int): String = when {
         players >= prizeQuorum -> "오늘 ${players}명 참여 · 지급 조건 충족"
@@ -362,7 +370,7 @@ object GomokuPhoneText {
     /** 폰: 절마다 "무엇을 못 불러왔나" + 공용 [다시 시도]로 말한다(`MobileLoadText` 규칙). */
     const val usersLoadFailed: String = "상대 목록을 불러오지 못했어요"
     const val reloadUsers: String = MobileLoadText.retry
-    const val challenge: String = "도전"
+    const val challenge: String = "신청"
     const val stakeTitle: String = "판돈"
 
     /**
@@ -392,6 +400,9 @@ object GomokuPhoneText {
     const val blackPassed: String = "흑이 둘 곳이 없어 차례가 백으로 넘어갔어요"
     const val resign: String = "기권"
     const val resignConfirm: String = "기권하면 건 루비를 잃어요"
+
+    /** 〔판 20〕 루비를 걸지 않은 오목 · 체스 · 뒤집기 판 — 잃을 루비가 없다(아이폰 `freeResignConfirm`). */
+    const val freeResignConfirm: String = "기권할까요?"
 
     /** 확인 시트 본문 — 되돌릴 수 없다는 것만 한 줄로. */
     const val resignConfirmMessage: String = "지금 기권하면 이 판은 상대가 이겨요."
@@ -468,8 +479,8 @@ object GomokuPhoneText {
     const val myRubyTitle: String = "내 루비"
     fun peopleCount(count: Int): String = "${count}명"
     fun liveCount(count: Int): String = "${count}판"
-    const val inMatchButton: String = "대국 중"
-    const val needsUpdate: String = "앱 업데이트가 필요해요"
+    const val inMatchButton: String = "대결 중"
+    const val needsUpdate: String = "앱 업데이트 필요"
 
     /** " · 이기면 +5"(판돈 5 의 줄 꼬리 — 순이익, `DuelFee.winnerNet`). */
     fun stakeGainSuffix(stake: Int): String = DuelGroupText.stakeGainSuffix(stake.toLong())
@@ -533,9 +544,9 @@ object GomokuPhoneText {
 
     // MARK: AI 대국(1.0.1) — 맥 `GomokuText` 의 AI 절을 그대로 옮겼다. 폰에서 새로 쓴 줄은 `// 폰`.
 
-    const val aiButton: String = "AI와 두기"
-    const val aiButtonHelp: String = "루비·전적 없이 AI와 연습해요"
-    const val aiPromptTitle: String = "AI와 두기"
+    const val aiButton: String = "AI와 연습"
+    const val aiButtonHelp: String = "루비·전적 없이"
+    const val aiPromptTitle: String = "AI와 연습"
     const val aiPromptCaption: String = "돌 색을 고르면 바로 시작해요"
 
     /** 사용자 결정 둘(루비 안 걸기 · 기록 안 남기기)을 시작 전에 한 번, 대국 중에 한 번 더 말한다(맥과 같은 두 자리). */

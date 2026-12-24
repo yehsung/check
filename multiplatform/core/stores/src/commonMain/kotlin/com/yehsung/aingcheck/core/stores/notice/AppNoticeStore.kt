@@ -131,6 +131,10 @@ class AppNoticeStore(
     var dismissedIDs: Set<String> by mutableStateOf(emptySet())
         private set
 
+    /** 〔판 22〕 이 세대에서 서버에 한 번이라도 물어 끝났다(실패 · 함수 없음 포함) — 그 전에는 지금 탭이 마지막에 보이던 공지로 자리를 지킨다. */
+    var hasAnswered: Boolean by mutableStateOf(false)
+        private set
+
     private var dismissedOrder: List<String> = emptyList()
     private var dismissedOwner: String? = null
     private var lastAttemptAt: SwiftDate? = null
@@ -184,6 +188,7 @@ class AppNoticeStore(
             // 실패 · 함수 없음(null) · 모양 오류(디코드 실패는 위 실패로 온다) → 카드 없음.
             val next = AppNoticeRules.cards(fetched.getOrNull())
             if (cards != next) cards = next
+            hasAnswered = true
             inFlight = null
             if (rerunQueued) refresh()
         }
@@ -208,6 +213,7 @@ class AppNoticeStore(
         rerunQueued = false
         lastAttemptAt = null
         cards = emptyList()
+        hasAnswered = false
         dismissedOwner = null
         dismissedOrder = emptyList()
         dismissedIDs = emptySet()

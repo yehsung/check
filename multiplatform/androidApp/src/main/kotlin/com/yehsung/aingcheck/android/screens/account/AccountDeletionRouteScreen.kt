@@ -9,6 +9,7 @@
 //   읽는 동안은 첫 그림부터 '불러오는 중'(비밀번호 칸을 먼저 세우지 않는다 — LaunchedEffect 는 첫 그림 뒤에 돈다).
 package com.yehsung.aingcheck.android.screens.account
 
+import com.yehsung.aingcheck.core.stores.me.accountDeletionIsSocial
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +41,9 @@ fun AccountDeletionRouteScreen(store: MeStore, cleanup: AndroidAccountCleanup, o
     BackHandler(enabled = store.isDeletingAccount) { AccountDeletionRules.close(store, onClose) }
     AccountDeletionScreen(
         store = store,
-        onDelete = { scope.launch { flow.run() } },
+        // 〔판 20〕 비밀번호 길은 화면을 떠나도(다른 탭 · 알림) 끝까지 간다 — 앱이 사는 동안의 자리에서 띄운다. 구글 · 애플 길은 화면을 떠나면
+        // 그만둔 것이라(다시 확인 창) 이 화면의 자리 그대로다.
+        onDelete = { (if (store.accountDeletionIsSocial) scope else store.context.sessionStore.scope).launch { flow.run() } },
         onClose = onClose,
         modifier = modifier,
         methodLoading = !methodRequested || store.accountDeletionMethodLoading,

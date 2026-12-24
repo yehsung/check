@@ -129,6 +129,11 @@ fun BumpSoccerDuelStore.tick() {
         if (isWindowVisible && !isWindowOccluded && now - lastPollUptime >= BumpSoccerDuelTiming.WATCH_POLL_SECONDS) pollStateFromLoop(now)
         return
     }
+    if (leftMatchIDs.contains(m.id)) {
+        // 〔판 20〕 떠난 판은 두지도 보고하지도 않는다. 화면을 다시 열었을 때만 결과를 묻는다.
+        if (isWindowVisible && !isWindowOccluded && now - lastPollUptime >= BumpSoccerDuelTiming.FINAL_POLL_SECONDS) pollStateFromLoop(now)
+        return
+    }
     abandonStalledReportIfNeeded(now)
     if (session == null) {
         preStartStep(m, now)
@@ -415,7 +420,7 @@ fun BumpSoccerDuelStore.releaseKeys() {
 internal fun BumpSoccerDuelStore.openFramesIfNeeded() {
     val m = match ?: return
     val topic = m.frameTopic ?: return
-    if (m.isFinished || m.otherDevice || frameTopicOpen == topic) return
+    if (m.isFinished || m.otherDevice || frameTopicOpen == topic || leftMatchIDs.contains(m.id)) return
     val host = host ?: return
     val sess = host.session ?: return
     val apiKey = host.service.anonKey ?: return

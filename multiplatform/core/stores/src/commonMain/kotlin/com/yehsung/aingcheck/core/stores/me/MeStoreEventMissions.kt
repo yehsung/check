@@ -1,6 +1,7 @@
 // 원본: Sources/check/WorkTimerStoreEventMissions.swift @ b72e9bc0(맥 0.4.0 — 크리스마스 근무 미션 → 순록 아잉이)
 package com.yehsung.aingcheck.core.stores.me
 
+import kotlinx.coroutines.Job
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.eventMissionClaimRaw
@@ -51,14 +52,14 @@ fun MeStore.eventMissionClaimFailure(key: String): String? = eventMissionClaimFa
  * 이벤트 미션 받기 — `event_mission_claim(p_key, p_protocol)`. **같은 키가 떠 있으면 요청 0건**. 번호는 이 앱의 능력 번호
  * ([shopProtocolVersion] — 순록 초상까지 있으면 12).
  */
-fun MeStore.claimEventMission(key: String) {
-    if (!context.sessionStore.isSignedIn || !achievementsAvailable) return
-    if (key in eventMissionClaimsInFlight) return
+fun MeStore.claimEventMission(key: String): Job? {
+    if (!context.sessionStore.isSignedIn || !achievementsAvailable) return null
+    if (key in eventMissionClaimsInFlight) return null
     eventMissionClaimsInFlight = eventMissionClaimsInFlight + key
     val generation = context.generation
     val rubyWriteAtDeparture = context.ruby.rubyWriteSerial
     val service = context.service
-    launch {
+    return launch {
         try {
             val protocolNumber = shopProtocolVersion()
             val response = try {
@@ -107,10 +108,10 @@ internal fun MeStore.applyEventMissionClaim(response: EventMissionClaimResponse,
                 ?: return
             eventMissionNotice = EventMissionCopy.received(MeCharacterCards.displayName(characterID))
             // 보유는 서버가 말한다 — 상점 상태를 다시 읽어 고르기 · 상점 칸을 '보유'로 세운다.
-            launch { loadShop() }
+            if (!noteRewardShop(got = true)) launch { loadShop() }
         }
         // 다른 기기에서 이미 받았다 — 이 폰의 상점 · 고르기가 아직 잠긴 칸일 수 있다.
-        EventMissionClaimResponse.Outcome.already -> launch { loadShop() }
+        EventMissionClaimResponse.Outcome.already -> if (!noteRewardShop(got = false)) launch { loadShop() }
         else -> Unit
     }
 }

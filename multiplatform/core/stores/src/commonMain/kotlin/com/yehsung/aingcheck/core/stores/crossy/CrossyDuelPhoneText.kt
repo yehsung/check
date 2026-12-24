@@ -25,7 +25,7 @@ object CrossyDuelPhoneText {
     const val inMatch = "대결 중"
     const val working = "근무 중"
     const val focused = "집중 모드"
-    const val available = "대결할 수 있어요"
+    const val notWorking = "근무 안 함"
     const val stakeTitle = "판돈"
     fun stakeLine(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLine(stake.toLong())
     fun stakeGainSuffix(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeGainSuffix(stake.toLong())
@@ -34,7 +34,7 @@ object CrossyDuelPhoneText {
     fun stakeAccessibility(stake: Int): String = if (stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree else "판돈 $stake"
     fun stakePromptTitle(name: String): String = "${name}님에게 신청"
     const val stakePromptCaption = "판돈을 고르세요"
-    fun challengeWithStake(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeWithStake(stake.toLong(), verb = "신청하기")
+    fun challengeWithStake(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeWithStake(stake.toLong())
     val stakeShortfall: String = DuelShortfallText.shortfallNotice(null, null)
     const val incomingTitle = "받은 신청"
     fun incomingFrom(name: String): String = "${name}님의 신청"
@@ -112,7 +112,7 @@ object CrossyDuelPhoneText {
         !user.isCapable -> UserStatus(needsUpdate, false)
         user.inMatch -> UserStatus(inMatch, false)
         user.isFocused -> UserStatus(focused, false)
-        else -> UserStatus(if (user.isWorking) working else available, true)
+        else -> UserStatus(if (user.isWorking) working else notWorking, true)
     }
 }
 

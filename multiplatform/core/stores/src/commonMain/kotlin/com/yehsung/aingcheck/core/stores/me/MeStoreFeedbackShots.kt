@@ -184,7 +184,7 @@ internal suspend fun MeStore.finishFeedbackShotsAfterSubmit(shots: List<MeFeedba
     feedbackNotice = FeedbackShotText.uploading
     val tally = MeFeedbackShotTally(shots.size)
     for (shot in shots) {
-        val step = uploadAndAttachFeedbackShot(shot, userID, reportID)
+        val step = uploadAndAttachFeedbackShot(shot, userID, reportID, generation)
         if (generation != context.generation) return
         tally.record(step)
         if (step == MeFeedbackShotStep.missing) markFeedbackShotsMissing()
@@ -196,7 +196,7 @@ internal suspend fun MeStore.finishFeedbackShotsAfterSubmit(shots: List<MeFeedba
 
 /** 캡처 한 장: 올리기 → 붙이기(맥과 같은 갈래 — 저장소 거절이면 붙이기에 까닭을 묻는다). */
 @OptIn(ExperimentalUuidApi::class)
-private suspend fun MeStore.uploadAndAttachFeedbackShot(shot: MeFeedbackShotDraft, userID: String, reportID: String): MeFeedbackShotStep {
+private suspend fun MeStore.uploadAndAttachFeedbackShot(shot: MeFeedbackShotDraft, userID: String, reportID: String, generation: Int): MeFeedbackShotStep {
     val path = FeedbackShotWire.objectPath(userID, reportID, Uuid.random().toString().lowercase())
     val service = context.service
     var uploadRefused = false
@@ -210,6 +210,8 @@ private suspend fun MeStore.uploadAndAttachFeedbackShot(shot: MeFeedbackShotDraf
         if (AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled) throw e
         return if (isMissingShots(e)) MeFeedbackShotStep.missing else MeFeedbackShotStep.failed
     }
+    // 〔판 20〕 올리는 사이 로그인이 바뀌었으면 여기서 그만둔다 — 붙이기가 다음 사람의 이름으로 나가지 않게.
+    if (generation != context.generation) return MeFeedbackShotStep.failed
     return try {
         val outcome = context.withSessionRetry { s ->
             service.attachFeedbackShot(s.accessToken, reportID, path, shot.pixelWidth.toLong(), shot.pixelHeight.toLong())

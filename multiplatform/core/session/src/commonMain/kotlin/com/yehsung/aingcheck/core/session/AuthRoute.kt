@@ -8,6 +8,9 @@ package com.yehsung.aingcheck.core.session
  * 저쪽은 로그인 **뒤** 화면이고 라우터가 쥔다.
  */
 sealed interface AuthRoute {
+    /** 〔판 20 · 대표 #d_zBotGWyurUNK〕 이메일로 만든 계정의 로그인 — 구글 · 애플 두 단추만 있는 첫 화면의 다음. 재설정 · 코드 화면은 이 위에 쌓인다. */
+    data object EmailSignIn : AuthRoute
+
     /** 가입(계정만 — 초대 코드는 선택 칸). 켜는 날부터는 구글·애플 단추만 보인다(계약 §13-5, 화면이 서버 문으로 가른다). */
     data object SignUp : AuthRoute
 

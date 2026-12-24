@@ -1,6 +1,8 @@
 // 원본: Sources/CheckMobileKit/Games/GamesAlkkagiMatch.swift @ 928d5562(폰 1.0.18 — 판 · 연습 · 관전 · 결과 카드 · 배치 막대) — Android 판 8
 package com.yehsung.aingcheck.ui.games.alkkagi
 
+import com.yehsung.aingcheck.ui.games.GamesRematchBar
+import com.yehsung.aingcheck.core.stores.games.rematching
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,7 +83,6 @@ import com.yehsung.aingcheck.ui.games.GamesResultOverlay
 import com.yehsung.aingcheck.ui.games.GamesResultTone
 import com.yehsung.aingcheck.ui.games.GamesResultMetrics
 import com.yehsung.aingcheck.ui.games.GamesBottomBar
-import com.yehsung.aingcheck.ui.games.GamesResultActions
 import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.components.CharacterExpression
 import com.yehsung.aingcheck.ui.components.kit.AingButton
@@ -119,6 +120,9 @@ fun GamesAlkkagiMatchView(
     guidePrefs: com.yehsung.aingcheck.core.foundation.platform.KeyValueStore? = null,
     /** 내 착용 캐릭터(판 위 내 줄 그림 — 12-06 얼굴 규칙). null 이면 서버가 실은 내 줄 값 → 아잉. */
     myCharacterID: String? = null,
+    /** 〔판 22〕 [다시 신청]을 흐리게 하는 값 — 다른 판이 열려 있다(`GamesStore.…EntryBlock`) · 내 루비. */
+    rematchBlocked: Boolean = false,
+    rubyBalance: Long? = null,
 ) {
     val model = remember(alkkagi) { GamesAlkkagiBoardModel() }
     LaunchedEffect(alkkagi, model) { model.attachOnline(alkkagi) }
@@ -168,10 +172,11 @@ fun GamesAlkkagiMatchView(
             if (state.phase == AlkkagiMatchPhase.placing) GamesAlkkagiPlacementBar(model, state.myReady)
         }
         // 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 공용 아래 막대 — 대국 중 안내 한 줄 + [기권] 44 · 끝나면 같은 자리 [로비로] 50
-        // (알까기에는 다시 하기가 없다 — 그대로).
+        // · [다시 신청](끝난 판을 먼저 나가고 신청한다 — `AlkkagiOnlineStore.rematching`). 거절 · 실패 한 줄은 위 상태 줄이 말한다.
         GamesBottomBar {
             if (state.phase == AlkkagiMatchPhase.finished) {
-                GamesResultActions(againTitle = null, lobbyTitle = AlkkagiPhoneText.backToLobby, lobbyTag = AlkkagiTags.BACK_TO_LOBBY, onLobby = { alkkagi.backToLobby() })
+                GamesRematchBar(remember(alkkagi) { alkkagi.rematching() }, rematchBlocked, rubyBalance, onLobby = { alkkagi.backToLobby() },
+                    lobbyTitle = AlkkagiPhoneText.backToLobby, lobbyTag = AlkkagiTags.BACK_TO_LOBBY)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(AlkkagiPhoneText.leaveKeepsMatch, style = AingType.type12Regular, color = colors.label3Text, modifier = Modifier.weight(1f))

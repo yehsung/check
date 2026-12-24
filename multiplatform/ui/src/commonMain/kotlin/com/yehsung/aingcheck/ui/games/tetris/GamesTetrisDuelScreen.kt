@@ -8,6 +8,7 @@
 // [수락]을 아예 그리지 않는다(게이트 판정은 core — 요청 0건은 스토어도 같은 깃발로 막는다). 판돈이 생기지 않는 [거절]·관전·순위·전적은 그대로다.
 package com.yehsung.aingcheck.ui.games.tetris
 
+import com.yehsung.aingcheck.core.stores.games.GamesNoticeTone
 import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -234,7 +235,7 @@ private fun TetrisLobby(
             TetrisPhoneText.subtitle, style = MaterialTheme.typography.bodySmall, color = colors.label2,
             modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(top = AingDimens.space2),
         )
-        tetris.notice?.let { InlineNotice(it, Modifier.padding(top = AingDimens.rowSpacing), NoticeKind.Warning) }
+        tetris.notice?.let { InlineNotice(it, Modifier.padding(top = AingDimens.rowSpacing), if (GamesNoticeTone.isGoodNews(it)) NoticeKind.Info else NoticeKind.Warning) }
         // 한 사람 한 판(P3) — 오목·체스 판이 흐르는 동안은 테트리스를 신청·수락할 수 없다. 버튼만 흐려 두면 **왜**인지 알 길이 없어 절 위에 까닭을 세운다.
         // INV-GamesTetrisDuelScreen-1cadae6c 이식: **두 줄**이다(제목은 왜, 둘째 줄은 언제 풀리는지). 조립은 문구 표가 쥔다(GamesBusyText.entryBlockNotice —
         //   화면에서 이으면 한 화면만 둘째 줄을 빠뜨린다).

@@ -279,7 +279,7 @@ fun GomokuScreen(
             if (chrome != null) {
                 BoardConfirmOverlay(
                     // 〔판 10〕 판돈 없는 판은 잃을 루비가 없다 — "기권하면 이번 판은 져요".
-                    title = if (!chrome.isAI && (gomoku.match?.stake ?: 1L) <= 0L) com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree else GomokuScreenText.resignConfirmTitle(chrome),
+                    title = if (!chrome.isAI && (gomoku.match?.stake ?: 1L) <= 0L) com.yehsung.aingcheck.core.stores.games.GomokuPhoneText.freeResignConfirm else GomokuScreenText.resignConfirmTitle(chrome),
                     message = GomokuScreenText.resignConfirmMessage(chrome),
                     confirmTitle = GomokuPhoneText.resignNow,
                     cancelTitle = GomokuPhoneText.keepPlaying,

@@ -118,6 +118,11 @@ object Dest {
     @Serializable data class Feedback(val reportId: String? = null)
     @Serializable data object Settings
     @Serializable data object BlockedPeople
+    /** 〔판 22 · 설정 줄이기〕 설정 안쪽 화면 셋 · 초대 시트(그룹 화면의 [초대]와 같은 한 벌을 나 탭 위에 연다). 딥링크 · 푸시 글자가 없다. */
+    @Serializable data object NotificationSettings
+    @Serializable data object RankVisibility
+    @Serializable data object AppearanceSettings
+    @Serializable data class SettingsInvite(val teamId: String)
     /** 〔판 14 · A45〕 설정 > 로그인한 기기. */
     @Serializable data object SignedInDevices
     /** 〔판 14 · A48〕 설정 > 내 주간 목표. */

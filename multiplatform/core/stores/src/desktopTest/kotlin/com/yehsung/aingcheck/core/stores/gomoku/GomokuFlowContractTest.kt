@@ -229,7 +229,7 @@ class GomokuFlowContractTest {
             Triple("gomoku_challenge__target_focused", "상대가 집중 모드라 신청할 수 없어요", null),
             Triple("gomoku_challenge__target_outdated", "상대가 앱을 업데이트해야 해요", "gomoku_lobby"),
             Triple("gomoku_challenge__busy", "이미 진행 중인 대국이 있어요", "gomoku_inbox"),
-            Triple("gomoku_challenge__target_busy", "상대가 다른 대국 중이에요", "gomoku_lobby"),
+            Triple("gomoku_challenge__target_busy", "상대가 다른 대결 중이에요", "gomoku_lobby"),
             Triple("gomoku_challenge__insufficient", "루비 6개 더 필요해요", null),
             Triple("gomoku_challenge__already_pending", "이미 보낸 신청이 있어요", "gomoku_inbox"),
             Triple("gomoku_challenge__ok", "신청을 보냈어요", null),

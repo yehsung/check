@@ -109,7 +109,7 @@ class PhoneTetrisDuelDesignDesktopTest {
     @Test fun lobbyDark() = W4cDesktopSnapshots.check("games/tetris", "phone-tetris-duel-lobby-dark", W, LOBBY_H, lobbyScene(true), lobbyScene(true, ruby = 7))
     @Test fun lobbyLight() = W4cDesktopSnapshots.check("games/tetris", "phone-tetris-duel-lobby-light", W, LOBBY_H, lobbyScene(false), lobbyScene(false, ruby = 7))
 
-    /** 폰 결과: 판 위 덮개 → 접기 → 알약 → 펼치기 · 조작 줄 자리 [로비로] 하나(다시 하기 없음). */
+    /** 폰 결과: 판 위 덮개 → 접기 → 알약 → 펼치기 · 조작 줄 자리 [로비로](판 22 부터 [다시 신청]이 옆에). */
     @Test
     fun phoneResultFoldsAndLobbySitsWhereTheControlsWere() = runDesktopComposeUiTest(W, H) {
         val store = store("demo-tetris-won")

@@ -2,7 +2,7 @@
 //  ① 소스 계약(주석을 걷고): 오목 대화 서랍의 입력칸 · 보내기 · 키보드 단추는 group 모드 문 안에만(legacy 는 판 9 그대로 — WBS 덧붙임 5) · 알약은 id 로.
 //  ② 대화 서랍: group 은 입력칸 없이 서버 순서 알약 · 누르면 p_kind quick + p_body id · 빈 목록이면 알약 없이 한 줄. legacy 는 판 9 그대로 kind text.
 //  ③ 판돈 시트: legacy(문 닫힘)는 '판돈 없이' 칸이 없다 · group(서버 0 + stake_free)은 맨 앞에 서고 루비 0 이어도 고를 수 있고
-//     단추는 "판돈 없이 도전하기" · 보내면 p_stake 0 · 화면 어디에도 '+0'·'루비 0' 이 없다.
+//     단추는 "판돈 없이 신청하기" · 보내면 p_stake 0 · 화면 어디에도 '+0'·'루비 0' 이 없다.
 //  ④ 기다리는 방: 판돈 0 방 줄은 "판돈 없이 · 방금"(루비 그림 없이) · 방 만들기 칸의 0 은 문이 열렸을 때만.
 package com.yehsung.aingcheck.ui.games.duel
 
@@ -252,7 +252,7 @@ class WP05DuelUiTest {
         }
         onNodeWithTag(GomokuScreenTags.stakeOption(0)).performClick()
         waitForIdle()
-        onNodeWithText(DuelGroupText.challengeFree, useUnmergedTree = true).assertExists()
+        onNodeWithText(DuelGroupText.requestFree, useUnmergedTree = true).assertExists()
         onNodeWithTag(GomokuScreenTags.stakeSend).assertIsEnabled()
         onNodeWithTag(GomokuScreenTags.stakeSend).performClick()
         waitForIdle(); rig.settle(); waitForIdle()

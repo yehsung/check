@@ -1,6 +1,7 @@
 // 원본: Sources/CheckMobileKit/Me/MeStoreWeeklyWork.swift @ 1b8260d
 package com.yehsung.aingcheck.core.stores.me
 
+import kotlinx.coroutines.Job
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.weeklyWorkClaimRaw
@@ -119,13 +120,14 @@ internal fun MeStore.applyWeeklyWorkStatus(status: WeeklyWorkStatus, rubyWriteSe
  * 이번 주 근무 받기 — **받을 것 전부(어느 주든)** 한 번에(`weekly_work_claim(null, null)`). 떠 있으면 요청 0건, 받을 것이 없으면 나가지 않는다.
  * 받음을 알리는 것은 **연출**이다(자동 지급 칩은 쓰지 않는다 — 같은 일을 두 번 알린다).
  */
-fun MeStore.claimWeeklyWork() {
-    if (!context.sessionStore.isSignedIn || weeklyClaimInFlight || weeklyWork?.hasClaimable != true) return
+fun MeStore.claimWeeklyWork(): Job? {
+    if (!context.sessionStore.isSignedIn || weeklyClaimInFlight || weeklyWork?.hasClaimable != true) return null
     weeklyClaimInFlight = true
     val generation = context.generation
+    val visit = missionsVisit
     val rubyWriteAtDeparture = context.ruby.rubyWriteSerial
     val service = context.service
-    launch {
+    return launch {
         try {
             val status = try {
                 WeeklyWorkStatus.decode(context.withSessionRetry { s -> service.weeklyWorkClaimRaw(s.accessToken) })
@@ -142,7 +144,7 @@ fun MeStore.claimWeeklyWork() {
             applyWeeklyWorkStatus(status, rubyWriteAtDeparture)
             if (weeklyClaimFailed) weeklyClaimFailed = false
             // 이 호출이 **실제로 넣은** 지급만큼 연출한다.
-            startClaimBurst(MeClaimBurst.WEEKLY_TARGET, status.claimedNowRuby)
+            startClaimBurst(MeClaimBurst.WEEKLY_TARGET, status.claimedNowRuby, visit)
         } finally {
             if (generation == context.generation) weeklyClaimInFlight = false
         }

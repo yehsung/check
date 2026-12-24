@@ -30,12 +30,6 @@ sealed interface MeDailyMissionSection {
     val claimableCount: Int get() = 0
     val claimableRuby: Long get() = 0
 
-    /**
-     * 머리에 [모두 받기]를 세우는가 — 받을 것이 **둘 이상**일 때만(하나뿐이면 그 줄 [받기]와 같은 일을 하는 버튼이 둘이 된다 —
-     * 누적 미션 머리와 같은 규칙 · 맥 0.3.87 `MissionClaimAllOffer` 와 같은 문턱). 폰 1.0.19 a3d734c5 · 안드로이드 판 9.
-     */
-    val showsClaimAll: Boolean get() = claimableCount > 1
-
     companion object {
         /** 응답의 `daily` 와 **서버 시각 추정값**에서 고른다(날이 끝났으면 코어가 줄을 새 날의 모양으로 바꿔 준다). */
         fun make(daily: DailyMissionStatus?, serverNowMs: Long?): MeDailyMissionSection {
@@ -56,16 +50,13 @@ data class MeDailyMissionRowContent(
     /** SF Symbol 이름(`MeText.dailyMissionIcon` — Android 는 ui SfSymbols 표가 잇는다). */
     val icon: String,
     val title: String,
-    /** 보상 칩 글자("+5"). [받기] 가 서는 줄에서는 null. */
+    /** 보상 칩 글자("+5"). 받는 단추 · 실패 글은 화면 맨 위 칸에만 있다(판 22 — [rewardBox]). */
     val rewardChip: String?,
-    /** [받기] 금액. null 이면 버튼이 없다(미달성 · 받음 · 날을 넘긴 줄). */
-    val claimAmount: Long?,
     /** 진행 숫자("0/1"). 받을 수 있거나 받은 줄에서는 null. */
     val progress: String?,
     val claimedMark: String?,
-    /** 보조 문장 — 서버 글자, 받기가 실패했으면 그 줄 안의 실패 문장. 빈 글자면 안 그린다([MeText.dailyMissionCaption]). */
+    /** 보조 문장(서버 글자). 빈 글자면 안 그린다([MeText.dailyMissionCaption]). */
     val caption: String,
-    val showsFailure: Boolean,
     val fraction: Double,
     val isClaimed: Boolean,
     val accessibilityLabel: String,
@@ -75,12 +66,11 @@ data class MeDailyMissionRowContent(
 
     companion object {
         /**
-         * [failed] = 이 줄의 마지막 받기가 실패했는가. **[받기] 가 선 줄에서만** 실패를 말한다. [rummyPlayable] = 이 앱에서 큐브를 할 수 있다([MeLinks.rummyPlayable]).
+         * [rummyPlayable] = 이 앱에서 큐브를 할 수 있다([MeLinks.rummyPlayable]).
          * [reversiPlayable] = 이 앱에서 아잉 뒤집기를 할 수 있다([MeLinks.reversiPlayable] — 리버시 줄의 '맥에서' 꼬리를 비운다).
          */
         fun make(
             mission: DailyMissionStatus.Mission,
-            failed: Boolean = false,
             rummyPlayable: Boolean = false,
             reversiPlayable: Boolean = false,
             /** 이 앱에서 1:1 길건너를 할 수 있다(판 8 — [MeLinks.crossyDuelPlayable]). 그 줄의 '맥에서' 꼬리를 비운다. */
@@ -96,16 +86,13 @@ data class MeDailyMissionRowContent(
         ): MeDailyMissionRowContent {
             val row = mission.row
             val state = row.state
-            val showsFailure = state == AchievementStatus.RowState.claimable && failed
             return MeDailyMissionRowContent(
                 icon = MeText.dailyMissionIcon(mission.game),
                 title = row.title,
-                rewardChip = if (state == AchievementStatus.RowState.claimable) null else MeText.missionReward(row.reward),
-                claimAmount = if (state == AchievementStatus.RowState.claimable) row.reward else null,
+                rewardChip = MeText.missionReward(row.reward),
                 progress = if (state == AchievementStatus.RowState.inProgress) MeText.missionProgress(row) else null,
                 claimedMark = if (state == AchievementStatus.RowState.claimed) MeText.claimedMark else null,
                 caption = when {
-                    showsFailure -> MeText.claimFailed
                     rummyPlayable && mission.game == "rummy" -> MeText.dailyMissionCaption(mission.game, row.detail)
                     reversiPlayable && mission.game == MeText.GAME_REVERSI -> MeText.dailyMissionCaption(mission.game, row.detail, reversiPlayable = true)
                     crossyDuelPlayable && mission.game == MeText.GAME_CROSSY_DUEL -> MeText.dailyMissionCaption(mission.game, row.detail, crossyDuelPlayable = true)
@@ -115,7 +102,6 @@ data class MeDailyMissionRowContent(
                     yutPlayable && mission.game == MeText.GAME_YUT -> MeText.dailyMissionCaption(mission.game, row.detail, yutPlayable = true)
                     else -> row.detail
                 },
-                showsFailure = showsFailure,
                 fraction = row.fraction,
                 isClaimed = state == AchievementStatus.RowState.claimed,
                 accessibilityLabel = MeText.missionAccessibility(row),

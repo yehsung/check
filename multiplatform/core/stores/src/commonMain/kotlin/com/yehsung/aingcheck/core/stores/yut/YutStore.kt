@@ -64,6 +64,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.random.Random
+import kotlin.time.DurationUnit
+import kotlin.time.TimeSource
 
 /** 네트워크 · 세션을 빌리는 곳 — 다른 대결과 같은 문(Swift `typealias YutStoreHost = GomokuStoreHost`). */
 typealias YutStoreHost = GomokuStoreHost
@@ -119,6 +121,9 @@ data class YutPracticeSession(
 /** 화면 강조용 마지막 움직임 요약. */
 data class YutMoveOutcomeSummary(val side: Int, val from: Int, val to: Int, val captured: Int, val bonus: Boolean)
 
+/** 자리 카드에 잠깐 뜨는 이모지 하나. */
+data class YutReactionBubble(val id: Int, val face: String)
+
 class YutStore(
     host: YutStoreHost? = null,
     /** 이 스토어의 일이 도는 곳(Swift `@MainActor`). 앱은 메인, 시험은 시험 디스패처. */
@@ -134,6 +139,15 @@ class YutStore(
     }
 
     companion object {
+        private const val REACTION_STALE_MS = 6_000.0
+        private const val NOTICE_HOLD_MS = 1_500.0
+
+        /** [comeBack] 이 `stale` 을 받은 뒤 다시 보내기까지(세 기기 같은 값). */
+        private const val COME_BACK_RETRY_MS = 300L
+
+        /** 서버 `yut_seats.away_reason` — [나가기]를 누른 사람('timeouts' 는 시간을 세 번 넘긴 사람). */
+        private const val AWAY_BY_LEAVING = "leave"
+
         /** 연습판을 화면 한 장으로(맥 `YutStore.table(practice:)` 와 같은 등수 매김). */
         fun table(practice: YutPracticeSession): YutTable {
             val g = practice.game
@@ -227,10 +241,34 @@ class YutStore(
 
     var lobby: YutLobbyResponse? by mutableStateOf(null)
         internal set
-    var match: YutMatchState? by mutableStateOf(null)
+    private var matchState: YutMatchState? by mutableStateOf(null)
+    var match: YutMatchState?
+        get() = matchState
+        internal set(value) {
+            matchState = value
+            syncMatchPlayback()
+        }
+    private var practiceState: YutPracticeSession? by mutableStateOf(null)
+    var practice: YutPracticeSession?
+        get() = practiceState
+        internal set(value) {
+            practiceState = value
+            syncPracticePlayback()
+        }
+
+    /** 화면이 보여 주는 판과 움직임(한 번에 하나씩 — [YutPlayback]). 화면은 [table] · [playing] 만 읽는다. */
+    var playback: YutPlayback by mutableStateOf(YutPlayback())
         internal set
-    var practice: YutPracticeSession? by mutableStateOf(null)
-        internal set
+    private val monotonic = TimeSource.Monotonic.markNow()
+
+    /**
+     * 움직임 재생 시계 — 뒤로 가지 않는 단조 시계(초). 벽시계로 재면 기기 시각이 뒤로 바뀌거나 멈춘 동안 움직임이 안 끝나 판이 선다
+     * (12-22 에뮬레이터 손가락 한 판에서 잡음 — 계측 앱은 벽시계를 세워 둔다).
+     */
+    var playNow: () -> Double = { monotonic.elapsedNow().toDouble(DurationUnit.SECONDS) }
+
+    /** 재생기에 이미 넣은 서버 사건 번호. */
+    private var playedSeq: Long = 0
     var ranking: YutRankingResponse? by mutableStateOf(null)
         internal set
     /** 〔판 14 · 그룹 게임 잠그기〕 조립이 채우는 막힘 문(서버 거절의 그룹 이름 · 다시 읽기 · 연습판 가드). 없으면 판 13 그대로. */
@@ -244,6 +282,11 @@ class YutStore(
         internal set(value) { noticeText = gameBlockHook.resolveNotice(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.yut, value) }
     var isWorking: Boolean by mutableStateOf(false)
         internal set
+    /** 자리마다 지금 떠 있는 이모지([reactionBubble] 로 읽는다). 새로 오면 갈아 끼우고 [reactionShowSeconds] 뒤 걷는다. */
+    private var reactionBubbles: Map<Int, YutReactionBubble> by mutableStateOf(emptyMap())
+    /** 이모지를 지금 보낼 수 있나 — 서버가 2초 안의 두 번째를 안 받으므로 그동안 단추를 흐리게 끈다. */
+    var canReact: Boolean by mutableStateOf(true)
+        private set
     var updateRequired: Boolean by mutableStateOf(false)
         internal set
     var serverMissing: Boolean by mutableStateOf(false)
@@ -269,8 +312,13 @@ class YutStore(
     // 시험이 바꾸는 박자
     var pollStepSeconds: Double = 2.0
     var lobbyPollSeconds: Double = 20.0
-    var practiceDelaySeconds: Double = 0.9
+    /** 컴퓨터가 앞 움직임이 **다 끝난 뒤** 쉬는 짧은 사이(움직임 시간은 여기 없다 — 재생기가 잰다). */
+    var practiceDelaySeconds: Double = 0.35
     var practiceRoll: () -> Int = { Random.nextInt(0, 16) }
+    /** 이모지가 떠 있는 시간. */
+    var reactionShowSeconds: Double = 2.5
+    /** 서버 쿨다운(2초)에 오가는 시간의 흔들림을 더한 값 — 딱 2초면 두 번째가 서버에서 버려질 수 있다. */
+    var reactionCooldownSeconds: Double = 2.3
 
     var resetGeneration: Int = 0
         internal set
@@ -283,6 +331,24 @@ class YutStore(
     private var lastLobbyAt: SwiftDate? = null
     private var inviteExpiryJob: Job? = null
     private var practiceCounter = 0
+    private var reactionMatchID: String? = null
+    private val seenReactions = mutableSetOf<String>()
+    private var reactionSerial = 0
+    /** 답을 기다리는 이모지 수 · 판에서 [나가기]를 누른 수 — [comeBack] 이 다시 보내도 되는지 볼 때만 쓴다. */
+    private var reactionsInFlight = 0
+    private var actsInFlight = 0
+
+    /** 내가 [나가기]로 나온 진행 중 판 — 저절로도, 늦게 온 답으로도 다시 열지 않는다. 앱을 껐다 켜면 서버의 `away_reason` 으로 다시 안다. */
+    private var leftMatchID: String? by mutableStateOf(null)
+    /** 새로 받은 로비 답에 그 판이 없었다 = 끝났다. 나가는 순간에는 로비가 옛 답이거나 비어 있을 수 있어 이것만 본다. */
+    private var leftMatchEnded: Boolean by mutableStateOf(false)
+    /** 그 판의 상대(로비 줄의 얼굴 · 이름 — 로비 조회에는 판 id 만 온다). */
+    private var leftOpponent: YutPerson? by mutableStateOf(null)
+    /** 로비의 돌아가기를 눌러 여는 중인 판 — 자리가 아직 '나감'이어도 연다. */
+    private var returningMatchID: String? = null
+    /** 로그아웃 · 로비로 나감 · 방을 나감마다 오른다 — 그 앞에 보낸 요청의 늦은 답은 [actsInFlight] 를 건드리지 않는다. */
+    private var actsEpoch = 0
+    private var leavePresses = 0
 
     // MARK: 파생
 
@@ -300,8 +366,25 @@ class YutStore(
             }
         }
 
-    /** 지금 그릴 판(연습판이 있으면 연습판). */
+    /** 지금 그릴 판 — 보이는 화면이면 재생기가 보여 주는 판(움직임이 끝나야 다음 판으로 간다), 아니면 진짜 판. */
     val table: YutTable?
+        get() {
+            val actual = actualTable ?: return null
+            val shown = playback.shown
+            return if (isWindowVisible && shown != null && shown.matchID == actual.matchID) shown else actual
+        }
+
+    /** 지금 보여 주는 움직임(없으면 null). */
+    val playing: YutPlaying? get() = if (isWindowVisible) playback.playing else null
+
+    /** 결과 덮개를 띄워도 되나 — 마지막 말이 다 나간 뒤. */
+    val showsResult: Boolean get() = table?.isFinished == true && (!isWindowVisible || playback.isIdle)
+
+    /** 지금 누를 수 있나(줄 선 걸음이 없고 움직임이 멈췄다). */
+    val acceptsInput: Boolean get() = !isWindowVisible || playback.acceptsInput(playNow())
+
+    /** 진짜 판(연습판이 있으면 연습판) — 규칙 · 서버의 지금 값. */
+    val actualTable: YutTable?
         get() {
             practice?.let { return table(it) }
             val m = match ?: return null
@@ -347,6 +430,20 @@ class YutStore(
     /** 내 자리가 있는 서버 판이 진행 중 — 다른 게임 입구를 막는 근거 · 화면 켜 두기. 연습판은 아니다. */
     val hasLiveMatch: Boolean get() = match?.let { it.isActive && it.mySeat != null } ?: false
 
+    /** 로비에 '돌아가기'를 세울 판 — 나가는 순간부터 서고(끊긴 채 나가도), 새 로비 답에 그 판이 없으면 걷힌다. */
+    val matchToReturn: String? get() = leftMatchID?.takeIf { match == null && practice == null && !leftMatchEnded }
+
+    /** [matchToReturn] 의 상대. 계정을 지운 사람이면 null. */
+    val opponentToReturnTo: YutPerson? get() = if (matchToReturn == null) null else leftOpponent
+
+    private fun rememberLeft(m: YutMatchState) {
+        leftMatchID = m.id
+        leftMatchEnded = false
+        leftOpponent = m.seats?.firstOrNull { it.seatNo != m.mySeat }?.user
+    }
+
+    private fun isSame(a: String?, b: String?): Boolean = a != null && b != null && a.equals(b, ignoreCase = true)
+
     val myUserID: String? get() = host?.session?.userID?.lowercase()
 
     /** 방 화면의 방(forming state). */
@@ -377,11 +474,12 @@ class YutStore(
 
     fun windowDidShow() {
         val reshownWhileOccluded = isWindowVisible && isWindowOccluded
+        val wasPaused = !isWindowVisible
         isWindowVisible = true
         if (!reshownWhileOccluded) isWindowOccluded = false
         startPolling()
         scope.launch { refreshAll() }
-        resumePracticeBotIfNeeded()
+        if (wasPaused) resumePlayback() else startPlaybackIfNeeded()
     }
 
     /** 앱이 뒤로 갔다 — 폴링 · 컴퓨터만 멈춘다(판은 그대로). */
@@ -401,8 +499,11 @@ class YutStore(
     }
 
     fun windowOcclusionDidChange(visible: Boolean) {
+        val was = isWindowOccluded
         isWindowOccluded = isWindowVisible && !visible
         if (visible && isWindowVisible) startPolling() else stopPolling()
+        // 가려진 동안(앱을 나간 동안) 움직임은 멈춘다. 돌아오면 하던 것을 처음부터 — 못 본 채 지나가지 않게.
+        if (isWindowOccluded) stopPlayback() else if (was) resumePlayback()
     }
 
     // MARK: 공용 호출
@@ -424,7 +525,11 @@ class YutStore(
         }
     }
 
+    /** 판 중 안내를 켠 때 — 판을 다시 받으면 읽을 새([NOTICE_HOLD_MS])가 지난 안내를 끈다. */
+    private var noticeAtMs = 0.0
+
     private fun noteFailure(error: Throwable) {
+        noticeAtMs = clock().timeIntervalSince1970 * 1000
         if (error == SupabaseWorkServiceError.DatabaseSchemaMissing) {
             serverMissing = true
             notice = YutNoticeText.serverMissing
@@ -451,7 +556,12 @@ class YutStore(
                 noteServerNow(response.serverNowMs)
                 if (response.status == YutRPCStatus.unsupportedClient || response.status == YutRPCStatus.outdated) updateRequired = true
                 val line = YutNoticeText.status(response.status)
-                if (line != null) notice = line else if (response.status == YutRPCStatus.ok) notice = null
+                if (line != null) {
+                    noticeAtMs = clock().timeIntervalSince1970 * 1000
+                    notice = line
+                } else if (response.status == YutRPCStatus.ok) {
+                    notice = null
+                }
                 response.state?.let { applyState(it) }
                 response
             }
@@ -459,19 +569,32 @@ class YutStore(
     }
 
     private suspend fun act(operation: suspend (SupabaseWorkService, String) -> YutActionResponse): YutActionResponse? {
+        val epoch = actsEpoch
+        actsInFlight += 1
         isWorking = true
         try {
             return handle(perform(operation))
         } finally {
-            isWorking = false
+            // 겹친 요청은 둘 다 끝나야 풀린다.
+            if (epoch == actsEpoch) {
+                actsInFlight -= 1
+                isWorking = actsInFlight > 0
+            }
         }
+    }
+
+    /** 떠난 화면의 요청은 더 기다리지 않는다 — 늦은 답(길면 30초) 때문에 다음 화면의 단추가 잠겨 있지 않게. */
+    private fun forgetActs() {
+        actsEpoch += 1
+        actsInFlight = 0
+        isWorking = false
     }
 
     // MARK: 로비
 
     suspend fun refreshAll() {
         refreshLobby()
-        val id = match?.id ?: lobby?.me?.room?.id ?: lobby?.me?.activeMatchId
+        val id = match?.id ?: lobby?.me?.room?.id ?: lobby?.me?.activeMatchId?.takeUnless { isSame(it, leftMatchID) }
         if (id != null && practice == null) refreshState(id)
     }
 
@@ -495,8 +618,9 @@ class YutStore(
                 for (room in response.invites ?: emptyList()) {
                     if (seenInviteIDs.add(room.id.lowercase()) && visibleInvites.any { it.id == room.id }) onInviteArrived?.invoke(room)
                 }
+                leftMatchEnded = !isSame(response.me?.activeMatchId, leftMatchID)
                 val active = response.me?.activeMatchId ?: response.me?.room?.id
-                if (match == null && practice == null && active != null) refreshState(active)
+                if (match == null && practice == null && active != null && !isSame(active, leftMatchID)) refreshState(active)
             }
         }
     }
@@ -566,6 +690,7 @@ class YutStore(
         val id = shownRoom?.id ?: return
         act { service, token -> service.yutLeave(token, id) }
         match = null
+        forgetActs()
         invitedUserIDs = emptySet()
         refreshLobby()
     }
@@ -580,21 +705,125 @@ class YutStore(
         val m = match ?: return
         if (!m.isActive) return
         val id = m.id
+        leavePresses += 1
+        rememberLeft(m)
+        returningMatchID = null
         act { service, token -> service.yutLeave(token, id) }
     }
 
     suspend fun comeBack() {
         val m = match ?: return
         if (!m.isActive) return
-        val id = m.id
+        sendBack(m.id)
+    }
+
+    /** 로비에서 내가 나온 판으로 돌아간다. 답을 기다리는 동안에도, 못 열었을 때도(연결 끊김) 로비의 돌아가기는 그대로 남는다. */
+    suspend fun returnToMatch() {
+        val id = matchToReturn ?: return
+        if (isSame(returningMatchID, id)) return
+        returningMatchID = id
+        sendBack(id)
+        // 기다리는 사이 로그아웃했거나 다시 나갔다.
+        if (!isSame(returningMatchID, id)) return
+        if (match != null) leftMatchID = null else returningMatchID = null
+    }
+
+    private suspend fun sendBack(id: String) {
+        val generation = resetGeneration
+        val leaves = leavePresses
+        val response = act { service, token -> service.yutBack(token, id) }
+        // 서버가 그 순간 다른 요청으로 판을 잡고 있으면 기다리지 않고 `stale` 을 준다(두 사람이 함께 누른 때) — 말없이 안 풀리므로 한 번만 더 보낸다.
+        // 그래도 안 풀리면 [돌아왔어요]가 그대로 남아 다시 누를 수 있다.
+        if (response?.status != YutRPCStatus.stale) return
+        delay(COME_BACK_RETRY_MS)
+        // 그 사이 나간 사람도 '자리 비움'이라 자리만 보고 보내면 판으로 되돌려 놓는다. 답을 기다리는 요청이 있으면 그것(방금 누른 던지기)을 밀어내지 않는다.
+        if (generation != resetGeneration || leaves != leavePresses || isWorking || reactionsInFlight > 0) return
+        if (!isWindowVisible || isWindowOccluded) return
+        val now = match ?: return
+        val seat = now.mySeat?.toInt() ?: return
+        // 움직임을 보여 주는 중인 [table] 이 아니라 방금 받은 판으로 본다.
+        if (now.id != id || !now.isActive || actualTable?.isAway(seat) != true) return
         act { service, token -> service.yutBack(token, id) }
     }
 
+    // MARK: 이모지 — 누른 사람 자리 카드에 잠깐 뜬다(내 것은 누르자마자, 상대 것은 초인종 · 폴링 조회로 · 맥 `YutStore.react` 와 같다)
+
+    /** `act` 로 보내지 않는다 — 이모지를 보내는 동안 [윷 던지기]가 꺼지면 안 된다. */
     suspend fun react(key: String) {
         val m = match ?: return
-        if (!m.isActive || key !in YutWire.reactionKeys) return
+        val seat = m.mySeat?.toInt() ?: return
+        val face = YutWire.reactionFaces[key] ?: return
+        if (!canReact || !m.isActive) return
         val id = m.id
-        act { service, token -> service.yutReact(token, id, key) }
+        val generation = resetGeneration
+        canReact = false
+        val cooldownMs = (reactionCooldownSeconds * 1000).toLong()
+        val sincePress = scope.launch { delay(cooldownMs) }
+        adoptReactions(id)
+        val shown = showReaction(face, seat)
+        reactionsInFlight += 1
+        val result = try {
+            perform { service, token -> service.yutReact(token, id, key) }
+        } finally {
+            reactionsInFlight -= 1
+        }
+        // 누른 뒤 2.3초와 답을 받은 뒤 2초 가운데 늦은 쪽에 켠다 — 서버는 받은 때부터 2초를 재서, 늦게 닿은 첫 것 뒤의 두 번째를 버린다.
+        scope.launch {
+            delay((cooldownMs - 300).coerceAtLeast(0))
+            sincePress.join()
+            if (generation == resetGeneration) canReact = true
+        }
+        handle(result)
+        if (result is DuelCall.Success && result.value.status == YutRPCStatus.ok) return
+        // 안 갔으면 내 화면에만 남겨 두지 않는다. 까닭은 안내 한 줄로 잠깐 — 차례 글을 계속 덮지 않게 걷는다.
+        dropReaction(seat, shown)
+        val failed = notice ?: return
+        scope.launch {
+            delay((reactionShowSeconds * 1000).toLong())
+            if (generation == resetGeneration && notice == failed) notice = null
+        }
+    }
+
+    /** 그 편 카드에 띄울 이모지(같은 편이 둘이면 나중 것). 연습판에는 없다. */
+    fun reactionBubble(side: Int, table: YutTable): YutReactionBubble? {
+        if (table.isPractice || reactionMatchID != table.matchID) return null
+        return table.game.setup.seats(side).mapNotNull { reactionBubbles[it] }.maxByOrNull { it.id }
+    }
+
+    /** 서버 판에 실린 최근 이모지에서 처음 보는 상대 것만 띄운다(내 것은 누를 때 이미 띄웠다). */
+    private fun noteReactions(state: YutMatchState) {
+        adoptReactions(state.id)
+        val serverNow = clock().timeIntervalSince1970 * 1000 + serverClockOffsetMs
+        for (row in (state.reactions ?: emptyList()).sortedBy { it.atMs ?: 0.0 }) {
+            val seat = row.seatNo ?: continue
+            val face = YutWire.reactionFaces[row.key] ?: continue
+            if (seat == state.mySeat || !seenReactions.add("$seat#${row.key}#${(row.atMs ?: 0.0).toLong()}")) continue
+            // 처음 볼 때 이미 오래된 것은 안 띄운다(서버는 최근 10초를 싣는다 — 늦게 연 화면에 지난 것이 뜨지 않게).
+            if (row.atMs?.let { serverNow - it > REACTION_STALE_MS } == true) continue
+            showReaction(face, seat.toInt())
+        }
+    }
+
+    private fun adoptReactions(matchID: String) {
+        if (reactionMatchID == matchID) return
+        reactionMatchID = matchID
+        seenReactions.clear()
+        reactionBubbles = emptyMap()
+    }
+
+    private fun showReaction(face: String, seat: Int): Int {
+        reactionSerial += 1
+        val id = reactionSerial
+        reactionBubbles = reactionBubbles + (seat to YutReactionBubble(id, face))
+        scope.launch {
+            delay((reactionShowSeconds * 1000).toLong())
+            dropReaction(seat, id)
+        }
+        return id
+    }
+
+    private fun dropReaction(seat: Int, id: Int) {
+        if (reactionBubbles[seat]?.id == id) reactionBubbles = reactionBubbles - seat
     }
 
     /** 끝난 판 화면에서 로비로. */
@@ -603,6 +832,7 @@ class YutStore(
         botJob = null
         practice = null
         if (match?.isForming != true) match = null
+        forgetActs()
         scope.launch { refreshLobby() }
     }
 
@@ -622,12 +852,16 @@ class YutStore(
                     return
                 }
                 response.state?.let { applyState(it) }
+                // 판을 다시 받았으면 지난 안내(연결 확인 등)를 걷는다 — 이 줄이 차례 글을 덮는다. 새 판이 필요하다는 안내는 남긴다.
+                val held = clock().timeIntervalSince1970 * 1000 - noticeAtMs
+                if (notice != null && !updateRequired && match?.isActive == true && held >= NOTICE_HOLD_MS) notice = null
             }
         }
     }
 
     /** 윷 던지기(연습판이면 로컬). */
     suspend fun throwSticks() {
+        if (!acceptsInput) return
         if (practice != null) {
             practiceThrow()
             return
@@ -641,6 +875,7 @@ class YutStore(
 
     /** 움직임 하나(연습판이면 로컬). */
     suspend fun choose(move: YutMove) {
+        if (!acceptsInput) return
         if (practice != null) {
             practiceMove(move)
             return
@@ -662,10 +897,17 @@ class YutStore(
             if (state.seq < current.seq) return ApplyOutcome.ignored
             if (!current.isForming && state.isForming) return ApplyOutcome.ignored
         }
+        // 내가 나온 판은 로비의 돌아가기로만 연다. 늦게 온 답 · 폴링 · 앱을 다시 켠 뒤의 첫 조회가 모두 이 문을 지난다(끝난 판의 늦은 답도 결과 화면을 열지 않는다).
+        if (current?.id != state.id && !state.isForming && !isSame(state.id, returningMatchID)) {
+            val awayReason = state.mySeat?.let { state.seat(it.toInt())?.awayReason }
+            if (state.isActive && awayReason == AWAY_BY_LEAVING) rememberLeft(state)
+            if (isSame(state.id, leftMatchID)) return ApplyOutcome.ignored
+        }
         val old = if (current?.id == state.id) current else null
         val wasFinished = old?.isFinished == true
         if (old == null) invitedUserIDs = emptySet()
         match = state
+        noteReactions(state)
         if (state.isClosedRoom) {
             match = null
             scope.launch { refreshLobby() }
@@ -728,22 +970,97 @@ class YutStore(
         resumePracticeBotIfNeeded()
     }
 
-    /** 컴퓨터 차례면 한 걸음씩 둔다(이미 돌고 있으면 그대로). 화면이 안 보이면 멈춘다. */
-    internal fun resumePracticeBotIfNeeded() {
+    /** 컴퓨터가 둘 차례인가. */
+    private val practiceBotShouldPlay: Boolean
+        get() = practice?.let { it.game.winnerSide == null && it.game.turnSeat != it.mySeat } ?: false
+
+    /** 컴퓨터 차례면 한 걸음씩 둔다 — 앞 움직임이 다 끝난 뒤에([startPlaybackIfNeeded]). */
+    internal fun resumePracticeBotIfNeeded() = startPlaybackIfNeeded()
+
+    // MARK: 재생 — 한 번에 한 움직임
+
+
+    /** 화면이 알려 주는 '애니메이션 삭제' 설정. */
+    fun setReducesMotion(on: Boolean) {
+        if (playback.reducesMotion != on) playback = playback.copy(reducesMotion = on)
+    }
+
+    /** 화면에서 말을 골랐다 — 깔린 윷가락을 바로 걷는다. */
+    fun didPickPiece() {
+        playback = playback.finishedReading(playNow())
+    }
+
+    private fun syncPracticePlayback() {
+        if (practice == null) {
+            if (playback.target?.isPractice == true) playback = playback.reset(null)
+            return
+        }
+        actualTable?.let { feed(listOf(it)) }
+    }
+
+    private fun syncMatchPlayback() {
+        if (practice != null) return
+        val m = match
+        val now = actualTable
+        if (m == null || now == null) {
+            playback = playback.reset(null)
+            playedSeq = 0
+            return
+        }
+        val base = playback.target
+        if (base != null && base.matchID == now.matchID) {
+            feed(YutPlayback.steps(base, now, m.events ?: emptyList(), playedSeq))
+        } else {
+            playback = playback.reset(now)
+        }
+        playedSeq = m.seq
+    }
+
+    private fun feed(tables: List<YutTable>) {
+        playback = playback.push(tables, playNow())
+        startPlaybackIfNeeded()
+    }
+
+    private fun resumePlayback() {
+        playback = playback.restarted(playNow())
+        startPlaybackIfNeeded()
+    }
+
+    private fun stopPlayback() {
+        botJob?.cancel()
+        botJob = null
+    }
+
+    /**
+     * 재생 박자 하나 — 움직임이 끝날 때까지 기다렸다 다음 것을, 다 보여 줬으면 컴퓨터의 다음 걸음을 시작한다(이미 돌고 있으면 그대로).
+     * 안 보이는 화면은 재생하지 않는다(`practiceDelaySeconds == 0` 은 시험의 빠른 판).
+     */
+    private fun startPlaybackIfNeeded() {
         if (botJob != null) return
-        val session = practice ?: return
-        if (session.game.winnerSide != null || session.game.turnSeat == session.mySeat) return
+        if ((!isWindowVisible || isWindowOccluded) && practiceDelaySeconds != 0.0) return
+        if (playback.isIdle && !practiceBotShouldPlay) return
         val generation = resetGeneration
         botJob = scope.launch {
+            val mine = coroutineContext[Job]
             try {
-                while (isActive) {
+                while (isActive && generation == resetGeneration) {
+                    val left = if (isWindowVisible) playback.secondsLeft(playNow()) else null
+                    if (left != null) {
+                        // 밀리초로 올려 기다린다 — 내리면 끝 바로 앞에서 헛돈다.
+                        if (left > 0) delay(max(1L, ceil(left * 1000 - 1e-6).toLong()))
+                        playback = playback.advanced(playNow())
+                        continue
+                    }
+                    if (!practiceBotShouldPlay) break
                     delay((practiceDelaySeconds * 1000).toLong())
                     if (generation != resetGeneration) break
-                    if (!isWindowVisible && practiceDelaySeconds != 0.0) break
-                    if (!practiceBotStep()) break
+                    // 쉬는 사이 새 움직임이 들어왔으면 그것부터.
+                    if (isWindowVisible && !playback.isIdle) continue
+                    practiceBotStep()
                 }
             } finally {
-                botJob = null
+                // 멈췄다 새로 선 박자를 지우지 않는다.
+                if (botJob === mine) botJob = null
             }
         }
     }
@@ -841,13 +1158,22 @@ class YutStore(
         practice = null
         ranking = null
         notice = null
-        isWorking = false
+        forgetActs()
+        leftMatchID = null
+        leftOpponent = null
+        returningMatchID = null
         updateRequired = false
         serverMissing = false
         invitedUserIDs = emptySet()
         seenInviteIDs.clear()
         finishedSeen.clear()
         lastLobbyAt = null
+        playback = playback.reset(null)
+        playedSeq = 0
+        reactionMatchID = null
+        seenReactions.clear()
+        reactionBubbles = emptyMap()
+        canReact = true
         isWindowOccluded = false
     }
 }

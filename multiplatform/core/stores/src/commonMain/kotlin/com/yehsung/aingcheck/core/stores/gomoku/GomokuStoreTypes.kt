@@ -318,7 +318,7 @@ object GomokuNoticeText {
     /** 이미 돌이 있는 교차점을 눌렀다. */
     const val occupied: String = "이미 돌이 놓인 자리예요"
     const val busy: String = "이미 진행 중인 대국이 있어요"
-    const val targetBusy: String = "상대가 다른 대국 중이에요"
+    const val targetBusy: String = "상대가 다른 대결 중이에요"
 
     // 채팅(v0.3.28). 아래 셋은 안내가 아니라 **상태 표시**다 — 그 조건이 참인 동안 서 있다.
     const val chatMutedByMe: String = "상대 말을 껐어요"

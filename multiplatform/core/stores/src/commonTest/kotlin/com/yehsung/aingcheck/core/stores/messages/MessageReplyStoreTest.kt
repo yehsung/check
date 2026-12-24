@@ -91,11 +91,23 @@ class MessageReplyStoreTest {
         assertNull(r.store.replyDraft(peer), "답할 수 없는 원글인데 띠가 남았다")
         assertEquals(ChatReplyText.unavailable, r.store.sendNotices[peer])
         assertTrue(r.store.pendingOutgoing.none { it.peerUserID == peer }, "자리 말풍선이 남았다")
-        // 기준선: 망 실패면 띠도 되돌린다(다시 누르면 같은 답장으로).
+        // 망 실패면 느낌표 줄이 원글을 쥔 채 남는다 — [다시 보내기]가 같은 답장으로 간다. 띠는 내려간 그대로.
         r.server.sendReply = Reply.Offline
         r.store.startReply(peer, r.store.quote(r.entry("m-theirs")))
         r.store.sendDraft(peer, isComposing = false)
         advanceUntilIdle()
-        assertEquals("m-theirs", r.store.replyDraft(peer)?.messageID, "망 실패인데 띠를 잃었다")
+        val failed = r.store.pendingOutgoing.single { it.peerUserID == peer }
+        assertEquals("m-theirs", failed.replyTo?.messageID, "망 실패인데 답장을 잃었다")
+        r.server.sendReply = Reply.Json("""{"status":"ok"}""")
+        assertTrue(r.store.resendFailed(failed.id))
+        advanceUntilIdle()
+        assertTrue(r.sendBodies().last().contains("\"p_reply_to\":\"m-theirs\""), r.sendBodies().last())
+        // 다른 거절이면 글과 함께 띠도 돌아온다.
+        r.server.sendReply = Reply.Json("""{"status":"target_focused"}""")
+        r.store.startReply(peer, r.store.quote(r.entry("m-theirs")))
+        r.store.setDraft("또", peer)
+        r.store.sendDraft(peer, isComposing = false)
+        advanceUntilIdle()
+        assertEquals("m-theirs", r.store.replyDraft(peer)?.messageID, "거절된 글만 돌아오고 띠를 잃었다")
     }
 }

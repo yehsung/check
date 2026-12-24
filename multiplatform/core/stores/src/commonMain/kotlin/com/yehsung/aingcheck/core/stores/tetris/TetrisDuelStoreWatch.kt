@@ -285,36 +285,40 @@ suspend fun TetrisDuelStore.refreshWatch() {
     val generation = runtime.watchGeneration
     val resetMark = resetGeneration
     val id = watched.id
-    do {
-        runtime.watchAgain = false
-        // 접힌 길이면 `tetris_watch`, 아니면 `tetris_watch_live`. 요청 본문은 둘 다 { p_protocol, p_match_id } 다.
-        val live = !spectatorCountUnavailable
-        runtime.lastWatchRequestAt = clock()
-        val result = if (live) {
-            perform { service, token -> service.tetrisWatchLive(token, id) }
-        } else {
-            perform { service, token -> service.tetrisWatch(token, id) }
-        }
-        // 세대가 밀렸으면(나가기·판 전환·내 판·로그아웃) 장부는 그쪽이 이미 비웠다 — 여기서는 아무것도 건드리지 않는다.
-        if (generation != runtime.watchGeneration || resetMark != resetGeneration) return
-        when (result) {
-            is DuelCall.Success -> applyWatch(result.value, countsWatchers = live)
-            is DuelCall.Failure -> {
-                if (live && isSchemaMissing(result.error)) {
-                    // 서버에 `tetris_watch_live` 만 없다(앱이 db push 보다 먼저 나간 창).
-                    // **관전자 수 한 칸만 접고** 옛 길로 곧바로 한 번 더 간다 — 관전 입구는 잠그지 않는다.
-                    if (!spectatorCountUnavailable) spectatorCountUnavailable = true
-                    if (spectatorCount != 0) spectatorCount = 0
-                    runtime.watchAgain = true
-                } else {
-                    noteWatchFailure(result.error)
-                }
+    try {
+        do {
+            runtime.watchAgain = false
+            // 접힌 길이면 `tetris_watch`, 아니면 `tetris_watch_live`. 요청 본문은 둘 다 { p_protocol, p_match_id } 다.
+            val live = !spectatorCountUnavailable
+            runtime.lastWatchRequestAt = clock()
+            val result = if (live) {
+                perform { service, token -> service.tetrisWatchLive(token, id) }
+            } else {
+                perform { service, token -> service.tetrisWatch(token, id) }
             }
-            null -> Unit
-        }
-        if (generation != runtime.watchGeneration) return
-    } while (runtime.watchAgain && spectating != null)
-    runtime.watchInFlight = false
+            // 세대가 밀렸으면(나가기·판 전환·내 판·로그아웃) 장부는 그쪽이 이미 비웠다 — 여기서는 아무것도 건드리지 않는다.
+            if (generation != runtime.watchGeneration || resetMark != resetGeneration) return
+            when (result) {
+                is DuelCall.Success -> applyWatch(result.value, countsWatchers = live)
+                is DuelCall.Failure -> {
+                    if (live && isSchemaMissing(result.error)) {
+                        // 서버에 `tetris_watch_live` 만 없다(앱이 db push 보다 먼저 나간 창).
+                        // **관전자 수 한 칸만 접고** 옛 길로 곧바로 한 번 더 간다 — 관전 입구는 잠그지 않는다.
+                        if (!spectatorCountUnavailable) spectatorCountUnavailable = true
+                        if (spectatorCount != 0) spectatorCount = 0
+                        runtime.watchAgain = true
+                    } else {
+                        noteWatchFailure(result.error)
+                    }
+                }
+                null -> Unit
+            }
+            if (generation != runtime.watchGeneration) return
+        } while (runtime.watchAgain && spectating != null)
+    } finally {
+        // 〔판 22〕 관전 중 앱을 뒤로 보내면 폴링의 취소가 날던 조회에 닿는다 — 깃발이 남으면 돌아와도 보던 판이 멈춘다(뒤집기 `refreshWatch` 와 같은 꼴).
+        if (generation == runtime.watchGeneration && resetMark == resetGeneration) runtime.watchInFlight = false
+    }
 }
 
 /**

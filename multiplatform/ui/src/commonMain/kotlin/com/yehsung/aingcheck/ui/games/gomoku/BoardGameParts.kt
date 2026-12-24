@@ -12,6 +12,7 @@
 //    사라져 폴링이 죽는다(E§4.4 · Swift GamesChessScreen 머리말). 덮개가 떠 있어도 화면은 그대로 컴포지션에 남는다.
 package com.yehsung.aingcheck.ui.games.gomoku
 
+import com.yehsung.aingcheck.core.stores.games.GamesNoticeTone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -237,7 +238,7 @@ fun BoardCaption(text: String, modifier: Modifier = Modifier) {
 /** 안내 한 줄 — 새 키트 대리(바탕 없는 한 줄 · 기호만 뜻 색). */
 @Deprecated("새 키트 components.kit.InlineNotice 로 옮긴다(COMPONENTS §5)", ReplaceWith("InlineNotice(text, modifier, if (warning) NoticeTone.Warning else NoticeTone.Info)", "com.yehsung.aingcheck.ui.components.kit.InlineNotice", "com.yehsung.aingcheck.ui.components.kit.NoticeTone"))
 @Composable
-fun BoardNotice(text: String, modifier: Modifier = Modifier, warning: Boolean = true) =
+fun BoardNotice(text: String, modifier: Modifier = Modifier, warning: Boolean = !GamesNoticeTone.isGoodNews(text)) =
     KitInlineNotice(text, modifier, tone = if (warning) NoticeTone.Warning else NoticeTone.Info, mergesText = false)
 
 /** 불러오기 실패 한 줄 + [다시 시도] — 새 키트 대리. [onRetry] 가 null 이면 단추 없이 한 줄만. */

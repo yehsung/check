@@ -406,11 +406,15 @@ internal class BsdRig(val scope: TestScope, val clock: BsdClock, val server: Bsd
     /** (사람, RPC) 가 이 안에 있으면 서버에 닿지 않고 전송 실패(12-08: 다시 켠 앱이 `lost_state` 기권 답을 기다리는 창을 열려고). */
     val offline = mutableSetOf<Pair<String, String>>()
 
+    /** [offline] 과 같되 30초를 기다린 끝에 실패한다(답을 못 받는 연결). */
+    val slowOffline = mutableSetOf<Pair<String, String>>()
+
     fun store(user: String): TankDuelStore {
         val stub = DuelStubServer(scope)
         for (rpc in TankDuelWire.RPC.all + TankDuelWire.doorRPC) {
             stub.respondWith(rpc) { body, _ ->
                 if ((user to rpc) in offline) return@respondWith StubReply.Offline
+                if ((user to rpc) in slowOffline) return@respondWith StubReply.Delayed(30.0, StubReply.Offline)
                 val reply = server.handle(user, rpc, body)?.let { StubReply.Json(it) }
                 val hold = stallFor[user]
                 if (reply != null && hold != null && rpc == TankDuelWire.RPC.report) StubReply.Delayed(hold, reply) else reply

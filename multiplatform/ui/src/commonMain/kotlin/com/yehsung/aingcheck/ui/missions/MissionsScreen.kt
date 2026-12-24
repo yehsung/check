@@ -11,6 +11,9 @@
 // 당겨서 새로 고치기는 **이 화면의 것만** 다시 읽는다(store.refreshMissions — 루트 새로고침이 아니다).
 package com.yehsung.aingcheck.ui.missions
 
+import com.yehsung.aingcheck.core.stores.me.missionsPageDidDisappear
+import com.yehsung.aingcheck.core.stores.me.missionsPageDidAppear
+import androidx.compose.runtime.DisposableEffect
 import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.components.kit.glassEdge
 import com.yehsung.aingcheck.ui.components.kit.SubpageHeader
@@ -234,6 +237,11 @@ fun MeMissionsContent(
     frozenBurstProgress: Float? = null,
 ) {
     val c = AingTheme.colors
+    // 〔판 20〕 '+N' 은 이 화면을 **보는 동안 받은 것만, 한 번만** 움직인다(판정은 스토어 startClaimBurst).
+    DisposableEffect(store) {
+        store.missionsPageDidAppear()
+        onDispose { store.missionsPageDidDisappear() }
+    }
     Column(
         modifier
             .fillMaxWidth()
@@ -243,10 +251,12 @@ fun MeMissionsContent(
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
     ) {
         // 기간 이벤트(크리스마스 근무 미션 → 순록 아잉이 — 판 13)는 맨 위(맥 0.4.0 과 같은 자리). 기간 밖이면 카드째 없다.
-        MeEventMissionsSection(store, reduceMotion, frozenBurstProgress)
-        MeDailyMissionsSection(store, reduceMotion, frozenBurstProgress)
-        MeWeeklyWorkCard(store, reduceMotion, frozenBurstProgress)
-        MeAchievementsSection(store, reduceMotion, frozenBurstProgress)
+        // 〔판 22〕 그 위의 '받을 보상'은 받을 것이 있을 때만 선다 — 받는 단추는 그 칸에만 있다.
+        MeRewardBoxSection(store, reduceMotion, frozenBurstProgress)
+        MeEventMissionsSection(store)
+        MeDailyMissionsSection(store)
+        MeWeeklyWorkCard(store)
+        MeAchievementsSection(store)
         if (store.missionsPageIsEmpty) {
             // 들어온 **뒤** 서버가 기능을 잃거나 세션이 끊길 수 있다 — 아무 말도 없는 흰 화면이 남지 않게 한 줄.
             Text(

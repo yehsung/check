@@ -13,6 +13,7 @@ import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.fetchFeedbackThreads
 import com.yehsung.aingcheck.core.net.sendFeedbackFollowUp
+import com.yehsung.aingcheck.core.session.outlivingTheScreen
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.models.FeedbackFollowUpOutcome
 import com.yehsung.aingcheck.core.wire.models.FeedbackReport
@@ -91,7 +92,9 @@ private fun isMissingThreads(e: Throwable): Boolean = when (e) {
 
 // ---------------------------------------------------------------- 이어 쓰기
 
-suspend fun MeStore.sendFeedbackFollowUp(reportID: String) {
+suspend fun MeStore.sendFeedbackFollowUp(reportID: String) = outlivingTheScreen { sendFeedbackFollowUpToEnd(reportID) }
+
+private suspend fun MeStore.sendFeedbackFollowUpToEnd(reportID: String) {
     if (!canSendFollowUp(reportID)) return
     val k = key(reportID)
     val draft = followUpDraft(k)

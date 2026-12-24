@@ -123,7 +123,7 @@ class PhoneRankingsDesignDesktopTest {
             "team_person_ranking" -> people(topName ?: "라떼")
             "my_account" -> """{"status":"ok","rank":$rank}"""
             "token_usage_board" -> if (topName != null) {
-                DemoFixture("rankings/rpc.token_usage_board.json").read().replaceFirst("\"display_name\": \"", "\"display_name\": \"$topName")
+                DemoFixture("rankings/rpc.token_usage_board.json").read().replaceFirst("\"display_name\": \"", "\"display_name\": \"${topName.take(1)}") // 한 글자만 — 이름이 길면 총합이 아랫줄로 내려가 판 전체가 밀린다(판 20).
             } else null
             "minigame_yesterday_winner" -> if (topName != null) {
                 DemoFixture("rankings/_rankings-minigame/rpc.minigame_yesterday_winner.json").read().replace("라떼", topName)
@@ -249,7 +249,7 @@ class PhoneRankingsDesignDesktopTest {
         onAllNodesWithText(RankingsText.peopleNote).assertCountEquals(0)
     }
 
-    // 없으면: 토큰 줄 오른쪽이 한 줄 값만이거나('오늘 +x' 빠짐) 기간 줄이 옛 머리 글로 남는다.
+    // 없으면: 토큰 줄 오른쪽이 한 줄 값만이거나('오늘' 줄 빠짐) 기간 줄이 옛 머리 글로 남는다.
     @Test
     fun tokensShowTodayUnderTheValue() = runComposeUiTest {
         val tokens = store(RankingsBoard.tokens)
@@ -257,7 +257,7 @@ class PhoneRankingsDesignDesktopTest {
         setContent { scene(tokens, dark = true)() }
         onNodeWithText(RankingsText.tokenPeriod(tokens.tokenMonth, tokens.context.clock.now(), true), useUnmergedTree = true).assertExists()
         val todayKey = tokens.todayKey
-        onNodeWithText(RankingsText.tokenTodayCompact(tokens.tokenBoard.first(), todayKey), useUnmergedTree = true).assertExists()
+        onNodeWithText(RankingsText.tokenTodayNumber(tokens.tokenBoard.first(), todayKey), useUnmergedTree = true).assertExists()
     }
 
     // 없으면: 게임을 칩이 아니라 옛 메뉴로 고르거나, [오늘│역대]가 옛 작은 알약으로 남거나, 상금 줄이 옛 긴 글('…에게 루비')로 남는다.

@@ -4,6 +4,10 @@
 // 읽히는 글(구성)은 같다(#r_HxsSbcUerv2o). 그림이 없으면 벡터로 선다. 서버 그림 폴더(CHECK_YUTTUG_ART_DIR)가 있으면 그 그림으로도 그린다(출시 전 확인 캡처).
 package com.yehsung.aingcheck.ui.games.tug
 
+import com.yehsung.aingcheck.ui.games.duel.DuelLeaveTags
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,8 +77,7 @@ class GamesTugMatchDesktopTest {
         """.trimIndent()
     }
 
-    private fun store(scene: String): TugStore {
-        val rig = BoardGameRig(me = ME)
+    private fun store(scene: String, rig: BoardGameRig = BoardGameRig(me = ME)): TugStore {
         val tug = TugStore(rig.host, rig.scope, rig.clock)
         tug.loopStepSeconds = 3_600.0
         tug.outgoingPollSeconds = 3_600.0
@@ -154,6 +157,28 @@ class GamesTugMatchDesktopTest {
             counts = TEXTS.map { t -> onAllNodesWithText(t, substring = true).fetchSemanticsNodes().size }
         }
         return counts
+    }
+
+    /** 〔판 22〕 [기권]을 확인했는데 서버에 못 닿으면 까닭 한 줄이 떴다가 4초 뒤 걷힌다(전에는 아무 일도 안 일어난 것처럼 보였다). */
+    @Test
+    fun resignThatCannotReachTheServerSaysWhy() = runDesktopComposeUiTest(390, 780) {
+        val rig = BoardGameRig(me = ME)
+        val tug = store("playing", rig)
+        mainClock.autoAdvance = false
+        setContent { AingTheme(dark = true) { GamesTugMatchView(tug, 60, Modifier.fillMaxSize()) } }
+        repeat(4) { mainClock.advanceTimeByFrame() }
+        onNodeWithTag(DuelLeaveTags.RESIGN_FAILED, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(TugTags.RESIGN).performTouchInput { click(center) }
+        repeat(40) { mainClock.advanceTimeByFrame() }
+        onNodeWithText(TugNoticeText.confirmResign, useUnmergedTree = true).performTouchInput { click(center) }
+        mainClock.advanceTimeByFrame()
+        runOnUiThread { rig.testScope.testScheduler.runCurrent() }
+        repeat(4) { mainClock.advanceTimeByFrame() }
+        assertEquals(1, rig.server.count("tug_resign"), "기권이 서버로 안 갔다")
+        onNodeWithTag(DuelLeaveTags.RESIGN_FAILED, useUnmergedTree = true).assertIsDisplayed()
+        assertFalse(tug.match!!.isFinished)
+        mainClock.advanceTimeBy(4_200)
+        onNodeWithTag(DuelLeaveTags.RESIGN_FAILED, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

@@ -2,6 +2,7 @@
 // 한 주에 일할 시간 1~168(그룹 목표 고르개와 같은 모양 · 같은 범위) + [저장] + [내 목표 없애기](`p_hours:null`). 어두운 · 밝은 모드는 색만 다르다(#r_HxsSbcUerv2o).
 package com.yehsung.aingcheck.ui.screens.settingscommon
 
+import com.yehsung.aingcheck.ui.screens.session.LocalDesktopWording
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -118,5 +119,7 @@ fun WeeklyGoalScreen(store: WeeklyGoalStore, modifier: Modifier = Modifier, scro
                 fillsWidth = true,
             )
         }
+        // 〔판 22〕 설정 첫 화면에서 옮겨 온 폰 근무 설명(Windows 는 없다).
+        if (!LocalDesktopWording.current) WorkNotes(Modifier.padding(top = AingDimens.space2))
     }
 }

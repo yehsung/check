@@ -4,6 +4,7 @@
 // 실시간 1초 합치기 · 방 알림 끄기 · 신고 · 차단 · 직접 GET 0 · 로그아웃 비움.
 package com.yehsung.aingcheck.core.stores.teamchat
 
+import kotlinx.coroutines.CompletableDeferred
 import com.yehsung.aingcheck.core.stores.messages.MessagesOlderRowState
 import com.yehsung.aingcheck.core.rules.text.AingSticker
 import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
@@ -51,12 +52,12 @@ class TeamChatStoreTest {
 
     private fun mine(vararg rows: String): Reply = Reply.Json("""{"status":"ok","mode":"group","teams":[${rows.joinToString(",")}],"requests_out":[]}""")
 
-    private fun msg(id: Long, from: String? = OTHER, body: String? = "글 $id", hidden: Boolean = false, photo: String? = null, deleted: Boolean = false): String {
+    private fun msg(id: Long, from: String? = OTHER, body: String? = "글 $id", hidden: Boolean = false, photo: String? = null, deleted: Boolean = false, at: String? = null): String {
         val sender = if (from == null) "null" else
             """{"user_id":"$from","display_name":"가나","avatar_url":null,"character":"fox","status_message":null,"focus_mode":null,"center":null,"badge":null}"""
         val b = if (body == null) "null" else "\"$body\""
         val p = if (photo == null) "null" else """{"path":"$photo","width":640,"height":480}"""
-        return """{"message_id":$id,"from":$sender,"from_deleted":$deleted,"body":$b,"photo":$p,"created_at":"2026-12-01T00:00:0${id % 10}Z","hidden":$hidden}"""
+        return """{"message_id":$id,"from":$sender,"from_deleted":$deleted,"body":$b,"photo":$p,"created_at":"${at ?: "2026-12-01T00:00:0${id % 10}Z"}","hidden":$hidden}"""
     }
 
     private fun page(ids: List<String>, next: Long? = null, status: String = "ok"): Reply =
@@ -313,7 +314,7 @@ class TeamChatStoreTest {
             assertTrue(e.store.send(TEAM_A))
             advanceUntilIdle()
             assertEquals(sentence, e.store.notice, s)
-            assertNull(e.store.pendingSend, "서버가 답했다 — id 버림($s)")
+            assertEquals(emptyList(), e.store.outgoing, "칸으로 돌아온 글이 줄에도 남았다($s)")
             assertEquals("안녕", e.store.draft(TEAM_A), "거절이면 글이 남는다($s)")
             ids += e.body(e.last("team_chat_send"))["p_client_message_id"]!!.jsonPrimitive.content
         }
@@ -322,54 +323,125 @@ class TeamChatStoreTest {
         e.h.assertClean()
     }
 
-    // 없으면: 오프라인 · 5xx · 해석 실패 뒤 다시 보내면 새 id 라 앞 글이 실은 저장됐을 때 두 통이 된다 · 낙관 삽입으로 같은 글이 두 번 보인다.
-    @Test
-    fun ambiguousFailuresKeepTheSameIDAndOkReloadsFirstPage(): Unit = runTest {
-        val replies = ArrayDeque(listOf(Reply.Offline, Reply.serverDown, Reply.Json("not json", 200), Reply.Json("""{"status":"ok","message_id":2}""")))
-        var pageItems = listOf(msg(1))
+    private fun sendIDs(e: Env): List<String> =
+        e.h.server.requests.filter { it.rpcName == "team_chat_send" }.map { e.body(it)["p_client_message_id"]!!.jsonPrimitive.content }
+
+    private fun sendTexts(e: Env): List<String> =
+        e.h.server.requests.filter { it.rpcName == "team_chat_send" }.map { e.body(it)["p_body"]!!.jsonPrimitive.content }
+
+    /** 방 하나 · 차례로 답하는 보내기 · 바꿀 수 있는 최근 쪽. */
+    private suspend fun TestScope.room(replies: ArrayDeque<Reply>, items: () -> List<String> = { listOf(msg(1)) }): Env {
         val e = make(route = { r ->
             when (r.rpcName) {
                 "team_chat_send" -> replies.removeFirst()
-                "team_chat_page" -> page(pageItems)
+                "team_chat_page" -> page(items())
                 "team_chat_mark_read" -> ok()
+                "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[]}""")
                 else -> null
             }
         })
         e.store.open(TEAM_A)
         advanceUntilIdle()
+        return e
+    }
+
+    // 〔판 20 · 대표 #d_slXtli4QPfdV〕 없으면: 답이 오기 전에 친 글이 지워지거나 · 답을 못 받은 글이 사라지거나 · 다시 보낼 때 새 id 라 두 통이 된다.
+    @Test
+    fun anUnansweredTextStaysWithResendAndTheSameID(): Unit = runTest {
+        var pageItems = listOf(msg(1))
+        val e = room(ArrayDeque(listOf(Reply.Offline, Reply.serverDown, Reply.Offline, Reply.Offline, Reply.Json("""{"status":"ok","message_id":2}"""))), { pageItems })
         val pagesBefore = e.count("team_chat_page")
         e.store.setDraft("  모호해  ", TEAM_A)
-        repeat(3) {
-            assertTrue(e.store.send(TEAM_A))
-            advanceUntilIdle()
-            assertEquals(TeamChatText.connection, e.store.notice)
-            assertEquals("c0000000-0000-4000-8000-000000000001", e.store.pendingSend?.clientMessageID, "결과 모름 — 같은 id 를 쥔다")
-            assertEquals(listOf(1L), e.store.messages.map { it.messageId }, "낙관 삽입 없음")
-        }
-        pageItems = listOf(msg(2, from = me, body = "모호해"), msg(1))
+        assertTrue(e.store.send(TEAM_A))
+        assertEquals("", e.store.draft(TEAM_A), "누른 그 자리에서 칸이 빈다")
+        assertEquals(listOf("모호해"), e.store.outgoing.map { it.body }, "1:1 과 같은 정규화(앞뒤 공백)")
+        assertEquals(TeamChatOutgoing.State.Queued, e.store.rows(TEAM_A).last().outgoing, "'보내는 중' 줄이 끝에 선다")
+        e.store.setDraft("이어 친 글", TEAM_A)
+        advanceUntilIdle()
+        assertEquals(2, sendIDs(e).size, "답을 못 받으면 한 번 더")
+        assertTrue(e.store.rows(TEAM_A).last().sendFailed)
+        assertNull(e.store.notice, "느낌표 줄이 말한다 — 문구를 겹쳐 세우지 않는다")
+        assertEquals("이어 친 글", e.store.draft(TEAM_A), "치던 글을 건드렸다")
+        // 방을 나갔다 와도 남는다 · 똑같이 다시 치면 그 줄이 다시 나간다.
+        e.store.close(TEAM_A)
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertTrue(e.store.rows(TEAM_A).last().sendFailed, "방을 나갔다 오니 못 보낸 글이 사라졌다")
+        assertEquals("이어 친 글", e.store.draft(TEAM_A))
+        e.store.setDraft("모호해", TEAM_A)
         assertTrue(e.store.send(TEAM_A))
         advanceUntilIdle()
-        val sends = e.h.server.requests.filter { it.rpcName == "team_chat_send" }.map { e.body(it) }
-        assertEquals(4, sends.size)
-        assertEquals(1, sends.map { it["p_client_message_id"]!!.jsonPrimitive.content }.toSet().size, "네 번 모두 같은 id")
-        assertEquals("모호해", sends.last()["p_body"]!!.jsonPrimitive.content, "1:1 과 같은 정규화(앞뒤 공백)")
-        assertNull(e.store.pendingSend)
-        assertEquals("", e.store.draft(TEAM_A), "ok 뒤에만 비운다")
-        assertEquals(pagesBefore + 1, e.count("team_chat_page"), "ok 뒤 첫 쪽 다시")
-        assertEquals(listOf(1L, 2L), e.store.messages.map { it.messageId })
-        assertTrue(e.store.messages.last().from?.userId == me)
-        assertEquals(1, e.store.sentCount)
-        // 4xx(서버가 답함)는 id 를 버린다 → 다음은 새 id.
-        replies.addAll(listOf(Reply.Json("""{"message":"bad"}""", 400), Reply.Json("""{"status":"ok","message_id":3}""")))
-        e.store.setDraft("다음", TEAM_A)
-        e.store.send(TEAM_A)
+        assertEquals(1, e.store.outgoing.size, "똑같이 다시 친 글이 두 줄이 됐다")
+        pageItems = listOf(msg(2, from = me, body = "모호해"), msg(1))
+        assertTrue(e.store.resendFailed(e.store.outgoing.single().localID))
         advanceUntilIdle()
-        assertNull(e.store.pendingSend, "4xx = 답을 받음")
-        e.store.send(TEAM_A)
-        advanceUntilIdle()
-        val tail = e.h.server.requests.filter { it.rpcName == "team_chat_send" }.takeLast(2).map { e.body(it)["p_client_message_id"]!!.jsonPrimitive.content }
-        assertNotEquals(tail[0], tail[1])
+        assertEquals(1, sendIDs(e).toSet().size, "다섯 번 모두 같은 id")
+        assertEquals(emptyList(), e.store.outgoing)
+        assertEquals(listOf(1L, 2L), e.store.rows(TEAM_A).map { it.messageID }, "한 줄만 남는다")
+        assertEquals(pagesBefore + 2, e.count("team_chat_page"), "다시 열 때 · ok 뒤 첫 쪽 다시")
         e.h.assertClean()
+    }
+
+    // 없으면: 앞 글의 답을 기다리는 동안 다음 글을 못 보내거나 · 두 글이 나란히 나가 차례가 뒤집힌다.
+    @Test
+    fun rapidSendsGoOutOneByOneInOrder(): Unit = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val e = room(ArrayDeque(listOf(Reply.Gate(gate, Reply.Json("""{"status":"ok","message_id":2}""")), Reply.Json("""{"status":"ok","message_id":3}"""), Reply.Json("""{"status":"ok","message_id":4}"""))))
+        for (text in listOf("하나", "둘", "셋")) {
+            e.store.setDraft(text, TEAM_A)
+            assertTrue(e.store.send(TEAM_A), text)
+        }
+        runCurrent()
+        assertEquals(listOf("하나"), sendTexts(e))
+        assertEquals(listOf("하나", "둘", "셋"), e.store.rows(TEAM_A).drop(1).map { it.body })
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("하나", "둘", "셋"), sendTexts(e))
+        assertEquals(3, sendIDs(e).toSet().size)
+        assertFalse(e.store.isSending)
+        e.h.assertClean()
+    }
+
+    // 없으면: 답만 잃고 실은 들어간 글이 두 줄로 보이거나 · 반대로 앞서 보낸 같은 글과 짝지어 못 보낸 글이 조용히 사라진다.
+    @Test
+    fun aLandedTextLeavesOneRowButAnEarlierTwinDoesNotSwallowIt(): Unit = runTest {
+        var pageItems = listOf(msg(1))
+        val e = room(ArrayDeque(listOf(Reply.Json("""{"status":"ok","message_id":2}"""), Reply.Offline, Reply.Offline)), { pageItems })
+        // 쪽의 시각을 하네스 시계(2026-09-17 14:05 KST)에 맞춘다(짝짓기는 10분 안만 본다).
+        fun mine(id: Long) = msg(id, from = me, body = "ㅋㅋ", at = "2026-09-17T05:05:00Z")
+        e.store.setDraft("ㅋㅋ", TEAM_A)
+        pageItems = listOf(mine(2), msg(1))
+        e.store.send(TEAM_A)
+        e.store.setDraft("ㅋㅋ", TEAM_A)
+        e.store.send(TEAM_A)
+        advanceUntilIdle()
+        e.store.close(TEAM_A)
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(listOf(false, false, true), e.store.rows(TEAM_A).map { it.sendFailed }, "앞서 보낸 같은 글이 못 보낸 글을 삼켰다")
+        pageItems = listOf(mine(3), mine(2), msg(1))
+        e.store.loadLatest(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2L, 3L), e.store.rows(TEAM_A).map { it.messageID }, "실은 들어간 글이 두 줄이다")
+        assertEquals(emptyList(), e.store.outgoing)
+    }
+
+    // 없으면: 치는 중에 앞 글이 거절되면 치던 글이 덮이거나 앞 글이 사라진다 · 지운 글의 까닭이 남는다.
+    @Test
+    fun aRefusalWhileTypingKeepsBothTexts(): Unit = runTest {
+        val e = room(ArrayDeque(listOf(Reply.Json("""{"status":"flood"}"""))))
+        e.store.setDraft("앞 글", TEAM_A)
+        e.store.send(TEAM_A)
+        e.store.setDraft("치는 중", TEAM_A)
+        advanceUntilIdle()
+        assertEquals("치는 중", e.store.draft(TEAM_A))
+        val row = e.store.rows(TEAM_A).last()
+        assertTrue(row.sendFailed && row.body == "앞 글")
+        assertEquals("너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요", e.store.notice)
+        assertFalse(row.canReport || row.canBlock || row.canReact)
+        e.store.discardFailed(row.messageID)
+        assertEquals(listOf(1L), e.store.rows(TEAM_A).map { it.messageID })
+        assertNull(e.store.notice)
     }
 
     // 없으면: 200자를 넘는 글을 잘라 보내거나(사람이 쓴 글이 사라짐) · 그대로 서버에 보내 too_long 을 받는다.
@@ -927,8 +999,8 @@ class TeamChatStoreTest {
     // 〔다음 판 · 아잉이 이모티콘 #d_BsLT4asPOLPq〕 없으면: 이모티콘이 1:1 과 다른 글자로 나가거나 · 쓰던 초안이 지워지거나 · 보내는 중에 두 번 나가거나 ·
     // 결과를 모르는 실패 뒤 새 id 로 다시 보내 두 통이 된다.
     @Test
-    fun stickerSendsTokenKeepsDraftAndReusesAmbiguousID(): Unit = runTest {
-        val replies = ArrayDeque(listOf(Reply.Offline, Reply.Json("""{"status":"ok","message_id":2}""")))
+    fun stickerSendsTokenKeepsDraftAndStaysWhenUnanswered(): Unit = runTest {
+        val replies = ArrayDeque(listOf(Reply.Offline, Reply.Offline, Reply.Json("""{"status":"ok","message_id":2}""")))
         val e = make(route = { r ->
             when (r.rpcName) {
                 "team_chat_send" -> replies.removeFirst()
@@ -946,15 +1018,13 @@ class TeamChatStoreTest {
         assertFalse(e.store.canSendSticker(TEAM_A), "보내는 중")
         assertFalse(e.store.sendSticker(AingSticker.heart, TEAM_A), "보내는 중엔 요청 없이 거짓")
         advanceUntilIdle()
-        assertEquals(TeamChatText.connection, e.store.notice)
-        assertTrue(e.store.sendSticker(AingSticker.joy, TEAM_A))
+        assertTrue(e.store.resendFailed(e.store.outgoing.single().localID), "보내지 못한 이모티콘이 사라졌다")
         advanceUntilIdle()
         val sends = e.h.server.requests.filter { it.rpcName == "team_chat_send" }.map { e.body(it) }
-        assertEquals(listOf("[아잉:기쁨]", "[아잉:기쁨]"), sends.map { it["p_body"]!!.jsonPrimitive.content }, "1:1 과 같은 토큰 글자")
+        assertEquals(List(3) { "[아잉:기쁨]" }, sends.map { it["p_body"]!!.jsonPrimitive.content }, "1:1 과 같은 토큰 글자")
         assertEquals(1, sends.map { it["p_client_message_id"]!!.jsonPrimitive.content }.toSet().size, "결과 모를 실패 뒤 같은 이모티콘 = 같은 id")
         assertEquals("쓰던 글", e.store.draft(TEAM_A), "입력칸 초안은 그대로")
-        assertEquals(0, e.store.sentCount, "글 입력칸 비우기 신호를 건드리지 않는다")
-        assertNull(e.store.pendingSend)
+        assertEquals(emptyList(), e.store.outgoing)
         assertNull(e.store.notice)
         e.h.assertClean()
     }

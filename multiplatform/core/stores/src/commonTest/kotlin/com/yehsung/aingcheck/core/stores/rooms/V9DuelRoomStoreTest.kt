@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -29,9 +30,12 @@ import kotlin.test.assertTrue
 private class Script : DuelRoomServing {
     val replies = HashMap<String, ArrayDeque<DuelRoomsResponse>>()
     val calls = mutableListOf<DuelRoomCall>()
+    /** 이 RPC 의 답을 잡아 두는 문(요청은 이미 서버에 닿았다). */
+    val gates = HashMap<String, kotlinx.coroutines.CompletableDeferred<Unit>>()
     fun on(rpc: String, vararg responses: DuelRoomsResponse) { replies.getOrPut(rpc) { ArrayDeque() }.addAll(responses) }
     override suspend fun call(call: DuelRoomCall): DuelRoomsResponse {
         calls += call
+        gates[call.rpcName]?.await()
         val list = replies[call.rpcName]
         val first = list?.firstOrNull() ?: throw kotlinx.coroutines.CancellationException("대본 없음")
         if (list.size > 1) list.removeFirst()
@@ -181,5 +185,52 @@ class V9DuelRoomStoreTest {
         assertEquals(DuelRoomGame.reversi, joined.single().first)
         assertTrue(store2.rooms(DuelRoomGame.reversi).isEmpty())
         assertNull(store2.notice)
+    }
+
+    // 〔판 20 · 전체 점검 12-23〕 방 들어가기를 누르고 바로 다른 탭으로 간다(화면 범위가 거둬진다): 답이 오면 판을 게임에 넘기고, 다시 눌러도 요청은 하나.
+    @Test
+    fun leavingTheLobbyDoesNotLoseAJoin() = runTest {
+        val script = Script()
+        script.on("duel_rooms_list", fixture("list__ok"))
+        script.on("duel_room_join", fixture("join__ok"))
+        val store = store(script)
+        val joined = mutableListOf<Pair<DuelRoomGame, String>>()
+        store.onJoined = { g, id -> joined += g to id }
+        store.refresh(DuelRoomGame.reversi)
+        val room = store.rooms(DuelRoomGame.reversi).first()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        script.gates["duel_room_join"] = gate
+        val pressed = backgroundScope.launch { store.join(room) }
+        runCurrent()
+        pressed.cancel()
+        runCurrent()
+        assertTrue(store.isBusy, "떠나도 왕복은 돈다")
+        store.join(room)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(1, script.count("duel_room_join"), "두 번 들어가지 않는다")
+        assertEquals(1, joined.size, "서버가 세운 판을 게임에 넘긴다")
+        assertFalse(store.isBusy)
+    }
+
+    // 방 만들기도 같다: 떠난 뒤 답이 와도 내 방으로 받고(숨을 쉰다), 방은 하나만 연다.
+    @Test
+    fun leavingTheLobbyDoesNotLoseMyNewRoom() = runTest {
+        val script = Script()
+        script.on("duel_room_open", fixture("open__ok"))
+        script.on("duel_room_ping", fixture("open__ok"))
+        val store = store(script)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        script.gates["duel_room_open"] = gate
+        val pressed = backgroundScope.launch { store.open(DuelRoomGame.gomoku, 5) }
+        runCurrent()
+        pressed.cancel()
+        runCurrent()
+        store.open(DuelRoomGame.gomoku, 5)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(1, script.count("duel_room_open"))
+        assertNotNull(store.myRoom, "연 방을 안다")
+        store.reset()
     }
 }

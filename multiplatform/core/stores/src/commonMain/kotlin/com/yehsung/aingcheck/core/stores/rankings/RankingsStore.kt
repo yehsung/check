@@ -26,6 +26,7 @@ import com.yehsung.aingcheck.core.rules.text.GroupReportRules
 import com.yehsung.aingcheck.core.rules.text.GroupReportTarget
 import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.session.context.SessionContext
+import com.yehsung.aingcheck.core.session.outlivingTheScreen
 import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
 import com.yehsung.aingcheck.core.stores.groups.GroupListText
 import com.yehsung.aingcheck.core.stores.minigame.miniGameServiceErrorFacts
@@ -508,7 +509,9 @@ class RankingsStore(
     val showsOptInCard: Boolean get() = needsOptIn(board)
 
     /** 켜기 안내 [켜기] — `set_rank_visibility(board, 'global', true)` 뒤 그 판을 다시 읽는다. */
-    suspend fun optInGlobal() {
+    suspend fun optInGlobal() = outlivingTheScreen { optInGlobalToEnd() }
+
+    private suspend fun optInGlobalToEnd() {
         val target = board
         val kind = boardKind(target) ?: return
         // 켜는 동안 '빈 표' 문구가 번쩍이지 않게 그 판을 '불러오는 중'으로 둔다(실패면 되돌린다).

@@ -8,6 +8,7 @@ package com.yehsung.aingcheck.android.screens.games.yut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import com.yehsung.aingcheck.android.screens.games.minigame.rememberReduceMotion
 import com.yehsung.aingcheck.core.stores.games.GamesStore
 import com.yehsung.aingcheck.ui.games.yut.GamesYutScreen
 
@@ -25,5 +26,8 @@ fun YutRoute(
         LaunchedEffect(Unit) { onBack() }
         return
     }
+    // '애니메이션 삭제' — 윷이 나는 구간을 건너뛰고 결과만 읽게 한다(재생기가 읽을 시간은 남긴다).
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(yut, reduceMotion) { yut.setReducesMotion(reduceMotion) }
     GamesYutScreen(store = store, yut = yut, myUserID = myUserID, modifier = modifier, onBack = onBack, art = art)
 }

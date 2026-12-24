@@ -68,6 +68,7 @@ import com.yehsung.aingcheck.ui.components.kit.InsetGroup
 import com.yehsung.aingcheck.ui.components.kit.LoadFailureRow
 import com.yehsung.aingcheck.ui.components.kit.LoadingRow
 import com.yehsung.aingcheck.ui.components.kit.ProgressBar
+import com.yehsung.aingcheck.ui.components.kit.RankList
 import com.yehsung.aingcheck.ui.components.kit.RankRow
 import com.yehsung.aingcheck.ui.components.kit.RankRowDefaults
 import com.yehsung.aingcheck.ui.components.kit.RankStatus
@@ -437,7 +438,7 @@ private fun GroupRanking(
                 GroupHomeText.rankingEmpty, style = AingType.type15.copy(fontWeight = FontWeight.Medium), color = colors.label2,
                 modifier = Modifier.fillMaxWidth().padding(AingDimens.cardPadding),
             )
-            else -> lines.forEachIndexed { i, line ->
+            else -> RankList(lines.mapNotNull { it.rank }.maxOrNull()) { lines.forEachIndexed { i, line ->
                 val row = line.row
                 val next = lines.getOrNull(i + 1)
                 // 내 줄 위아래 구분선은 숨긴다(css:191).
@@ -478,7 +479,7 @@ private fun GroupRanking(
                     onClick = opener(line),
                     onClickLabel = PersonProfileText.openHint,
                 )
-            }
+            } }
         }
     }
 }

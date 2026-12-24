@@ -9,6 +9,17 @@
 // 신고 · 차단 메뉴(⋯)는 없다 — 서버 신고 판 확인이 언덕 1:1 을 아직 모른다(계약 §11 범위 밖). 맥 판 화면도 없다.
 package com.yehsung.aingcheck.ui.games.hillduel
 
+import com.yehsung.aingcheck.ui.components.kit.AingButton
+import com.yehsung.aingcheck.ui.components.kit.ButtonSize
+import com.yehsung.aingcheck.ui.components.kit.ButtonKind
+import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.games.rememberRematchUnlocked
+import com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff
+import com.yehsung.aingcheck.ui.games.GamesRematchTags
+import com.yehsung.aingcheck.core.stores.games.requestRematch
+import com.yehsung.aingcheck.core.stores.games.DuelRematchRules
+import com.yehsung.aingcheck.core.stores.games.rematching
+import com.yehsung.aingcheck.ui.components.kit.rankTextScale
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -426,7 +437,7 @@ private fun HillDuelRankingSection(duel: HillDuelStore, myUserID: String?) {
                 GroupRow(dividerInset = if (index == rows.size - 1) null else AingDimens.cardPadding, minHeight = 48.dp, isHighlighted = id.isNotEmpty() && id.lowercase() == myUserID?.lowercase()) {
                     Text(
                         "${entry.rank ?: index + 1}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM),
-                        color = colors.label, modifier = Modifier.width(28.dp), textAlign = TextAlign.Center,
+                        color = colors.label, modifier = Modifier.width(28.dp * rankTextScale().coerceAtLeast(1f)), textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
                     )
                     PersonAvatar(name, id.ifEmpty { name }, 28.dp, url = entry.avatarUrl, characterHint = entry.character)
                     PersonName(name, Modifier.weight(1f))
@@ -883,7 +894,20 @@ private fun HillDuelResultLayer(duel: HillDuelStore, shot: HillDuelSnapshot, gam
             // 머리 글 없이 카드만(카드 제목이 '…님의 신청' — H1 아이폰 글) — 로비의 받은 신청 카드 그대로(사진 · 판돈 · 남은 초 · [거절] [수락]).
             InsetGroup(Modifier.testTag(HillDuelTags.REMATCH)) { HillDuelInviteCard(games, duel, rematch) }
         }
+        if (games != null) HillDuelRematchButton(duel, isBlocked = games.hillDuelEntryBlock != null)
     }
+}
+
+/** 〔판 22 · 대표 #d_TmoiTK7DxlUL〕 [다시 신청] — [로비로]는 결과 카드 안에 이미 있다. */
+@Composable
+private fun HillDuelRematchButton(duel: HillDuelStore, isBlocked: Boolean) {
+    val again = remember(duel) { duel.rematching() }
+    val offer = again.rematchOffer ?: return
+    if (LocalGamesNewRoundsOff.current) return
+    AingButton(
+        DuelRematchRules.title(offer.stake), { again.scope.launch { again.requestRematch() } }, Modifier.testTag(GamesRematchTags.AGAIN), kind = ButtonKind.Primary,
+        size = ButtonSize.Lg, fillsWidth = true, enabled = rememberRematchUnlocked(again) && !isBlocked && !again.isRematchBusy, icon = AppIcon.Refresh, maxLines = 1,
+    )
 }
 
 /** 결과 카드(판 화면 위 — 불투명). [density] 는 [HillDuelResultLayer] 가 판 화면 키에 맞춰 고른다. */

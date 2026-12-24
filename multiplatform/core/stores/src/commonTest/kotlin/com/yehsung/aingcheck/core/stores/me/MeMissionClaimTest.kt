@@ -70,6 +70,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         runCurrent()
         assertEquals(120L, h.ruby.rubyBalance)
@@ -111,6 +112,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         runCurrent()
         h.store.launch { h.store.loadShop() } // 받기 **전**에 떠난 상점 조회(잔량 120)
@@ -134,6 +136,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.refreshWeeklyWorkIfStale()
         runCurrent()
         // 조회가 떠 있는 사이 다른 갈래(뽑기 −50 등)가 미러에 썼다 — 값이 마침 같아도(ABA) 횟수로 가른다.
@@ -161,6 +164,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.refreshWeeklyWorkIfStale()
         runCurrent()
         assertTrue(h.store.canClaimWeeklyWork)
@@ -197,6 +201,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         runCurrent()
         h.store.claimAchievement("todo3") // 늦게 답한다
@@ -228,6 +233,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.refreshMissions()
         advanceUntilIdle()
         assertFalse(h.store.showsMissionsRow, "둘 다 없는 서버엔 [미션] 줄이 없다(빈 줄만 남지 않게)")
@@ -258,6 +264,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         advanceUntilIdle()
         assertEquals(2, h.store.dailyMissionClaimableCount)
@@ -303,6 +310,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         runCurrent()
         assertEquals(listOf("daily_timing_bar", "daily_gomoku"), h.store.dailyMissionRows!!.filter { it.row.isClaimable }.map { it.key })
@@ -344,6 +352,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         runCurrent()
 
@@ -390,6 +399,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         runCurrent()
 
@@ -428,6 +438,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         advanceUntilIdle()
         assertEquals(2, h.store.dailyMissionClaimableCount)
@@ -450,6 +461,7 @@ class MeMissionClaimTest {
         val lagging = edit(status) { it["server_now_ms"] = JsonPrimitive(1789621500000L - 2 * 3_600_000) }
         val h = MeHarness(this) { r -> if (r.rpcName == "achievements_status") MeReply.Json(lagging) else null }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         advanceUntilIdle()
         advanceTimeBy(10L * 3_600_000 + 60_000) // 폰 시각 00:06(다음 날) · 서버 추정 22:06
@@ -468,6 +480,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         runCurrent()
         h.store.refreshAchievementsAfterGameResult("flappy") // 오늘 이미 채웠다
@@ -491,6 +504,7 @@ class MeMissionClaimTest {
         val noDaily = edit(status) { it.remove("daily") }
         val h = MeHarness(this) { r -> if (r.rpcName == "achievements_status") MeReply.Json(noDaily) else null }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         advanceUntilIdle()
         assertIs<MeAchievementSection.Loaded>(h.store.achievementSection)
@@ -510,6 +524,7 @@ class MeMissionClaimTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         advanceUntilIdle()
         h.store.claimAllDailyMissions()
@@ -534,10 +549,66 @@ class MeMissionClaimTest {
         }
         val h = MeHarness(this) { r -> if (r.rpcName == "achievements_status") MeReply.Json(withCrossy) else null }
         h.signIn()
+        h.store.missionsPageDidAppear() // [받기]는 미션 화면에만 있다
         h.store.launch { h.store.loadAchievements() }
         advanceUntilIdle()
         val crossy = h.store.dailyMissionRows!!.firstOrNull { it.game == "crossy" }
         assertNotNull(crossy, "서버가 주면 그대로 선다(Swift 폰도 거르지 않는다)")
         assertEquals("figure.walk", MeDailyMissionRowContent.make(crossy).icon)
+    }
+
+    /** 〔판 20 · 대표 12-23〕 연출은 미션 화면을 **보는 동안 받은 것만**. 누른 뒤 나갔거나, 나갔다 다시 들어온 뒤에 온 답은 루비만 옮긴다. */
+    @Test
+    fun aClaimAnsweredAfterLeavingThePageMovesTheRubyWithoutPlaying() = runTest {
+        for (comesBack in listOf(false, true)) {
+            val gate = CompletableDeferred<Unit>()
+            val h = MeHarness(this) { r ->
+                when (r.rpcName) {
+                    "achievements_status" -> MeReply.Json(status)
+                    "daily_mission_claim" -> MeReply.Gate(gate, MeReply.Json(dailyGomoku))
+                    "shop_state" -> MeReply.Json(shop(200))
+                    else -> null
+                }
+            }
+            h.signIn()
+            h.store.launch { h.store.loadAchievements() }
+            runCurrent()
+            h.store.missionsPageDidAppear()
+            h.store.claimDailyMission("daily_gomoku")
+            runCurrent()
+            h.store.missionsPageDidDisappear()
+            if (comesBack) h.store.missionsPageDidAppear()
+            gate.complete(Unit)
+            runCurrent()
+            assertTrue(h.store.dailyMissionRows!!.first { it.key == "daily_gomoku" }.row.claimed, "받은 줄이 됐다")
+            assertEquals(0, h.store.missionClaimBurstSerial, "떠난 뒤 온 답이 연출 · 진동을 세웠다(다시 들어옴 $comesBack)")
+            assertTrue(h.store.missionClaimBursts.isEmpty())
+            h.assertClean()
+        }
+    }
+
+    /** 보던 연출은 화면을 떠나면 끝이고, 끝까지 보인 것도 걷힌다. */
+    @Test
+    fun aPlayedOrAbandonedBurstIsGone() = runTest {
+        for (leaves in listOf(false, true)) {
+            val h = MeHarness(this) { r ->
+                when (r.rpcName) {
+                    "achievements_status" -> MeReply.Json(status)
+                    "daily_mission_claim" -> MeReply.Json(dailyGomoku)
+                    "shop_state" -> MeReply.Json(shop(200))
+                    else -> null
+                }
+            }
+            h.signIn()
+            h.store.launch { h.store.loadAchievements() }
+            runCurrent()
+            h.store.missionsPageDidAppear()
+            h.store.claimDailyMission("daily_gomoku")
+            runCurrent()
+            val burst = assertNotNull(h.store.dailyClaimBurst("daily_gomoku"))
+            if (leaves) h.store.missionsPageDidDisappear() else h.store.claimBurstDidEnd(burst.serial)
+            assertTrue(h.store.missionClaimBursts.isEmpty())
+            h.assertClean()
+        }
     }
 }

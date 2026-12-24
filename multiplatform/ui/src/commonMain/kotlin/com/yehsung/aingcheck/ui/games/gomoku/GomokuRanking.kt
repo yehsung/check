@@ -200,6 +200,6 @@ internal fun RankBadge(rank: Long) {
         else -> colors.fill to colors.label2
     }
     Box(Modifier.size(24.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
-        Text("$rank", style = BoardText.digits(BoardText.caption()).copy(fontWeight = FontWeight.Bold), color = ink, maxLines = 1)
+        Text("$rank", style = BoardText.digits(BoardText.caption()).copy(fontWeight = FontWeight.Bold), color = ink, maxLines = 1, softWrap = false)
     }
 }

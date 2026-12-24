@@ -60,6 +60,8 @@ object ShellTouchLauncher {
         kit.tapTag(SessionTags.EMAIL)
         Thread.sleep(500)
         kit.type("me@stub.invalid")
+        // 아주 작은 화면(360×640)에서는 키보드가 비밀번호 칸을 덮는다 — 사람처럼 키보드를 내리고 누른다.
+        kit.hideKeyboardIfShown()
         kit.tapTag(SessionTags.PASSWORD)
         Thread.sleep(500)
         kit.type("pw-123456")

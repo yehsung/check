@@ -136,7 +136,7 @@ class DeviceStubServer(
     fun respond(call: StubCall): Pair<Int, String> = extra?.invoke(call) ?: when {
         call.path == "/auth/v1/token" -> 200 to """{"access_token":"${jwt(StubPeople.ME)}","refresh_token":"r1","user":{"id":"${StubPeople.ME}"}}"""
         call.path == "/rest/v1/memberships" -> 200 to """[{"team_id":"d0000000-0000-4000-8000-000000007ea1","role":"member","teams":{"name":"아잉 데모팀","weekly_goal_hours":40}}]"""
-        call.rpc == "client_release" -> 200 to """{"status":"ok","platform":"android","min_build":1,"latest_build":1}"""
+        call.rpc == "client_release" -> 200 to """{"status":"ok","platform":"android","min_build":1,"latest_build":1,"features":{"social_login":false}}"""
         call.rpc == "register_device_fcm" || call.rpc == "register_device" -> 200 to """{"status":"ok","device_id":"dev-1"}"""
         call.rpc == "message_history_with_pokes" -> 200 to history()
         call.rpc == "message_unread_summary" ->

@@ -957,7 +957,7 @@ class GamesStore(val context: GamesContext) {
     val hasLiveYutMatch: Boolean
         get() {
             val yut = context.yut ?: return false
-            if (yut.hasLiveMatch || yut.shownRoom != null) return true
+            if (yut.hasLiveMatch || yut.shownRoom != null || yut.matchToReturn != null) return true
             val me = yut.lobby?.me ?: return false
             return me.activeMatchId != null || me.room != null
         }

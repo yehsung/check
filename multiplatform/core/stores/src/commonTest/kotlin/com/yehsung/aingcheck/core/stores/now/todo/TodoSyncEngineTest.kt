@@ -44,6 +44,15 @@ class TodoSyncEngineTest {
         return Rig(files, list, transport, scheduler, sync)
     }
 
+    /** 〔판 20〕 할 일 칸의 잠금은 이 값을 따라 풀린다 — 화면이 지켜볼 수 있는 값이어야 한다. */
+    @Test
+    fun screensCanObserveTheAccountTheListBelongsTo() = runTest {
+        val r = rig(RecordingTransport.of(TodoServerModel(base)))
+        val reads = mutableListOf<Any>()
+        androidx.compose.runtime.snapshots.Snapshot.observe(readObserver = { reads += it }) { r.sync.userID }
+        assertEquals(1, reads.size, "userID 를 읽어도 화면이 다시 그려질 줄 모른다")
+    }
+
     @Test
     fun debouncesEditsToOneRequestAfterTheLastPlusOnePointFive() = runTest {
         val server = TodoServerModel(base)

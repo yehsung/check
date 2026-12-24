@@ -315,6 +315,8 @@ private fun ConversationScreenContent(
                 },
                 formatting = formatting,
                 modifier = Modifier.widthIn(max = READABLE_WIDTH),
+                onResend = { store.resendFailed(it) },
+                onDiscard = { store.discardFailed(it) },
                 // 지난 대화(메시지 30일 보관). 〔다음 판 12-05〕 단추 없이 위 끝에 가까워지면 저절로 부른다(실패만 눌러서 다시).
                 expiryText = store.expiryNotice,
                 olderRow = store.olderRowState(peerID),
@@ -736,6 +738,9 @@ private fun ConversationList(
     onReportMessage: (MessageEntry) -> Unit,
     formatting: Boolean = false,
     modifier: Modifier = Modifier,
+    /** 〔판 20〕 보내지 못한 줄의 [다시 보내기] · [지우기](자리 말풍선 id). */
+    onResend: (String) -> Unit = {},
+    onDiscard: (String) -> Unit = {},
     expiryText: String = MessageNoticeText.expiry,
     olderRow: MessagesOlderRowState? = null,
     onOlder: () -> Unit = {},
@@ -817,7 +822,8 @@ private fun ConversationList(
                         onJump = jumpTo,
                         highlighted = highlightedID == item.line.entry.id,
                     )
-                    is MessagesConversationItem.pending -> PendingBubbleRow(item.item, stickerArt, formatting)
+                    is MessagesConversationItem.pending -> PendingBubbleRow(item.item, stickerArt, formatting,
+                        onResend = { onResend(item.item.id) }, onDiscard = { onDiscard(item.item.id) })
                 }
             }
             // 〔다음 판 12-05〕 말 아닌 줄(빈 대화 · 차단 안내 · 위 끝 줄 · 보관 안내)에는 키를 주지 않는다 — 키가 있으면 목록이 그 줄을 자리 기준으로
@@ -1366,28 +1372,71 @@ internal fun SelectableBubbleText(
 
 /**
  * 보내는 중(또는 서버가 받았지만 이력이 아직 안 들고 온) 내 말풍선. 판정은 말풍선 행과 **같은 한 함수**다.
- * 서식 켠 조립(폰)이면 글 말풍선은 같은 고르기 칸이다(판 7 — [신고] 없음 · 링크 누름은 판 7 전처럼 없음).
+ * 〔판 20〕 보내지 못했으면 옅지 않은 말풍선 앞에 느낌표 · [다시 보내기] · 길게 눌러 [복사] · [지우기](덮개가 있는 폰만). 보내는 중은 예전처럼 고르기 칸이다.
  */
 @Composable
-private fun PendingBubbleRow(item: MessagesPendingOutgoing, stickerArt: StickerArtState, formatting: Boolean = false) {
-    val sending = item.state == MessagesPendingOutgoing.State.sending
+private fun PendingBubbleRow(
+    item: MessagesPendingOutgoing,
+    stickerArt: StickerArtState,
+    formatting: Boolean = false,
+    onResend: () -> Unit = {},
+    onDiscard: () -> Unit = {},
+) {
+    val failed = item.state == MessagesPendingOutgoing.State.failed
+    val sending = item.state == MessagesPendingOutgoing.State.sending || item.state == MessagesPendingOutgoing.State.queued
     // 줄 라벨은 서식 기호를 벗겨 읽는다(판 7 · 위 말풍선 줄 라벨과 같은 함수 — 꺼져 있으면 예전 글자).
     val spoken = if (formatting) ChatMarkdown.plainPreview(item.body) else AingStickerText.preview(item.body)
-    val label = "나: " + (item.replyTo?.let { ChatReplyText.spoken(it) + ", " } ?: "") + "$spoken, " + if (sending) ConversationText.sending else ConversationText.sent
+    val state = if (failed) ChatSendFailedText.failed else if (sending) ConversationText.sending else ConversationText.sent
+    val label = "나: " + (item.replyTo?.let { ChatReplyText.spoken(it) + ", " } ?: "") + "$spoken, $state"
+    val clipboard = LocalClipboardManager.current
+    val copy = { clipboard.setText(AnnotatedString(item.body)) }
+    val press = LocalChatPress.current
+    val bounds = remember(item.id) { ChatPressBounds() }
+    val isSticker = StickerArt.drawable(item.body, stickerArt) != null || StickerArt.isPendingArt(item.body, stickerArt)
+    val openPress: (() -> Unit)? = if (!failed || press == null) null else ({
+        press.open(
+            ChatPressTarget(
+                key = item.id, bounds = bounds.rect, isMine = true, timeLine = ChatSendFailedText.failed, owner = item.id, reactionMine = null, onReact = null,
+                items = listOf(
+                    ChatPressItem(ConversationText.copy, "doc.on.doc", AppIcon.ContentCopy, ChatPressTags.COPY) { copy() },
+                    ChatPressItem(ChatUnsendText.action, "trash", AppIcon.Delete, ChatPressTags.DELETE, destructive = true) { onDiscard() },
+                ),
+                translateText = null,
+                liftShape = if (isSticker) null else RoundedCornerShape(BUBBLE_RADIUS),
+                bubble = { BubbleContent(item.body, isMine = true, stickerArt = stickerArt, isPending = false, formatting = formatting, reply = item.replyTo) },
+            ),
+        )
+    })
     Row(
-        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = label; testTag = MessagesTags.pending(item.id) },
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+        Modifier.fillMaxWidth().then(
+            // 보내지 못한 줄은 [다시 보내기]를 따로 누를 수 있어야 한다 — 줄째 묶지 않고 말풍선만 한 덩어리로 읽는다.
+            if (failed) Modifier.testTag(MessagesTags.pending(item.id))
+            else Modifier.clearAndSetSemantics { contentDescription = label; testTag = MessagesTags.pending(item.id) },
+        ),
+        horizontalArrangement = Arrangement.spacedBy(if (failed) 4.dp else 6.dp, Alignment.End),
         verticalAlignment = Alignment.Bottom,
     ) {
-        Spacer(Modifier.size(OPPOSITE_INSET, 1.dp))
+        if (failed) ChatResendButton(MessagesTags.resend(item.id), onResend) else Spacer(Modifier.size(OPPOSITE_INSET, 1.dp))
         if (sending) CircularProgressIndicator(Modifier.size(12.dp), color = AingTheme.colors.label2, strokeWidth = 1.5.dp)
-        Box(Modifier.weight(1f, fill = false)) {
+        Box(
+            Modifier.weight(1f, fill = false).onGloballyPositioned { bounds.rect = it.boundsInWindow() }.then(
+                if (!failed) Modifier else Modifier.clearAndSetSemantics {
+                    contentDescription = label
+                    customActions = listOf(
+                        CustomAccessibilityAction(ConversationText.copy) { copy(); true },
+                        CustomAccessibilityAction(ChatUnsendText.action) { onDiscard(); true },
+                    )
+                    testTag = MessagesTags.failedBubble(item.id)
+                },
+            ),
+        ) {
             if (formatting) {
-                FormattedBubbleTouch(item.body, onStickerMenu = null, onOpen = null) { hit ->
-                    BubbleContent(item.body, isMine = true, stickerArt = stickerArt, isPending = true, formatting = true, hit = hit, reply = item.replyTo)
+                FormattedBubbleTouch(item.id + failed, onStickerMenu = openPress, onOpen = null) { hit ->
+                    BubbleContent(item.body, isMine = true, stickerArt = stickerArt, isPending = !failed, formatting = true, hit = hit, reply = item.replyTo,
+                        onLongPress = openPress)
                 }
             } else {
-                BubbleContent(item.body, isMine = true, stickerArt = stickerArt, isPending = true, reply = item.replyTo)
+                BubbleContent(item.body, isMine = true, stickerArt = stickerArt, isPending = !failed, reply = item.replyTo)
             }
         }
     }

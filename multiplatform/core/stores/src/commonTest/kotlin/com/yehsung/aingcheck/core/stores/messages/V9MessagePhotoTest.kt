@@ -14,6 +14,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -168,6 +169,42 @@ class V9MessagePhotoTest {
         assertEquals("설명", meta.caption)
         assertNotNull(store.photoImage(meta.attachment.path), "내 사진을 다시 받으려 한다")
         h.assertClean()
+    }
+
+    /** 〔판 20 · 12-23〕 사진을 올리는 사이 로그인이 풀리고 다른 사람이 들어왔다 — 사진과 설명이 그 사람의 이름으로 나가지 않는다. */
+    @Test
+    fun aPhotoInFlightNeverGoesOutUnderTheNextPersonsName() = runTest {
+        val uploading = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val server = MessagesServer()
+        server.received("m-1", peer, at = 10)
+        val h = StoreHarness(this) { r ->
+            when {
+                r.rpcName == "message_page" -> Reply.Json("[]")
+                r.rpcName == "send_photo_message" -> Reply.Json("""{"status":"ok","body":"설명","ring":"sent","message_id":"sent-1","photo_path":null,"photo_width":null,"photo_height":null}""")
+                r.method == "POST" && r.path.startsWith(photoPrefix) -> Reply.Gate(uploading, Reply.Json("""{"Key":"ok"}"""))
+                else -> server.route(r)
+            }
+        }
+        h.signIn(me)
+        val store = photoStore(h)
+        store.conversationDidAppear(peer, "t1")
+        advanceUntilIdle()
+        store.preparePhoto("jpeg".encodeToByteArray(), peer)
+        advanceUntilIdle()
+        store.setDraft("앞 사람의 설명", peer)
+        store.sendPhotoDraft(peer)
+        runCurrent()
+        assertEquals(1, h.storeRequests.count { it.path.startsWith(photoPrefix) }, "사진을 올리는 중이다")
+
+        h.session.expireSession()
+        store.reset() // 앱에서는 PhoneAppModel.sessionDidSignOut 이 부른다.
+        runCurrent()
+        h.signInAs("next-person", idle = false)
+        runCurrent()
+        uploading.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(0, h.storeRequests.count { it.rpcName == "send_photo_message" })
+        assertEquals(null, store.photoDraft(peer))
     }
 
     @Test

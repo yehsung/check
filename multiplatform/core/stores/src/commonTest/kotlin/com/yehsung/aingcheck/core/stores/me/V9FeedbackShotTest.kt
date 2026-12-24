@@ -11,7 +11,9 @@ import com.yehsung.aingcheck.core.wire.models.FeedbackShotText
 import com.yehsung.aingcheck.core.wire.models.FeedbackShotWire
 import com.yehsung.aingcheck.core.wire.models.FeedbackText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -144,6 +146,50 @@ class V9FeedbackShotTest {
         assertEquals(1, h.store.feedbackShotCount(reportID), "목록 뒤 칩이 안 섰다")
         assertEquals(h.server.count("feedback_list"), h.server.count("feedback_shots"), "칩 조회는 목록 한 번에 한 번이어야 한다")
         h.assertClean()
+    }
+
+    /** 〔판 20 · 12-23〕 캡처를 올리는 사이 로그인이 풀리고 다른 사람이 들어왔다 — 붙이기 · 남은 캡처가 그 사람의 이름으로 나가지 않는다. */
+    @Test
+    fun shotsInFlightNeverGoOutUnderTheNextPersonsName() = runTest {
+        val uploading = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val h = MeHarness(this) { r ->
+            when {
+                r.rpcName == "submit_feedback" -> MeReply.Json("\"$reportID\"")
+                r.rpcName == "feedback_attach_shot" -> MeReply.Json("""{"status":"ok","attachment_id":"a1","duplicate":false}""")
+                r.rpcName == "feedback_list" -> MeReply.Json("[]")
+                r.rpcName == "feedback_threads" -> MeReply.Json("""{"status":"ok","followup_on":false,"body_max":1000,"threads":[]}""")
+                r.rpcName == "feedback_reply_latest" -> MeReply.Json("null")
+                r.rpcName == "feedback_shots" -> MeReply.Json("[]")
+                r.method == "POST" && r.path.startsWith(shotPrefix) -> MeReply.Gate(uploading, MeReply.Json("""{"Key":"ok"}"""))
+                else -> null
+            }
+        }
+        h.store.photoEncoder = fakeEncoder
+        // 로그인이 끝나면 앱 모델이 사슬로 비운다(PhoneAppModel.sessionDidSignOut) — 시험 배선에서는 이 스토어만.
+        h.sessionStore.onSignedOut = { h.store.reset() }
+        h.signIn("user-1")
+        advanceUntilIdle()
+        h.store.feedbackDidAppear()
+        advanceUntilIdle()
+        h.store.attachFeedbackShots(listOf(image("1"), image("2")))
+        advanceUntilIdle()
+        h.store.feedbackDraft = "앞 사람의 글"
+        launch { h.store.sendFeedback() }
+        runCurrent()
+        assertEquals(1, h.meRequests.count { it.path.startsWith(shotPrefix) }, "첫 캡처를 올리는 중이다")
+
+        h.sessionStore.expireSession()
+        runCurrent()
+        h.signIn("user-2")
+        runCurrent()
+        uploading.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(0, h.server.count("feedback_attach_shot"))
+        assertEquals(1, h.meRequests.count { it.path.startsWith(shotPrefix) }, "둘째 캡처도 나가지 않는다")
+        assertEquals(1, h.server.count("submit_feedback"))
+        assertEquals("", h.store.feedbackDraft)
+        assertNull(h.store.feedbackNotice)
+        assertFalse(h.store.isSendingFeedback)
     }
 
     @Test

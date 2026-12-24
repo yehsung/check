@@ -411,7 +411,7 @@ class MessagesStoreTest {
     // ---------------------------------------------------------------- 보내기
 
     @Test
-    fun sendClearsDraftAtOncePendingThenServerRowFailureRestoresDraft() = runTest {
+    fun sendClearsDraftAtOncePendingThenServerRowRefusalRestoresDraft() = runTest {
         val (h, server, store) = make { it.received("a1", "peer-a", 0, unread = false) }
         store.appDidBecomeActive()
         store.conversationDidAppear(peerA, "t1")
@@ -439,7 +439,7 @@ class MessagesStoreTest {
         assertTrue(store.sendSticker(AingSticker.joy, peerA))
         advanceUntilIdle()
         assertEquals("쓰던 글", store.draft(peerA))
-        assertEquals("연결이 불안정해요. 잠시 후 다시 시도해 주세요", store.sendNotices[peerA])
+        assertEquals(listOf(MessagesPendingOutgoing.State.failed), store.pendingOutgoing.map { it.state }, "보내지 못한 이모티콘이 사라졌다")
         assertEquals(""""p_to":"peer-a","p_body":"[아잉:기쁨]","p_client_message_id":"local-1"""", bodies(h, "send_message").last().removePrefix("{").removeSuffix("}"))
         h.assertClean()
     }

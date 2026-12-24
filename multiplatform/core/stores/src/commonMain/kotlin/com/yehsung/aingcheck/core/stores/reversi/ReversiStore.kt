@@ -199,6 +199,9 @@ class ReversiStore(
     var availability: ReversiAvailability by mutableStateOf(ReversiAvailability.available)
         internal set
 
+    /** 결과가 뜬 뒤 1초 잠금([다시 신청] — `games/DuelRematch.kt`). */
+    val resultLock: com.yehsung.aingcheck.core.stores.games.DuelResultLock = com.yehsung.aingcheck.core.stores.games.DuelResultLock()
+
     private var matchCell by mutableStateOf<ReversiMatchState?>(null)
 
     /** 1:1 또는 AI 판([ReversiMatchState.isAI]). 대입마다 Swift `didSet` 몫([matchDidChange])이 돈다. */
@@ -207,6 +210,7 @@ class ReversiStore(
         internal set(value) {
             val old = matchCell
             matchCell = value
+            resultLock.note(value?.id, value?.isFinished == true)
             matchDidChange(old, value)
         }
 
@@ -891,8 +895,11 @@ class ReversiStore(
 
     // MARK: - 동작
 
-    /** [selectedStake] 로 신청한다. 서버는 근무 조건이 없다 — 근무를 보고 미리 막지 않는다. */
-    suspend fun challenge(userID: String) {
+    /**
+     * [selectedStake] 로 신청한다. 서버는 근무 조건이 없다 — 근무를 보고 미리 막지 않는다.
+     * [chosen] · [peerHint] 는 [다시 신청]이 넘긴다 — 끝난 판의 판돈(내가 마지막에 고른 값이 아니다)과 상대(사람 목록이 비어 있어도 이름이 서게).
+     */
+    suspend fun challenge(userID: String, chosen: ReversiStake? = null, peerHint: ReversiUser? = null) {
         if (isBusy || host?.session == null) return
         // §8-17 #1: 깃발이 꺼진 빌드는 신청 RPC 를 한 건도 내지 않는다.
         if (duelsLocked) {
@@ -900,7 +907,7 @@ class ReversiStore(
             return
         }
         val target = userID.lowercase()
-        val stake = selectedStake.rawValue
+        val stake = (chosen ?: selectedStake).rawValue
         isBusy = true
         setNotice(null)
         val generation = resetGeneration
@@ -923,7 +930,7 @@ class ReversiStore(
                         ReversiRPCStatus.ok -> {
                             val id = response.matchId?.lowercase()
                             if (id.isNullOrEmpty()) return
-                            val peer = users.firstOrNull { it.id == target } ?: ReversiUser(id = target, displayName = "")
+                            val peer = users.firstOrNull { it.id == target } ?: peerHint ?: ReversiUser(id = target, displayName = "")
                             val expiresAt = deviceDate(response.inviteExpiresMs) ?: clock().addingTimeInterval(inviteTTLSeconds)
                             outgoingRevision += 1
                             outgoing = ReversiOutgoing(id, peer, stake, expiresAt)

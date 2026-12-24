@@ -28,6 +28,7 @@ import com.yehsung.aingcheck.core.stores.rankings.RankingsBoard
 import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
 import com.yehsung.aingcheck.core.stores.rankings.RankingsText
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
+import com.yehsung.aingcheck.ui.components.kit.RankList
 import com.yehsung.aingcheck.ui.components.kit.AingButton
 import com.yehsung.aingcheck.ui.components.kit.InsetGroup
 import com.yehsung.aingcheck.ui.components.kit.ScreenHeader
@@ -118,22 +119,24 @@ private fun PhoneLeagueSection(store: RankingsStore, scope: CoroutineScope, grou
                 val base = LocalViewConfiguration.current
                 val slow = remember(base) { object : ViewConfiguration by base { override val longPressTimeoutMillis: Long get() = LONG_PRESS_MS } }
                 CompositionLocalProvider(LocalViewConfiguration provides slow) {
-                    entries.forEachIndexed { index, entry ->
-                        val rank = store.leagueDisplayRank(index, entry)
-                        val reportable = store.canReport(entry, groupPhotos)
-                        val firstStep = if (reportable) groupReportFirstStep(store.reportTargets(entry, groupPhotos)) else null
-                        PhoneLeagueRow(
-                            rank = rank,
-                            entry = entry,
-                            isMyTeam = store.isMine(entry),
-                            privateOurs = store.isPrivateOurs(entry),
-                            showsDivider = phoneDivider(index, entries.lastIndex) { i -> store.isMine(entries[i]) } != null,
-                            now = now,
-                            groupWording = groupWording,
-                            groupPhoto = groupPhotos && groupWording,
-                            onReport = if (reportable) ({ report.open(store, entry, firstStep) }) else null,
-                            onLift = if (reportable) ({ topLeft, size -> lift.value = LeagueLift(entry, rank, topLeft, size, firstStep) }) else null,
-                        )
+                    RankList(entries.indices.maxOfOrNull { store.leagueDisplayRank(it, entries[it]) }) {
+                        entries.forEachIndexed { index, entry ->
+                            val rank = store.leagueDisplayRank(index, entry)
+                            val reportable = store.canReport(entry, groupPhotos)
+                            val firstStep = if (reportable) groupReportFirstStep(store.reportTargets(entry, groupPhotos)) else null
+                            PhoneLeagueRow(
+                                rank = rank,
+                                entry = entry,
+                                isMyTeam = store.isMine(entry),
+                                privateOurs = store.isPrivateOurs(entry),
+                                showsDivider = phoneDivider(index, entries.lastIndex) { i -> store.isMine(entries[i]) } != null,
+                                now = now,
+                                groupWording = groupWording,
+                                groupPhoto = groupPhotos && groupWording,
+                                onReport = if (reportable) ({ report.open(store, entry, firstStep) }) else null,
+                                onLift = if (reportable) ({ topLeft, size -> lift.value = LeagueLift(entry, rank, topLeft, size, firstStep) }) else null,
+                            )
+                        }
                     }
                 }
             }
@@ -150,10 +153,10 @@ private fun PhoneLeagueSection(store: RankingsStore, scope: CoroutineScope, grou
                 report.open(store, lifted.entry, lifted.firstStep)
             },
         ) {
-            PhoneLeagueRow(
+            RankList(entries.indices.maxOfOrNull { store.leagueDisplayRank(it, entries[it]) }) { PhoneLeagueRow(
                 rank = lifted.rank, entry = lifted.entry, isMyTeam = false, privateOurs = store.isPrivateOurs(lifted.entry), showsDivider = false, now = now,
                 groupWording = groupWording, groupPhoto = groupPhotos && groupWording, onReport = null, lifted = true,
-            )
+            ) }
         }
     }
     LeagueReportSheetHost(report, store, scope)
@@ -184,13 +187,15 @@ private fun PhoneTokenSection(store: RankingsStore, me: RankingsMyFace, scope: C
             val todayKey = if (isCurrent) store.todayKey else null
             val mine = { i: Int -> RankingsScreenRules.isMe(entries[i].userID, store.myUserID) }
             InsetGroup {
-                entries.forEachIndexed { index, entry ->
-                    val isMe = mine(index)
-                    PhoneTokenRow(
-                        index + 1, entry, isMe, if (isMe) me else null,
-                        RankingsScreenRules.tokenChips(isMe, store.myTokenUsagePublic), todayKey,
-                        phoneDivider(index, entries.lastIndex, mine),
-                    )
+                RankList(entries.size) {
+                    entries.forEachIndexed { index, entry ->
+                        val isMe = mine(index)
+                        PhoneTokenRow(
+                            index + 1, entry, isMe, if (isMe) me else null,
+                            RankingsScreenRules.tokenChips(isMe, store.myTokenUsagePublic), todayKey,
+                            phoneDivider(index, entries.lastIndex, mine),
+                        )
+                    }
                 }
             }
         }
@@ -228,9 +233,11 @@ private fun PhoneMiniGameSection(store: RankingsStore, me: RankingsMyFace, scope
         } else {
             val mine = { i: Int -> RankingsScreenRules.isMe(entries[i].userID, store.myUserID) }
             InsetGroup(Modifier.padding(top = listTop)) {
-                entries.forEachIndexed { index, entry ->
-                    val isMe = mine(index)
-                    PhoneMiniGameRow(index + 1, entry, isMe, if (isMe) me else null, store.miniGameKind, phoneDivider(index, entries.lastIndex, mine))
+                RankList(entries.size) {
+                    entries.forEachIndexed { index, entry ->
+                        val isMe = mine(index)
+                        PhoneMiniGameRow(index + 1, entry, isMe, if (isMe) me else null, store.miniGameKind, phoneDivider(index, entries.lastIndex, mine))
+                    }
                 }
             }
         }
@@ -252,12 +259,14 @@ private fun PhoneMiniGameAllTime(store: RankingsStore, me: RankingsMyFace, scope
     } else {
         val mine = { i: Int -> RankingsScreenRules.isMe(entries[i].userID, store.myUserID) }
         InsetGroup(Modifier.padding(top = 12.dp)) {
-            entries.forEachIndexed { index, entry ->
-                val isMe = mine(index)
-                PhoneMiniGameRow(
-                    index + 1, entry.rankRowEntry, isMe, if (isMe) me else null, store.miniGameKind, phoneDivider(index, entries.lastIndex, mine),
-                    dateCaption = entry.dayCaption,
-                )
+            RankList(entries.size) {
+                entries.forEachIndexed { index, entry ->
+                    val isMe = mine(index)
+                    PhoneMiniGameRow(
+                        index + 1, entry.rankRowEntry, isMe, if (isMe) me else null, store.miniGameKind, phoneDivider(index, entries.lastIndex, mine),
+                        dateCaption = entry.dayCaption,
+                    )
+                }
             }
         }
     }

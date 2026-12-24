@@ -42,7 +42,7 @@ object TetrisPhoneText {
 
     /** 판돈 줄. 이기면 **순이익**(`DuelFee.winnerNet` — v0.3.64 부터 수수료 0 이라 +판돈) — 결과 카드의 루비 변화와 같은 숫자다. */
     fun stakeLine(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLine(stake.toLong())
-    fun challengeWithStake(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeWithStake(stake.toLong(), verb = "신청하기")
+    fun challengeWithStake(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeWithStake(stake.toLong())
     fun stakePromptTitle(name: String): String = "${name}님에게 신청"
     const val stakePromptCaption: String = "판돈을 고르세요"
 

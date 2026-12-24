@@ -9,7 +9,7 @@ import org.junit.Test
 class AuthRouteCodecTest {
     @Test
     fun routesRoundTrip() {
-        for (route in listOf(AuthRoute.SignUp, AuthRoute.SignUpConfirm("me@x.invalid"), AuthRoute.PasswordReset)) {
+        for (route in listOf(AuthRoute.EmailSignIn, AuthRoute.SignUp, AuthRoute.SignUpConfirm("me@x.invalid"), AuthRoute.PasswordReset)) {
             assertEquals(route, AuthRouteCodec.decode(AuthRouteCodec.encode(route)))
         }
     }

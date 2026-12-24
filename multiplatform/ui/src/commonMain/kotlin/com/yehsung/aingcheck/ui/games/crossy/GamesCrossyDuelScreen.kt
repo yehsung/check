@@ -6,6 +6,9 @@
 // Android 판돈 깃발(G §8-17 #1): 꺼진 빌드는 [신청] · 판돈 시트 · [수락]을 그리지 않는다(스토어도 같은 깃발로 요청을 막는다).
 package com.yehsung.aingcheck.ui.games.crossy
 
+import com.yehsung.aingcheck.ui.games.duel.ResignFailedLine
+import com.yehsung.aingcheck.ui.games.GamesRematchBar
+import com.yehsung.aingcheck.core.stores.games.rematching
 import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
 import androidx.compose.foundation.Canvas
@@ -128,7 +131,6 @@ import com.yehsung.aingcheck.ui.games.GamesResultOverlay
 import com.yehsung.aingcheck.ui.games.GamesResultTone
 import com.yehsung.aingcheck.ui.games.GamesResultMetrics
 import com.yehsung.aingcheck.ui.games.GamesBottomBar
-import com.yehsung.aingcheck.ui.games.GamesResultActions
 import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.components.CharacterExpression
 import com.yehsung.aingcheck.ui.components.CharacterMood
@@ -214,7 +216,8 @@ fun GamesCrossyDuelScreen(
         }
         when (duel.phase) {
             CrossyDuelPhase.lobby -> CrossyDuelLobby(store, duel, myUserID, onChallenge = { stakeTarget = it })
-            else -> GamesCrossyDuelMatchView(duel, refreshHz, reduceMotion, Modifier.fillMaxSize().testTag(CrossyDuelTags.MATCH), myCharacterID = myCharacterID)
+            else -> GamesCrossyDuelMatchView(duel, refreshHz, reduceMotion, Modifier.fillMaxSize().testTag(CrossyDuelTags.MATCH), myCharacterID = myCharacterID,
+                rematchBlocked = store.crossyDuelEntryBlock != null, rubyBalance = store.rubyBalance)
         }
     }
     stakeTarget?.let { target -> CrossyDuelStakeSheet(store, duel, target, onDismiss = { stakeTarget = null }) }
@@ -456,6 +459,9 @@ fun GamesCrossyDuelMatchView(
     duel: CrossyDuelStore, refreshHz: Int, reduceMotion: Boolean, modifier: Modifier = Modifier,
     /** 결과 덮개의 내 캐릭터(폰 조립이 착용값을 넘긴다 — 새 서버 호출 없음). 모르면 아잉. */
     myCharacterID: String? = null,
+    /** 〔판 22〕 [다시 신청]을 흐리게 하는 값 — 다른 판이 열려 있다(`GamesStore.…EntryBlock`) · 내 루비. */
+    rematchBlocked: Boolean = false,
+    rubyBalance: Long? = null,
 ) {
     val colors = AingTheme.colors
     val phase = duel.phase
@@ -471,7 +477,10 @@ fun GamesCrossyDuelMatchView(
     var resultFolded by remember(duel.match?.id) { mutableStateOf(false) }
     @Suppress("UNUSED_VARIABLE") val redraw = frame
     val snapshot = duel.raceSnapshot()
-    Column(modifier) {
+    // [기권]이 서버에 닿지 못한 까닭(잠깐 뜨는 한 줄).
+    var resignNotice: String? by remember(duel.match?.id) { mutableStateOf(null) }
+    Box(modifier) {
+    Column(Modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space3),
             verticalArrangement = Arrangement.spacedBy(AingDimens.space3),
@@ -497,7 +506,9 @@ fun GamesCrossyDuelMatchView(
             }
         }
         // 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 같은 자리 — 화면 아래(스크롤 밖).
-        GamesBottomBar { MatchFooter(duel, phase, snapshot, onResign = { confirmingResign = true }) }
+        GamesBottomBar { MatchFooter(duel, phase, snapshot, rematchBlocked, rubyBalance, onResign = { confirmingResign = true }) }
+    }
+        ResignFailedLine(resignNotice.takeIf { live }) { resignNotice = null }
     }
     if (confirmingResign) {
         // 〔판 14 · 대표 고칠 점 ① — 기권 창은 가운데 상자〕 기권 확인 = 판 게임과 같은 가운데 상자(GameConfirmBox). 문구 · 결과 그대로.
@@ -509,7 +520,8 @@ fun GamesCrossyDuelMatchView(
             cancelTitle = CrossyDuelPhoneText.keepPlaying,
             onConfirm = {
                 confirmingResign = false
-                duel.scope.launch { duel.resign() }
+                resignNotice = null
+                duel.scope.launch { if (!duel.resign()) resignNotice = duel.notice ?: CrossyDuelNoticeText.checkConnection }
             },
             onCancel = { confirmingResign = false },
             testTag = "crossy.duel.resignConfirm",
@@ -656,14 +668,14 @@ private fun CrossyResultCover(duel: CrossyDuelStore, match: CrossyDuelMatchState
     )
 }
 
-/** 아래 — 결과면 [로비로], 판 중이면 조작 안내 + [기권]. */
+/** 아래 — 결과면 [로비로][다시 신청], 판 중이면 조작 안내 + [기권]. */
 @Composable
-private fun MatchFooter(duel: CrossyDuelStore, phase: CrossyDuelPhase, snapshot: CrossyDuelRaceSnapshot?, onResign: () -> Unit) {
+private fun MatchFooter(duel: CrossyDuelStore, phase: CrossyDuelPhase, snapshot: CrossyDuelRaceSnapshot?, rematchBlocked: Boolean, rubyBalance: Long?, onResign: () -> Unit) {
     val colors = AingTheme.colors
     when (phase) {
-        // 1:1 길건너에는 다시 하기가 없다(그대로) — [로비로] 50.
-        CrossyDuelPhase.finished -> GamesResultActions(
-            againTitle = null, lobbyTitle = CrossyDuelPhoneText.backToLobby, lobbyTag = CrossyDuelTags.BACK_TO_LOBBY, onLobby = { duel.backToLobby() },
+        CrossyDuelPhase.finished -> GamesRematchBar(
+            remember(duel) { duel.rematching() }, rematchBlocked, rubyBalance, onLobby = { duel.backToLobby() },
+            lobbyTitle = CrossyDuelPhoneText.backToLobby, lobbyTag = CrossyDuelTags.BACK_TO_LOBBY, showsNotice = true,
         )
         CrossyDuelPhase.playing, CrossyDuelPhase.countdown -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(CrossyDuelPhoneText.touchLine, style = AingType.type13, color = colors.label2, modifier = Modifier.weight(1f))

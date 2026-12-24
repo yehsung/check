@@ -260,13 +260,13 @@ class WP05DuelStakeFreeTest {
         // 낱말이 정한 그대로다.
         assertEquals(DuelGroupText.stakeFree, GomokuPhoneText.stakeLine(0))
         assertEquals(DuelGroupText.stakeFreeSub, GomokuPhoneText.stakeGain(0))
-        assertEquals("판돈 없이 도전하기", GomokuPhoneText.challengeWithStake(0))
+        assertEquals("판돈 없이 신청하기", GomokuPhoneText.challengeWithStake(0))
         assertEquals("판돈 없이 신청하기", TetrisPhoneText.challengeWithStake(0))
         assertEquals("", GomokuPhoneText.stakeGainSuffix(0))
         assertEquals("판돈 없이 · 방금", DuelRoomText.roomLine(0, 5))
         // 기준선: 양수는 지금 글자 그대로(문구를 통째로 바꾸지 않았다).
         assertEquals("5 · 이기면 +5", GomokuPhoneText.stakeLine(5))
-        assertEquals("5 걸고 도전하기", ChessPhoneText.challengeWithStake(5))
+        assertEquals("5 걸고 신청하기", ChessPhoneText.challengeWithStake(5))
         assertEquals("10 걸고 신청하기", TetrisPhoneText.challengeWithStake(10))
         assertEquals("판돈 3", RummyPhoneText.stake(3))
         assertEquals(listOf(3L, 5L, 10L), ChessPhoneText.stakes, "판돈 셋 목록에 0 이 섞였다(0 은 서버 목록 · 문이 정한다)")

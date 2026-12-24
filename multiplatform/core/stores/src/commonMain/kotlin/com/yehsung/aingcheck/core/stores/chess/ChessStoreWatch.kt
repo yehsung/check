@@ -182,20 +182,24 @@ suspend fun ChessStore.refreshWatch() {
     val generation = runtime.watchGeneration
     val resetMark = resetGeneration
     val id = watched.id
-    do {
-        runtime.watchAgain = false
-        val since = if (runtime.watchWantsFull) 0 else (spectating?.appliedSeq ?: 0)
-        runtime.lastWatchRequestAt = clock()
-        val result = watchFetch(id, since)
-        if (generation != runtime.watchGeneration || resetMark != resetGeneration) return
-        when (result) {
-            is CallResult.Success -> applyWatch(result.value, since)
-            is CallResult.Failure -> noteWatchFailure(result.error)
-            null -> Unit
-        }
-        if (generation != runtime.watchGeneration) return
-    } while (runtime.watchAgain && spectating != null)
-    runtime.watchInFlight = false
+    try {
+        do {
+            runtime.watchAgain = false
+            val since = if (runtime.watchWantsFull) 0 else (spectating?.appliedSeq ?: 0)
+            runtime.lastWatchRequestAt = clock()
+            val result = watchFetch(id, since)
+            if (generation != runtime.watchGeneration || resetMark != resetGeneration) return
+            when (result) {
+                is CallResult.Success -> applyWatch(result.value, since)
+                is CallResult.Failure -> noteWatchFailure(result.error)
+                null -> Unit
+            }
+            if (generation != runtime.watchGeneration) return
+        } while (runtime.watchAgain && spectating != null)
+    } finally {
+        // 〔판 22〕 관전 중 앱을 뒤로 보내면 폴링의 취소가 날던 조회에 닿는다 — 깃발이 남으면 돌아와도 보던 판이 멈춘다(뒤집기 `refreshWatch` 와 같은 꼴).
+        if (generation == runtime.watchGeneration && resetMark == resetGeneration) runtime.watchInFlight = false
+    }
 }
 
 /**

@@ -50,7 +50,7 @@ class MeDailyMissionBlockTest {
         val daily = DailyMissionStatus.decodeOrNull(Json.parseToJsonElement(body).jsonObject.getValue("daily"))!!
         val gomoku = MeDailyMissionRowContent.make(daily.mission("daily_gomoku")!!)
         assertEquals(MeText.dailyMissionIcon(daily.mission("daily_gomoku")!!.game), gomoku.icon, "게임 기호 그대로(자물쇠 아님)")
-        assertNotNull(gomoku.claimAmount, "채운 줄은 [받기]")
+        assertNotNull(gomoku.rewardChip, "채운 줄도 보상 글은 그대로")
         assertNotEquals(GameBlockText.blockedFallback, gomoku.caption)
         assertEquals(plain.mission("daily_gomoku")!!.isClaimable, daily.mission("daily_gomoku")!!.isClaimable)
     }

@@ -4,7 +4,6 @@ package com.yehsung.aingcheck.core.stores.me
 import com.yehsung.aingcheck.core.rules.ailimit.AILimitDisplay
 import com.yehsung.aingcheck.core.rules.ailimit.AILimitProvider
 import com.yehsung.aingcheck.core.rules.ailimit.AILimitWindow
-import com.yehsung.aingcheck.core.rules.format.TokenNumberFormatter
 import com.yehsung.aingcheck.core.rules.insights.TokenDailyGrid
 
 /**
@@ -82,8 +81,4 @@ object MeAILimitsText {
 
     /** "12,345,678 토큰" · 0 이면 "사용 없음"(잔디 말풍선과 **같은 함수**). */
     fun aiTokenValue(tokens: Long): String = TokenDailyGrid.tooltipValueText(tokens)
-
-    /** 좁은 자리용 축약 — "196.6억 토큰". */
-    fun aiTokenCompact(tokens: Long): String =
-        if (tokens > 0) "${TokenNumberFormatter.compactKorean(tokens)} 토큰" else TokenDailyGrid.tooltipValueText(0)
 }

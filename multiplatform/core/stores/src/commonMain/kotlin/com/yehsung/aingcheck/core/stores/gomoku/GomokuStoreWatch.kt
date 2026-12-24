@@ -126,24 +126,28 @@ suspend fun GomokuStore.refreshWatch() {
     val generation = runtime.watchGeneration
     val resetMark = resetGeneration
     val id = watched.id
-    do {
-        runtime.watchAgain = false
-        // 전체 재요청 표시는 **요청을 띄울 때 본다**(내리는 것은 그것을 실어 온 응답이다).
-        val since = if (runtime.watchWantsFull) 0 else (spectating?.appliedSeq ?: 0)
-        runtime.lastWatchRequestAt = clock()
-        val result = watchFetch(id, since)
-        // 세대가 밀렸으면(나가기·판 전환·내 판·로그아웃) 장부는 그쪽이 이미 비웠다 — 여기서는 아무것도 건드리지 않는다.
-        if (generation != runtime.watchGeneration || resetMark != resetGeneration) return
-        when (result) {
-            // 연속 실패는 **판을 실은 ok** 만 끊는다(applyWatch 안에서). 여기서 지우면 status 거절이 매번 0 → 1 로 되돌아간다(W5 실측).
-            is CallResult.Success -> applyWatch(result.value, since)
-            is CallResult.Failure -> noteWatchFailure(result.error)
-            null -> Unit
-        }
-        // applyWatch·noteWatchFailure 가 관전을 내렸으면 세대가 올랐다 — 그것으로 끝이다.
-        if (generation != runtime.watchGeneration) return
-    } while (runtime.watchAgain && spectating != null)
-    runtime.watchInFlight = false
+    try {
+        do {
+            runtime.watchAgain = false
+            // 전체 재요청 표시는 **요청을 띄울 때 본다**(내리는 것은 그것을 실어 온 응답이다).
+            val since = if (runtime.watchWantsFull) 0 else (spectating?.appliedSeq ?: 0)
+            runtime.lastWatchRequestAt = clock()
+            val result = watchFetch(id, since)
+            // 세대가 밀렸으면(나가기·판 전환·내 판·로그아웃) 장부는 그쪽이 이미 비웠다 — 여기서는 아무것도 건드리지 않는다.
+            if (generation != runtime.watchGeneration || resetMark != resetGeneration) return
+            when (result) {
+                // 연속 실패는 **판을 실은 ok** 만 끊는다(applyWatch 안에서). 여기서 지우면 status 거절이 매번 0 → 1 로 되돌아간다(W5 실측).
+                is CallResult.Success -> applyWatch(result.value, since)
+                is CallResult.Failure -> noteWatchFailure(result.error)
+                null -> Unit
+            }
+            // applyWatch·noteWatchFailure 가 관전을 내렸으면 세대가 올랐다 — 그것으로 끝이다.
+            if (generation != runtime.watchGeneration) return
+        } while (runtime.watchAgain && spectating != null)
+    } finally {
+        // 〔판 22〕 관전 중 앱을 뒤로 보내면 폴링의 취소가 날던 조회에 닿는다 — 깃발이 남으면 돌아와도 보던 판이 멈춘다(뒤집기 `refreshWatch` 와 같은 꼴).
+        if (generation == runtime.watchGeneration && resetMark == resetGeneration) runtime.watchInFlight = false
+    }
 }
 
 /**

@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.compose
 import androidx.test.core.app.ApplicationProvider
@@ -62,7 +63,7 @@ class AingWidgetRenderTest {
                 LimitRowFace("Codex", "0%", 0.0, false, false, "94%", 94.0, false, false),
                 LimitRowFace("안티그래비티", "없음", null, false, true, "8%", 8.0, false, false),
             ),
-            deviceName = null, tokenToday = "2,595만", tokenRecent = "24.1억", ago = "2분 전",
+            deviceName = null, tokenToday = "26,000,000", tokenRecent = "2,400,000,000", ago = "2분 전",
         )
     }
 
@@ -132,6 +133,31 @@ class AingWidgetRenderTest {
         assertFalse("맥이 한 대면 기기 이름 꼬리를 만들지 않는다", limits.any { it.startsWith("·") })
     }
 
+    // 〔판 20 · 대표 12-22 "숫자 전부 표시"〕 없으면: 리밋 위젯 맨 아래 토큰 줄이 긴 값에서 말줄임('999,999,…')된다.
+    @Test
+    fun tokenLineShowsEveryDigitOfTheLongestValue() {
+        val base = sample.aiLimits(0) as AILimitsFace.Limits
+        val longest = "999,999,999,999"
+        AingWidgetRuntime.faces = object : AingWidgetFaceSource by sample {
+            override fun aiLimits(nowMillis: Long) = base.copy(tokenToday = longest, tokenRecent = longest)
+        }
+        val report = ArrayList<String>()
+        for ((width, scale) in listOf(360 to 1f, 310 to 1f, 250 to 1f, 360 to 1.3f)) {
+            org.robolectric.RuntimeEnvironment.setFontScale(scale)
+            val view = render(AILimitsWidget(), DpSize(width.dp, 170.dp), "ai-limits-longest-$width-${(scale * 100).toInt()}")
+            for (line in allViews(view).filterIsInstance<TextView>().filter { longest in it.text }) {
+                val cut = (0 until line.layout.lineCount).sumOf { line.layout.getEllipsisCount(it) }
+                val bottom = generateSequence(line as View) { it.parent as? View }.takeWhile { it !== view }.sumOf { it.top } + line.height
+                report += "$width×$scale '${line.text}' 말줄임 $cut · 글 폭 ${line.paint.measureText(line.text.toString()).toInt()} / 칸 ${line.width} · 아래 끝 $bottom / ${view.height}"
+                assertTrue(report.joinToString("\n"), cut == 0 && line.paint.measureText(line.text.toString()) <= line.width + 1f)
+                // 세로 자리는 숫자 길이와 무관하다(큰 글씨에서는 짧은 숫자도 같은 높이) — 보통 글씨에서만 잰다.
+                if (scale == 1f) assertTrue(report.last(), bottom <= view.height)
+            }
+        }
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        assertTrue(report.joinToString("\n"), report.size >= 4)
+    }
+
     /**
      * 스냅숏 → 값 계산(AingWidgetModel) → 얼굴 → Glance 까지 한 줄로(Swift AingWidgetSamples 장면 · 데모 시각 고정). 이름이 겹친 맥은 머리에
      * 이름과 꼬리가 따로 선다. 기준선(다른 입력): 같은 장면을 로그아웃(스냅숏 없음)으로 그리면 그 값이 하나도 서지 않는다.
@@ -168,7 +194,7 @@ class AingWidgetRenderTest {
                 deviceName = "Mac mini (A1B2)",
                 deviceNameTail = "A1B2",
                 todayTokens = 12_345_678,
-                recentTokens = 19_658_964_272,
+                recentTokens = 20_000_000_000,
             ),
         )
         AingWidgetRuntime.nowMillis = { (now.timeIntervalSince1970 * 1000).toLong() }

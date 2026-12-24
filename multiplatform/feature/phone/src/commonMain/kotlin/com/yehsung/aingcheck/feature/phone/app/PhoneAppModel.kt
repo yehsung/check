@@ -134,6 +134,8 @@ class PhoneEnvironment(
      * false(출시) = 서버 스위치가 꺼져 있으면 설정 줄이 숨고 고리는 지금 그대로 · true(디버그) = 꺼져 있어도 설정 줄 · '켠 뒤 미리 보기' 고리.
      */
     val weeklyGoalPreview: Boolean? = null,
+    /** 〔판 22 · 대표 #d_k4xs0wi71Lmo〕 마지막에 본 '지금' 파일(앱 전용 폴더). null = 이 기능이 없는 조립(시험 기본 — 판 21 과 같은 그림 · 같은 호출). */
+    val nowLastSeen: com.yehsung.aingcheck.core.stores.now.NowLastSeenStorage? = null,
 )
 
 /**
@@ -311,6 +313,12 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         realtime.gomoku = object : RealtimeSignalReceiver {
             override fun handleSignal() = gomoku.handleSignal()
             override fun realtimeDidJoin() = gomoku.realtimeDidJoin()
+        }
+        // 〔판 22〕 실시간 'chess' 초인종 — **체스 화면이 떠 있을 때만** 넘긴다(화면 밖에서 수마다 조회가 나가지 않게). 이 줄이 없으면 내 차례에 상대가
+        // 기권한 것과 끝난 화면에 온 [다시 신청]을 모른다. 화면 밖의 받은 신청은 지금처럼 푸시와 로비가 알린다.
+        realtime.chess = object : RealtimeSignalReceiver {
+            override fun handleSignal() { if (chess.isWindowVisible) chess.handleSignal() }
+            override fun realtimeDidJoin() { if (chess.isWindowVisible) chess.realtimeDidJoin() }
         }
         // 실시간 'tetris' 초인종을 받을 자리(오목 바로 옆 · 같은 꼴). 이 줄이 없으면 러너의 테트리스 가지가 아무 일도 안 한다 — 방해 줄이
         // 자기 보고 왕복(1초)까지 늦고, 조인 따라잡기도 안 돈다.
@@ -527,7 +535,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         // 〔판 10 · WP-17〕 공지 카드(app_notice_feed(p_platform:'android') — 지금 탭 맨 위)는 폰 조립만 켠다.
         now = NowStore(
             context, scope, env.todoStorage, runsPeriodicRefresh = env.runsTimers, noticePlatform = NoticePlatform.android,
-            weeklyGoalPreview = env.weeklyGoalPreview,
+            weeklyGoalPreview = env.weeklyGoalPreview, lastSeenStorage = env.nowLastSeen,
         )
         // 집중 모드 보내기 게이트(판 7 · 대표 요청 5·6)는 폰만 켠다 — 같은 스토어를 쓰는 Windows 는 v1 동결로 꺼 둔다(MessagesStore.focusSendGate).
         // "기본값이 꺼짐이니 빼도 되겠지"로 지우지 마라 — 이 줄이 없으면 폰에서 상대 '집중' 표시 · 보내기 잠금 · 내 집중 안내가 모두 사라진다.
@@ -658,6 +666,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         links.routeResolver = { target -> openRoute(target) }
         now.phoneWork = work
         now.widgetSink = widgetSink
+        now.focusShownSource = { messages.showsFocusModeSwitch }
         // 방금 차단한 사람의 상태메시지가 옛 사람 목록으로 명단에 남지 않게(Swift `NowStore.teamRoster` 의 links.messages).
         now.hiddenPeerIDs = { messages.hiddenBlockedPeerIDs }
         // 지금 탭 칩의 연속 근무일은 나 탭 미션 조회의 값이다(Swift `NowStore.myStreakDays` 의 links.me) — 칩 때문에 조회를 늘리지 않는다.
@@ -778,7 +787,11 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         }
         session.onAccessTokenChanged = { token -> realtime.accessTokenDidChange(token) }
         // 로컬 사용자 데이터를 지운 직후(로그아웃 · 만료 · 삭제) 위젯 스냅숏을 지우고 바로 새로 그린다(위젯이 앞 계정을 그리지 않게).
-        session.onLocalUserDataCleared = { widgets.clear() }
+        // 〔판 22〕 마지막에 본 '지금'도 같은 자리에서.
+        session.onLocalUserDataCleared = {
+            widgets.clear()
+            now.forgetLastSeen()
+        }
     }
 
     /** 탭 배지(메시지 · 게임 · 나). */

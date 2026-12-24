@@ -311,7 +311,7 @@ fun ChessScreen(
                 when (chess.phase) {
                     // 대국·결과는 한 화면이 맡는다. 판이 없으면 로비(늦게 온 응답이 단계만 올려 놓고 판을 못 세운 틈). 로봇 판은 로봇 화면(덮개)이 그린다.
                     ChessPhase.playing, ChessPhase.result ->
-                        if (chess.match != null && !chess.isAIMatch) ChessMatchView(chess, me, state) else ChessLobby(games, chess, roster, state)
+                        if (chess.match != null && !chess.isAIMatch) ChessMatchView(chess, me, state, games.chessEntryBlock != null, games.rubyBalance) else ChessLobby(games, chess, roster, state)
                     ChessPhase.lobby -> ChessLobby(games, chess, roster, state)
                 }
             }
@@ -346,7 +346,7 @@ fun ChessScreen(
                 title = when {
                     robot -> ChessPhoneText.robotResignConfirmTitle
                     // 〔판 10〕 판돈 없는 판은 잃을 루비가 없다.
-                    (chess.match?.stake ?: 1L) <= 0L -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree
+                    (chess.match?.stake ?: 1L) <= 0L -> com.yehsung.aingcheck.core.stores.games.GomokuPhoneText.freeResignConfirm
                     else -> ChessPhoneText.resignConfirmTitle
                 },
                 message = if (robot) ChessPhoneText.robotNoRecord else ChessPhoneText.resignConfirmMessage,

@@ -760,7 +760,9 @@ class MahjongStore(
     /** 직렬화된 재조회 — 도는 중이면 뒤따르는 한 번으로 합친다. */
     fun requestSync() {
         if (host?.session == null) return
-        if (syncJob != null) {
+        // 〔판 22〕 끝난 일은 도는 중이 아니다. 앱 범위(Main.immediate)에서 도는 조회에 합쳐진 신호는 멈춤 없이 끝나 이 칸에 끝난 Job 이 남고,
+        // `!= null` 로 물으면 그 뒤 신호(받은 신청 · 상대 수)가 로그아웃 전까지 모두 버려진다(손가락 시험에서 오목 네 번 가운데 네 번).
+        if (syncJob?.isActive == true) {
             syncPendingTrailing = true
             return
         }
@@ -770,7 +772,7 @@ class MahjongStore(
                 syncPendingTrailing = false
                 syncOnce()
             } while (syncPendingTrailing && generation == resetGeneration)
-            if (generation == resetGeneration) syncJob = null
+            if (generation == resetGeneration && syncJob === coroutineContext[Job]) syncJob = null
         }
     }
 

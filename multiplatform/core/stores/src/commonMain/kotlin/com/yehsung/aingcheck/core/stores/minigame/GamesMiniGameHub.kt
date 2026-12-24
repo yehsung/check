@@ -371,6 +371,9 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
     /** [역대] 빈 자리 문구(실패 → 준비 중 → 불러오는 중 → 아직 없음). 넷째 상태까지 가르는 표가 화면 삼항으로 흩어지면 JVM 시험이 못 잰다. */
     val allTimeEmptyText: String get() = GamesMiniGameText.allTimeEmpty(allTimeFailed, allTimeLoaded, allTimeUnavailable)
 
+    /** 게임 화면의 [오늘] 표가 그룹 표인가 — 그룹 방식이면 범위 없이 부르고 서버가 내 그룹 표를 준다. */
+    val todayBoardIsGroup: Boolean get() = context.serverGate.state.isGroupMode
+
     /** [역대] 빈 자리에 [다시 시도] 를 다는가 — 한 번도 못 받았고 마지막 조회가 실패했을 때만. "준비 중"은 loaded 라 여기 안 걸린다. */
     val allTimeShowsRetry: Boolean get() = allTimeFailed && !allTimeLoaded
 

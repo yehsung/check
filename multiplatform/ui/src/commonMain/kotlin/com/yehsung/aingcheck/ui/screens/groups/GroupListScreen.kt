@@ -4,6 +4,7 @@
 //   (지금 탭 · 순위 탭이 함께 보는 그룹). 문이 닫혀 있으면(legacy) 안내만 그리고 아무것도 부르지 않는다. 정지면 그룹 더하기 입구를 끈다.
 package com.yehsung.aingcheck.ui.screens.groups
 
+import androidx.compose.foundation.layout.imePadding
 import com.yehsung.aingcheck.core.wire.models.GroupOutgoingRequest
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import androidx.compose.foundation.background
@@ -146,7 +147,7 @@ fun GroupListContent(
     onPullRefresh: (suspend () -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
-    Column(modifier.fillMaxSize().background(colors.background)) {
+    Column(modifier.fillMaxSize().background(colors.background).imePadding()) {
         GroupTopBar(GroupListText.listTitle, actions::back, trailing = if (gate.open) GroupListText.listCount(rows.size, teamsMax) else null)
         AingPullRefresh(onPullRefresh, Modifier.fillMaxSize()) { Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space8),

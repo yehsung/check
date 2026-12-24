@@ -237,6 +237,8 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
             when {
                 status == RPCStatus.ok -> {
                     patch.name?.let { knownName = it }
+                    // 〔판 22〕 저장됐으니 고르던 값은 없다(실패하면 남아 '막은 게임' 화면이 그대로 보인다).
+                    if (field == GroupSettingField.GameBlocks) groups.editGameBlocks(teamID, null)
                     say(saved, error = false)
                     // team_mine 이 새 값을 들고 오면 덮개를 걷는다(다른 사람이 뒤에 바꾼 값이 덮개에 가리지 않게). 다시 읽기 동안 같은 칸을
                     // 또 바꿨으면 그 덮개는 그대로 둔다 · 다시 읽기가 실패해 옛 값만 있으면 저장한 값을 계속 보인다.
@@ -570,6 +572,7 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
     }
 
     private suspend fun runUpload(encode: suspend () -> ByteArray?): GroupPhotoUploadEnd {
+        val generation = context.generation
         val jpeg = try {
             encode()
         } catch (e: CancellationException) {
@@ -577,6 +580,8 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
         } catch (e: Throwable) {
             null
         }
+        // 굽는 사이 로그인이 바뀌었다 — 앞 사람이 고른 사진을 다음 사람의 이름으로 올리지 않는다.
+        if (generation != context.generation) return GroupPhotoUploadEnd.Closed
         if (jpeg == null || jpeg.isEmpty() || jpeg.size > GroupPhotoPath.maxUploadBytes) return failedToUpload()
         var retried = false
         while (true) {

@@ -35,10 +35,7 @@ object DuelGroupText {
     /** 판돈 0 칩 아래 줄. */
     const val stakeFreeSub: String = "전적만 남아요"
 
-    /** 판돈 0 으로 신청하는 단추(오목 · 체스 · 뒤집기 · 알까기). */
-    const val challengeFree: String = "판돈 없이 도전하기"
-
-    /** 판돈 0 으로 신청하는 단추(테트리스 · 길건너 — 그 게임은 '신청하기'). */
+    /** 판돈 0 으로 신청하는 단추(1:1 여덟 게임이 같은 말 — 대표 #d_8xbkQnXzRy7m). */
     const val requestFree: String = "판돈 없이 신청하기"
 
     /** 판돈 0 판의 결과 · 환불 자리 한 줄. */
@@ -107,9 +104,8 @@ object DuelGroupText {
     /** 판돈 칩 접근성 이름: 0 → "판돈 없이", 그 밖 → "판돈 루비 N". */
     fun stakeAccessibility(stake: Long): String = if (stake <= 0) stakeFree else "판돈 루비 $stake"
 
-    /** 신청 단추: 0 → [challengeFree](또는 [requestFree]), 그 밖 → "N 걸고 도전하기"(또는 "신청하기"). */
-    fun challengeWithStake(stake: Long, verb: String = "도전하기"): String =
-        if (stake <= 0) (if (verb == "신청하기") requestFree else challengeFree) else "$stake 걸고 $verb"
+    /** 신청 단추: 0 → [requestFree], 그 밖 → "N 걸고 신청하기". */
+    fun challengeWithStake(stake: Long): String = if (stake <= 0) requestFree else "$stake 걸고 신청하기"
 }
 
 /** 판돈 판정(열거 · 정수 둘 다). 0 = 판돈 없음(서버 §11-1 ◇5 — null 은 알까기 옛 판 뜻이라 쓰지 않는다). */

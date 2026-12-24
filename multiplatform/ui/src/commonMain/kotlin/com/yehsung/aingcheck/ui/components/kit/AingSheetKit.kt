@@ -152,6 +152,8 @@ fun ConfirmSheet(
     confirmEnabled: Boolean = true,
     confirmTag: String = ConfirmSheetTags.CONFIRM,
     cancelTag: String = ConfirmSheetTags.CANCEL,
+    /** 둘째 단추가 '그냥 닫기'가 아닐 때(예: [저장 안 함]) — 시트 밖을 누르거나 쓸어 내린 것([onDismiss])과 가른다. */
+    onCancel: () -> Unit = onDismiss,
     extra: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
@@ -191,7 +193,7 @@ fun ConfirmSheet(
         )
         Spacer(Modifier.height(AingSheetLayout.CONFIRM_BUTTONS_GAP))
         AingButton(
-            cancelText, onDismiss,
+            cancelText, onCancel,
             Modifier.testTag(cancelTag),
             kind = ButtonKind.Secondary, size = ButtonSize.Lg, fillsWidth = true, enabled = !busy,
         )

@@ -15,6 +15,7 @@ import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.session.app.GroupGates
 import com.yehsung.aingcheck.core.session.context.SessionContext
+import com.yehsung.aingcheck.core.session.outlivingTheScreen
 import com.yehsung.aingcheck.core.stores.games.DuelStakes
 import com.yehsung.aingcheck.core.stores.games.resolveNotice
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoom
@@ -171,6 +172,9 @@ class DuelRoomStore(
 
     // ---------------------------------------------------------------- 부르기
 
+    // 〔판 20 · 전체 점검 12-23〕 방 열기 · 닫기 · 들어가기는 부른 화면이 사라져도 끝까지 간다(로비의 화면 범위에서 부른다). 끊기면 서버는 판을 세웠는데
+    // 앱은 그 판을 모른다 — 판돈이 걸린 판이 화면 없이 흘러간다. 도는 동안 [isBusy] 가 남으므로 두 번 가지 않는다.
+
     suspend fun refresh(game: DuelRoomGame) {
         val response = perform(DuelRoomCall.list(game)) ?: return
         if (response.status != DuelRoomStatus.ok) return
@@ -181,9 +185,12 @@ class DuelRoomStore(
         applyMyRoom(response.myRoom)
     }
 
-    suspend fun open(game: DuelRoomGame, stake: Long) {
+    suspend fun open(game: DuelRoomGame, stake: Long) = outlivingTheScreen { openRoom(game, stake) }
+
+    private suspend fun openRoom(game: DuelRoomGame, stake: Long) {
         if (isBusy) return
         isBusy = true
+        val gen = generation
         try {
             val response = perform(DuelRoomCall.open(game, stake)) ?: return
             if (response.status != DuelRoomStatus.ok) {
@@ -194,14 +201,17 @@ class DuelRoomStore(
             selectedStake = stake
             applyMyRoom(response.myRoom)
         } finally {
-            isBusy = false
+            if (gen == generation) isBusy = false // 그사이 로그인이 바뀌었으면 다음 사람의 자리다
         }
     }
 
-    suspend fun closeMyRoom() {
+    suspend fun closeMyRoom() = outlivingTheScreen { closeRoom() }
+
+    private suspend fun closeRoom() {
         val room = myRoom ?: return
         if (!room.isOpen || isBusy) return
         isBusy = true
+        val gen = generation
         var refreshGame: DuelRoomGame? = null
         try {
             val response = perform(DuelRoomCall.close(room.id)) ?: return
@@ -210,19 +220,22 @@ class DuelRoomStore(
                 refreshGame = room.game
             }
         } finally {
-            isBusy = false
+            if (gen == generation) isBusy = false // 그사이 로그인이 바뀌었으면 다음 사람의 자리다
         }
         refreshGame?.let { refresh(it) }
     }
 
-    suspend fun join(room: DuelRoom) {
+    suspend fun join(room: DuelRoom) = outlivingTheScreen { joinRoom(room) }
+
+    private suspend fun joinRoom(room: DuelRoom) {
         val game = room.game ?: return
         if (isBusy) return
         isBusy = true
+        val gen = generation
         val response = try {
             perform(DuelRoomCall.join(room.id))
         } finally {
-            isBusy = false
+            if (gen == generation) isBusy = false // 그사이 로그인이 바뀌었으면 다음 사람의 자리다
         } ?: return
         val matchID = response.matchID
         if (response.status == DuelRoomStatus.ok && !matchID.isNullOrEmpty()) {

@@ -8,7 +8,10 @@ import com.yehsung.aingcheck.core.wire.models.FocusSchedule
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -131,6 +134,26 @@ class FocusScheduleStoreTest {
         r.replies.save += Reply.Json("""{"status":"not_enabled"}""")
         assertTrue(r.store.saveFocusSchedule(FocusSchedule(60, 120, 1, true)), "스위치가 내려가면 화면을 닫는다")
         assertEquals(false, r.store.focusScheduleAvailable)
+    }
+
+    /** 〔판 20 · 전체 점검 12-23〕 [저장]을 누르고 화면이 사라져도 저장은 끝까지 간다. */
+    @Test
+    fun leavingTheScreenDoesNotLoseTheSave(): Unit = runTest {
+        val r = rig()
+        r.store.focusSettingsDidAppear()
+        advanceUntilIdle()
+        val answer = CompletableDeferred<Unit>()
+        r.replies.save += Reply.Gate(answer, Reply.Json("""{"status":"ok","schedule":{"start_min":60,"end_min":120,"days":96,"enabled":true},"focus_mode":false,"by_schedule":false}"""))
+        val screen = launch { r.store.saveFocusSchedule(FocusSchedule(60, 120, 96, true)) }
+        runCurrent()
+        assertTrue(r.store.isSavingFocusSchedule, "기준선: 저장이 도는 중이다")
+        screen.cancel()
+        runCurrent()
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, r.saves().size)
+        assertEquals(FocusSchedule(60, 120, 96, true), r.store.focusSchedule)
+        assertFalse(r.store.isSavingFocusSchedule)
     }
 
     @Test

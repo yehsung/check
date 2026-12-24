@@ -72,6 +72,30 @@ class ScreenSnapshotDesktopTest {
         scene(dark, SETTINGS_H) { SettingsScene(settingsStore, AingAppearanceMode.Light, notifications, it) },
     )
 
+    /** 〔판 22〕 안쪽 화면: 알림(기준선 = 오목 신청만 끔). */
+    private fun settingsNotifications(dark: Boolean) = check(
+        "screens/settingscommon", "settings-notifications-${theme(dark)}", NOTIFICATIONS_H,
+        scene(dark, NOTIFICATIONS_H) { NotificationSettingsScreen(notifications, it, scrollable = false) },
+        scene(dark, NOTIFICATIONS_H) {
+            NotificationSettingsScreen(FixedNotificationSettings(NotificationPermission.Granted, PushPrefs(message = true, gomokuInvite = false, feedbackReply = false), setOf("chess_invite")), it, scrollable = false)
+        },
+    )
+
+    /** 〔판 22〕 안쪽 화면: 화면 모드(기준선 = 고른 줄만 다름). */
+    private fun settingsAppearance(dark: Boolean) {
+        fun chosen(mode: AingAppearanceMode) = AppearanceStore(ScreenMemoryPrefs().apply { putString(AingAppearanceMode.STORAGE_KEY, mode.storedValue) })
+        check(
+            "screens/settingscommon", "settings-appearance-${theme(dark)}", APPEARANCE_H,
+            scene(dark, APPEARANCE_H) { AppearanceScreen(chosen(AingAppearanceMode.Dark), it, scrollable = false) },
+            scene(dark, APPEARANCE_H) { AppearanceScreen(chosen(AingAppearanceMode.Light), it, scrollable = false) },
+        )
+    }
+
+    @Test fun settingsNotificationsLight() = settingsNotifications(false)
+    @Test fun settingsNotificationsDark() = settingsNotifications(true)
+    @Test fun settingsAppearanceLight() = settingsAppearance(false)
+    @Test fun settingsAppearanceDark() = settingsAppearance(true)
+
     // ---------------------------------------------------------------- 나 탭 하위 화면(잔디 상세 · 캐릭터 고르기 · 프로필 · 제보 · 차단한 사람)
 
     private val sub by lazy { ScreenScenes.me(subScreens = true) }
@@ -350,14 +374,16 @@ class ScreenSnapshotDesktopTest {
     companion object {
         const val RANKINGS_H = 660
         const val ME_H = 1400
-        const val SETTINGS_H = 1640
+        const val SETTINGS_H = 1100
+        const val NOTIFICATIONS_H = 640
+        const val APPEARANCE_H = 260
         const val GRASS_H = 860
         const val PICKER_H = 980
         const val PROFILE_H = 940
         const val FEEDBACK_H = 1000
         const val BLOCKED_H = 300
         const val DEVICES_H = 420
-        const val WEEKLY_GOAL_H = 330
+        const val WEEKLY_GOAL_H = 420
         const val PRIMER_H = 820
     }
 }

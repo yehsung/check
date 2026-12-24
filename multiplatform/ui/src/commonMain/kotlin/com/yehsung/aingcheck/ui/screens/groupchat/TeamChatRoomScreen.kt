@@ -12,6 +12,10 @@
 // '아잉이 기쁨' 글자 말풍선. 이모티콘 말풍선도 묶음 · 시각 규칙을 그대로 탄다.
 package com.yehsung.aingcheck.ui.screens.groupchat
 
+import com.yehsung.aingcheck.ui.components.ReportDrafts
+import com.yehsung.aingcheck.ui.screens.messages.chatComposerBottomGap
+import com.yehsung.aingcheck.ui.screens.messages.ChatSendFailedText
+import com.yehsung.aingcheck.ui.screens.messages.ChatResendButton
 import androidx.compose.ui.layout.onSizeChanged
 import com.yehsung.aingcheck.ui.screens.messages.GLASS_PILL_RADIUS
 import com.yehsung.aingcheck.ui.components.kit.liquidGlass
@@ -622,7 +626,9 @@ private fun RoomList(
     //   내 글이 있으면 언제나 맨 밑으로(글 · 이모티콘 · 사진 — 보낸 뒤 남의 새 글과 함께 받아져도). 예전 '줄 번호 ≤ 1' 판정은 새 글이 둘 넘게
     //   한꺼번에 오면 맨 밑에 있어도 따라가지 못했다(키 붙잡기로 맨 아래 줄 번호가 0 → k 로 밀린다).
     //   본 가장 큰 글 id 를 쥔다 — 차단으로 맨 아래 글이 걸러지거나(작아짐) 되살아나도(같음) 새 글이 아니다. 화면을 다녀와도 자리를 지키게 저장한다.
-    val newest = rows.lastOrNull()?.messageID
+    //   〔판 20〕 아직 서버 줄이 아닌 내 글(음수 id)은 번호로 세지 않고 따로 본다 — 새로 섰거나 다시 보내면 맨 밑으로.
+    val newest = rows.lastOrNull { it.outgoing == null }?.messageID
+    val newestLocal = rows.lastOrNull { it.outgoing != null }?.sentAt
     val bottom = rememberChatBottomFollow(listState, teamID)
     val scope = rememberCoroutineScope()
     var seenNewest by rememberSaveable(teamID) { mutableStateOf<Long?>(null) }
@@ -631,7 +637,7 @@ private fun RoomList(
         val prev = seenNewest
         if (prev != null && newest <= prev) return@LaunchedEffect
         seenNewest = newest
-        val now = store.rows(teamID)
+        val now = store.rows(teamID).filter { it.outgoing == null }
         when {
             // 방을 처음 열었다 — 맨 밑에서 선다.
             prev == null -> {
@@ -645,9 +651,18 @@ private fun RoomList(
             }
             else -> {
                 val fresh = now.filter { it.messageID > prev }
-                if (bottom.arrived(fresh.any { it.isMine }, fresh.count { !it.isMine })) listState.animateScrollToItem(0)
+                // 방금 여기서 보낸 글이 서버 줄로 바뀐 것은 새 글이 아니다(누른 순간 이미 내려갔다 — 그사이 올려 읽는 사람을 끌어내리지 않는다).
+                if (bottom.arrived(fresh.any { it.isMine && !store.isConfirmedHere(it.messageID) }, fresh.count { !it.isMine })) listState.animateScrollToItem(0)
             }
         }
+    }
+    var seenLocal by remember(teamID) { mutableStateOf(newestLocal) }
+    LaunchedEffect(newestLocal) {
+        if (newestLocal == seenLocal) return@LaunchedEffect
+        // 끝 줄이 걷혀 앞서 못 보낸 글이 끝이 된 것(보낸 때가 더 앞이다)은 새로 선 글이 아니다.
+        val added = newestLocal != null && seenLocal.let { it == null || newestLocal > it }
+        seenLocal = newestLocal
+        if (added && bottom.arrived(true, 0)) listState.animateScrollToItem(0)
     }
     // 〔다음 판 12-05 · 대표 "지난 대화 더보기 버튼을 없애고 … 위로 올려볼려하면 그때 또 과거 대화수 몇개까지만 추가로딩"〕 위 끝에 가까워지면 그 위 한 쪽
     //   (서버 기본 50줄)을 저절로 부른다 — 1:1 과 같은 규칙(MessagesOlderAutoLoad). 뒤집힌 목록이라 지난 쪽은 화면 위에 붙어 읽던 자리가 튀지 않는다.
@@ -768,17 +783,20 @@ private fun MessageRow(
     var pickerOpen by remember(row.messageID) { mutableStateOf(false) }
     // 〔판 13 · A46〕 그룹장 · 부그룹장 [가리기](안 가린 글 · 내 글도) · [다시 보이기](그룹장이 가린 자리표만) — 문 · 사람 · 줄은 스토어 한 곳.
     // 〔A06〕 그룹장 · 부그룹장의 내 글은 10분 안이면 [지우기]만, 지나면 예전처럼 [가리기].
-    val canUnsend = store.canUnsend(teamID, row)
-    val canHide = store.canHide(teamID, row) && !(press != null && canUnsend)
-    val canUnhide = store.canUnhide(teamID, row)
+    // 〔판 20〕 아직 서버 줄이 아닌 내 글은 [복사]뿐이고, 보내지 못했으면 이 폰에서 걷는 [지우기]가 더 있다.
+    val local = row.outgoing != null
+    val canUnsend = row.sendFailed || (!local && store.canUnsend(teamID, row))
+    val canHide = !local && store.canHide(teamID, row) && !(press != null && canUnsend)
+    val canUnhide = !local && store.canUnhide(teamID, row)
     val hideAction: (() -> Unit)? = if (canHide) ({ onHide(row, true) }) else null
     val hasMenu = canCopy || canReport || row.canBlock || canReact || canHide || canUnhide
     val bounds = remember(row.messageID) { ChatPressBounds() }
     val isSticker = row.photo == null && !row.isHidden && row.body?.let { AingSticker.parse(it) != null } == true
     // 〔답장〕 받은 답장의 원글(가린 글 · 지운 글 자리표엔 없다) · [답장] 문(스토어 한 곳).
     val reply = row.replyTo?.takeIf { !placeholder && !row.isHidden }
-    val canReply = press != null && !placeholder && store.canReply(row)
+    val canReply = press != null && !placeholder && !local && store.canReply(row)
     val jump: (() -> Unit)? = reply?.let { r -> { onJump(r) } }
+    val unsend: () -> Unit = { if (row.sendFailed) store.discardFailed(row.messageID) else onUnsend(row) }
     val openPress: (() -> Unit)? = press?.let { state ->
         val items = buildList {
             // 〔답장〕 메뉴 카드 맨 위 줄.
@@ -791,7 +809,7 @@ private fun MessageRow(
                 if (canHide) add(ChatPressItem(TeamChatHideText.hideAction, "eye.slash", AppIcon.VisibilityOff, ChatPressTags.HIDE, destructive = true) { onHide(row, true) })
                 if (canUnhide) add(ChatPressItem(TeamChatHideText.unhideAction, "eye", AppIcon.Visibility, ChatPressTags.UNHIDE) { onHide(row, false) })
                 if (row.canBlock) add(ChatPressItem(TeamChatText.blockAction, "nosign", AppIcon.Block, ChatPressTags.BLOCK, destructive = true) { onBlock(row) })
-                if (canUnsend) add(ChatPressItem(ChatUnsendText.action, "trash", AppIcon.Delete, ChatPressTags.DELETE, destructive = true) { onUnsend(row) })
+                if (canUnsend) add(ChatPressItem(ChatUnsendText.action, "trash", AppIcon.Delete, ChatPressTags.DELETE, destructive = true) { unsend() })
             }
         }
         val react: ((String) -> Unit)? = if (canReact) ({ key -> store.react(teamID, row.messageID, key) }) else null
@@ -801,14 +819,14 @@ private fun MessageRow(
                     key = row.messageID.toString(),
                     bounds = bounds.rect,
                     isMine = row.isMine,
-                    timeLine = row.sentAt?.let {
+                    timeLine = if (row.sendFailed) ChatSendFailedText.failed else row.sentAt?.let {
                         ChatPressText.timeLine(it, store.context.clock.now().timeIntervalSince1970, com.yehsung.aingcheck.core.stores.messages.MessagesTime.kst)
                     } ?: row.timeText.orEmpty(),
                     owner = row.messageID.toString(),
                     reactionMine = store.myReactionKey(row.messageID),
                     onReact = react,
                     items = items,
-                    translateText = if (row.photo == null && !row.isHidden && !isSticker && !placeholder) row.body else null,
+                    translateText = if (row.photo == null && !row.isHidden && !isSticker && !placeholder && !local) row.body else null,
                     liftShape = when {
                         isSticker -> null
                         placeholder -> RoundedCornerShape(UNSEND_PLACEHOLDER_RADIUS)
@@ -842,7 +860,7 @@ private fun MessageRow(
         Modifier
             .fillMaxWidth()
             .padding(top = if (row.startsRun) TeamChatRowMetrics.runGap else 0.dp)
-            .padding(start = if (row.isMine) opposite else 0.dp, end = if (row.isMine) 0.dp else opposite)
+            .padding(start = if (row.isMine && !row.sendFailed) opposite else 0.dp, end = if (row.isMine) 0.dp else opposite)
             .chatReplyHighlight(highlighted)
             .testTag(TeamChatTags.bubble(row.messageID)),
         horizontalArrangement = if (row.isMine) Arrangement.End else Arrangement.Start,
@@ -868,7 +886,11 @@ private fun MessageRow(
                 )
             }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(TeamChatRowMetrics.timeGap)) {
-                if (row.isMine) row.timeText?.let { TimeLabel(it, row.messageID) }
+                if (row.sendFailed) {
+                    ChatResendButton(TeamChatTags.resend(row.messageID), onClick = { store.resendFailed(row.messageID) })
+                } else if (row.isMine) {
+                    row.timeText?.let { TimeLabel(it, row.messageID) }
+                }
                 Column(
                     Modifier.weight(1f, fill = false),
                     horizontalAlignment = if (row.isMine) Alignment.End else Alignment.Start,
@@ -885,7 +907,7 @@ private fun MessageRow(
                         ChatReplyMediaQuote(reply, row.isMine, RoundedCornerShape(16.dp), jump, longPress,
                             Modifier.padding(bottom = ChatReplyStyle.MEDIA_GAP - 2.dp).testTag(ChatReplyTags.quote(row.messageID.toString())))
                     }
-                    Box(Modifier.onGloballyPositioned { bounds.rect = it.boundsInWindow() }) {
+                    Box(Modifier.onGloballyPositioned { bounds.rect = it.boundsInWindow() }.alpha(if (local && !row.sendFailed && isSticker) 0.6f else 1f)) {
                         when {
                             row.photo != null -> PhotoBubble(store, row, row.photo!!, onOpenPhoto, longPress)
                             row.photoUnshowable -> PhotoRefusedBox(row.messageID)
@@ -899,7 +921,7 @@ private fun MessageRow(
                                 row.isHidden -> TextBubble(row, longPress)
                                 AingSticker.parse(row.body!!) != null -> StickerBubble(row, stickerArt, longPress)
                                 else -> SelectableTextBubble(row, reportAction, blockAction, onOpenMention, openPicker, hideAction, onPress = if (press != null) longPress else null,
-                                    onUnsend = if (canUnsend) ({ onUnsend(row) }) else null,
+                                    onUnsend = if (canUnsend) unsend else null,
                                     reply = reply, onJump = jump, onReply = if (canReply) ({ store.startReply(teamID, store.quote(row)) }) else null)
                             }
                         }
@@ -1110,7 +1132,8 @@ private fun SelectableTextBubble(
         Box(
             Modifier
                 .widthIn(max = 260.dp)
-                .background(if (row.isMine) colors.accentFill else colors.surface, shape)
+                // 〔판 20〕 보내는 중은 바탕만 옅다(1:1 자리 말풍선과 같은 0.6 — 글은 또렷하게).
+                .background((if (row.isMine) colors.accentFill else colors.surface).copy(alpha = if (row.outgoing != null && !row.sendFailed) 0.6f else 1f), shape)
                 // 〔판 13 · 멘션〕 나를 부른 글은 노란 테두리(계약 §2 mentions_me) — 받은 말풍선만(내 글은 나를 부를 수 없다).
                 .then(
                     when {
@@ -1237,22 +1260,13 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
     }
     val sync = rememberFieldStoreSync(teamID)
     BindFieldToStore(state, sync, read = { store.draft(teamID) }, write = { store.setDraft(it, teamID) })
-    // ok 로 보낸 글이 아직 칸에 있으면(한글 조합 중이라 초안 비우기가 칸을 못 덮었을 때) 프로그램 편집으로 비운다 — 조합도 끝난다.
-    LaunchedEffect(store.sentCount) {
-        val sent = store.lastSentBody ?: return@LaunchedEffect
-        if (MessageBody.sanitized(state.text.toString()) == sent) {
-            sync.handedOver("")
-            state.clearText()
-        }
-    }
     val text = state.text.toString()
     val composing = state.isComposing
     val counter = MessagesComposerRules.counterText(text)
     val overflowing = ComposerInputRules.isOverflowing(text)
     val sendable = MessageBody.validate(text) is MessageBodyValidation.ok
     val blocked = !store.sendOpen
-    val sendEnabled = ComposerInputRules.sendEnabled(composing, store.canSend(teamID) || sendable, store.isSending, focusBlocked = blocked)
-    val looksEnabled = ComposerInputRules.sendLooksEnabled(store.isSending, sendEnabled)
+    val sendEnabled = ComposerInputRules.sendEnabled(composing, store.canSend(teamID) || sendable, focusBlocked = blocked)
 
     // 〔판 13 · 멘션 #d_KTgASmLvh9MM〕 커서 앞 '@검색어'면 입력줄 위에 그룹원 고르기 목록(나 · 내가 차단한 사람 뺌 — 계약 §5). 한글 조합 중 글자도
     //   칸 글자에 들어 있어 그대로 검색어가 된다. 처음 '@' 를 친 순간 명단(team_status_board)을 받는다 — 못 받았으면 목록 없이 글자로 남는다.
@@ -1278,16 +1292,18 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
     }
 
     fun send() {
-        when (val plan = ComposerInputRules.sendPlan(state.text.toString(), state.isComposing, store.isSending)) {
-            ComposerInputRules.SendPlan.None -> Unit
-            is ComposerInputRules.SendPlan.Send -> {
-                store.setDraft(plan.text, teamID)
-                store.send(teamID)
-            }
-            is ComposerInputRules.SendPlan.CommitThenSend -> {
-                store.setDraft(plan.text, teamID)
-                store.send(teamID)
-            }
+        val plan = ComposerInputRules.sendPlan(state.text.toString(), state.isComposing)
+        val committed = when (plan) {
+            ComposerInputRules.SendPlan.None -> return
+            is ComposerInputRules.SendPlan.Send -> plan.text
+            is ComposerInputRules.SendPlan.CommitThenSend -> plan.text
+        }
+        // 확정 글을 스토어에 먼저 싣고 보낸다. 받았으면 **이 자리에서** 칸을 비운다(1:1 과 같다 — 바로 이어 친 글이 앞 글에 섞이거나 지워지지 않게).
+        store.setDraft(committed, teamID)
+        if (store.send(teamID)) {
+            // 보낸 글은 스토어가 넘겨받았다 — 메아리 기준을 비운 칸으로 옮겨, 거절 때 스토어가 되돌린 글이 입력칸에 서게 한다.
+            sync.handedOver("")
+            state.clearText()
         }
     }
 
@@ -1304,7 +1320,7 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
     // 〔판 18 · 'A 맑은 유리' — 모바일 디자인 덧붙임 12-20〕 1:1 과 같은 떠 있는 반투명 알약(바닥 바탕 띠 없음) · 단추는 그대로 · 사진만 '+'.
     //   답장 띠는 알약 안 위쪽 · 부르기 목록은 알약 위에 따로 떠 있는 반투명 둥근 카드.
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin).padding(top = 6.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin).padding(top = 6.dp, bottom = chatComposerBottomGap()),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -1362,16 +1378,12 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
                 Box(
                     Modifier.size(MessagesComposerRules.minimumTouchTarget.dp)
                         .clickable(enabled = sendEnabled, role = Role.Button, onClick = ::send)
-                        .semantics { contentDescription = if (store.isSending) TeamChatRoomText.sending else TeamChatRoomText.send }
+                        .semantics { contentDescription = TeamChatRoomText.send }
                         .testTag(TeamChatTags.SEND),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.size(32.dp).background(if (looksEnabled) colors.accentFill else colors.fill, CircleShape), contentAlignment = Alignment.Center) {
-                        if (store.isSending) {
-                            CircularProgressIndicator(Modifier.size(14.dp), color = colors.onAccentFill, strokeWidth = 2.dp)
-                        } else {
-                            AingIcon(AppIcon.ArrowUpward, null, size = 16.dp, tint = if (looksEnabled) colors.onAccentFill else colors.label3)
-                        }
+                    Box(Modifier.size(32.dp).background(if (sendEnabled) colors.accentFill else colors.fill, CircleShape), contentAlignment = Alignment.Center) {
+                        AingIcon(AppIcon.ArrowUpward, null, size = 16.dp, tint = if (sendEnabled) colors.onAccentFill else colors.label3)
                     }
                 }
             }
@@ -1453,7 +1465,7 @@ private fun TeamChatReportSheet(store: TeamChatStore, teamID: String, target: Te
             lede = TeamChatText.reportLede,
             suspended = suspended,
             key = "team_chat:$teamID:${target.messageID}",
-            onSubmit = { reason, detail -> scope.launch { if (store.report(teamID, target, reason, detail)) onDone() } },
+            onSubmit = { reason, detail -> scope.launch { if (ReportDrafts.sending("team_chat:$teamID:${target.messageID}") { store.report(teamID, target, reason, detail) }) onDone() } },
             onClose = { if (!store.isReporting) onDone() },
         )
     }

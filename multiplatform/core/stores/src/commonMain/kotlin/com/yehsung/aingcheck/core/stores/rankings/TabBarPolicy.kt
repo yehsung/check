@@ -25,6 +25,12 @@ object TabBarPolicy {
          * 자동 착수가 쌓이고, 연속 3번이면 판돈째 진다.
          */
         reversiMatch("reversiMatch"),
+
+        /** 〔판 20〕 1:1 알까기 · 줄다리기 · 윷놀이 · 마작 판·결과(연습 포함) — 판 단추를 빠르게 누르다 손이 내려가면 다른 탭으로 나가진다. */
+        alkkagiMatch("alkkagiMatch"),
+        tugMatch("tugMatch"),
+        yutMatch("yutMatch"),
+        mahjongMatch("mahjongMatch"),
         shop("shop"),
         miniGamePlay("miniGamePlay"),
 

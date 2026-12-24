@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
 import com.yehsung.aingcheck.core.net.realtime.TeamChangeSignal
 import com.yehsung.aingcheck.core.session.ProfileRefreshResult
 import com.yehsung.aingcheck.core.wire.models.ServerMode
@@ -105,6 +106,27 @@ class GroupsStore(val context: SessionContext, parentScope: CoroutineScope) {
     internal fun releasePhoto(teamID: String) {
         heldPhotos.remove(teamID.lowercase())
     }
+
+    /**
+     * 〔판 22 · 설정 줄이기〕 '막은 게임' 화면에서 고르고 아직 저장하지 않은 값(그룹 id 소문자 → 키). 화면이 아니라 여기에 두는 까닭: 뒤로 말고 다른 길(탭 다시 누르기 ·
+     * 알림)로 나가도 고른 것이 남는다. 저장하거나 [저장 안 함]이거나 로그아웃([reset])이면 없다.
+     */
+    private val gameBlocksDrafts = mutableStateMapOf<String, List<String>>()
+
+    /** 서버가 마지막으로 알려 준 이 그룹의 막은 게임(저장 중 덮개는 섞지 않는다 — 저장이 안 되면 고른 것이 남아야 한다). */
+    fun savedGameBlocks(teamID: String): List<String> =
+        GameBlockKeys.normalized(groups.firstOrNull { it.teamId.equals(teamID, ignoreCase = true) }?.gameBlocks)
+
+    fun gameBlocksDraft(teamID: String): List<String>? = gameBlocksDrafts[teamID.lowercase()]
+
+    /** 고른 값을 적는다. 저장된 값과 같아지면(되돌림 포함) 초안도 없다 — 뒤로 갈 때 묻지 않는다. null = 버림. */
+    fun editGameBlocks(teamID: String, keys: List<String>?) {
+        val next = keys?.let(GameBlockKeys::normalized)
+        if (next == null || next == savedGameBlocks(teamID)) gameBlocksDrafts.remove(teamID.lowercase()) else gameBlocksDrafts[teamID.lowercase()] = next
+    }
+
+    /** 저장된 값과 다르게 고른 것이 있는가. 그사이 저장된 값이 같은 값으로 바뀌었으면 없다. */
+    fun hasUnsavedGameBlocks(teamID: String): Boolean = gameBlocksDraft(teamID)?.let { it != savedGameBlocks(teamID) } ?: false
 
     /** 지금 비춘 목록의 주인 · 모드(앞 목록과 견줄 때 — 계정이 바뀌었거나 legacy 꼴이면 견주지 않는다). */
     private var mirroredUserID: String? = null
@@ -237,6 +259,7 @@ class GroupsStore(val context: SessionContext, parentScope: CoroutineScope) {
         departures.clear()
         selfDepartedIDs.clear()
         heldPhotos.clear()
+        gameBlocksDrafts.clear()
         mirror(null)
     }
 

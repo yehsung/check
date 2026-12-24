@@ -11,6 +11,7 @@ import com.yehsung.aingcheck.core.net.fetchMyWeeklyGoal
 import com.yehsung.aingcheck.core.net.setMyWeeklyGoal
 import com.yehsung.aingcheck.core.session.SessionText
 import com.yehsung.aingcheck.core.session.context.SessionContext
+import com.yehsung.aingcheck.core.session.outlivingTheScreen
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.models.MyWeeklyGoal
 import com.yehsung.aingcheck.core.wire.models.MyWeeklyGoalOutcome
@@ -122,7 +123,9 @@ class WeeklyGoalStore(
     }
 
     /** 내 목표 정하기(1~168) · 비우기(null). 성공하면 그 값으로 바로 그리고 한 번 다시 읽는다. */
-    suspend fun save(hours: Int?): Boolean {
+    suspend fun save(hours: Int?): Boolean = outlivingTheScreen { saveToEnd(hours) }
+
+    private suspend fun saveToEnd(hours: Int?): Boolean {
         if (isSaving || !context.sessionStore.isSignedIn) return false
         if (hours != null && hours !in WeeklyGoalWire.hoursRange) {
             notice = WeeklyGoalNotice(WeeklyGoalText.invalid, isError = true)

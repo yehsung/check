@@ -311,7 +311,7 @@ fun ReversiScreen(
                             Column(Modifier.fillMaxSize()) {
                                 // 로봇 연습·끝난 판이 로비를 덮는 동안 온 60초 신청 — 판 위 띠(판정 `GamesReversiInviteBanner`).
                                 ReversiInviteBannerView(games, reversi, accept)
-                                Box(Modifier.weight(1f).fillMaxWidth()) { ReversiMatchView(reversi, me, state) }
+                                Box(Modifier.weight(1f).fillMaxWidth()) { ReversiMatchView(reversi, me, state, games.reversiEntryBlock != null, games.rubyBalance) }
                             }
                         } else {
                             ReversiLobby(games, reversi, state, accept)
@@ -343,7 +343,11 @@ fun ReversiScreen(
         if (state.confirmsResign && current != null && !current.isFinished) {
             val robot = current.isAI
             BoardConfirmOverlay(
-                title = if (robot) ReversiPhoneText.aiResignConfirmTitle else ReversiPhoneText.resignConfirmTitle,
+                title = when {
+                    robot -> ReversiPhoneText.aiResignConfirmTitle
+                    current.stake <= 0 -> com.yehsung.aingcheck.core.stores.games.GomokuPhoneText.freeResignConfirm
+                    else -> ReversiPhoneText.resignConfirmTitle
+                },
                 message = if (robot) ReversiPhoneText.aiNoRecord else ReversiPhoneText.resignConfirmMessage,
                 confirmTitle = ReversiPhoneText.resignNow, cancelTitle = ReversiPhoneText.keepPlaying,
                 onConfirm = {

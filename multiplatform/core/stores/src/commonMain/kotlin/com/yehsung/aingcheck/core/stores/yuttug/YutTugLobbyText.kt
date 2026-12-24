@@ -24,7 +24,7 @@ object YutTugLobbyText {
     const val notWorking = "근무 안 함"
     const val inMatch = "대결 중"
     /** 상대 앱이 이 게임을 아직 모른다(옛 판). */
-    const val cannotPlayYet = "이 게임을 아직 못 해요"
+    const val cannotPlayYet = "앱 업데이트 필요"
     const val rankLoading = "순위를 불러오고 있어요"
     const val rankEmpty = "아직 순위가 없어요"
     fun peopleCount(n: Int): String = "${n}명"
@@ -44,7 +44,7 @@ object YutTugLobbyText {
     const val tugPeopleHeading = "상대 고르기"
     const val tugRankingHeading = "줄다리기 순위"
     const val tugRankingRule = "승점 = 승 − 패"
-    const val tugPracticeTitle = "컴퓨터와 연습"
+    const val tugPracticeTitle = "AI와 연습"
     const val tugPracticeLine = "세 판 중 두 판 · 루비·기록 없이"
     const val tugPracticeStart = "연습 시작"
     const val tugRulesTitle = "줄다리기 규칙"
@@ -83,11 +83,13 @@ object YutTugLobbyText {
     // 윷놀이
 
     const val yutHeroNote = "루비 없이 하는 게임"
+    /** 내가 나온 판으로 돌아가는 단추(대표 #d_8zuyCLkkUfsh · 세 기기 같은 글). */
+    const val yutReturn = "이어하기"
     const val yutInvitesHeading = "받은 초대"
     const val yutRoomsHeading = "기다리는 방"
     const val yutMakeRoom = "+ 방 만들기"
     const val yutNoRooms = "지금 열린 방이 없어요"
-    const val yutPracticeTitle = "컴퓨터와 1:1"
+    const val yutPracticeTitle = "AI와 연습"
     const val yutPracticeLine = "루비·전적 없이 연습"
     const val yutRankingHeading = "윷놀이 순위"
     const val yutRankingRule = "이긴 판"
@@ -126,8 +128,8 @@ object YutTugLobbyText {
         "윷을 던져 나온 만큼 말을 옮겨요. 도 1 · 개 2 · 걸 3 · 윷 4 · 모 5칸, 빽도는 1칸 뒤로.",
         "윷이나 모가 나오거나 상대 말을 잡으면 한 번 더 던져요.",
         "내 말끼리 같은 칸에 서면 업혀서 함께 가요. 모서리 칸에 서면 지름길로 가요.",
-        "말을 처음 누르면 갈 길이 보이고, 한 번 더 누르면 옮겨요.",
-        "루비는 걸지 않아요. 컴퓨터와 하는 연습은 전적에 남지 않아요.",
+        "말을 누르면 갈 곳이 모두 보이고, 갈 곳을 누르면 옮겨요.",
+        "루비는 걸지 않아요. AI와 연습한 판은 전적에 남지 않아요.",
     )
 
     // 윷놀이 방

@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,7 +44,32 @@ object RankRowDefaults {
     val minHeight: Dp = 56.dp
     /** 구분선 시작 = 좌 16 + 숫자 16 + 12 + 얼굴 40 + 12(css:152 `.rk+.rk::before{left:96px}`). */
     val dividerInset: Dp = 96.dp
+    /** 순위 숫자 칸 폭(한 자리). */
+    val rankWidth: Dp = 16.dp
+
+    /** 〔판 20〕 순위 숫자 칸 폭 — 한 자리 16 · 두 자리 25 · 세 자리 34, 글자 크기를 따라 넓어진다(아이폰 `AingRankRowMetrics.rankWidth` 와 같은 값). */
+    fun rankWidth(digits: Int, textScale: Float = 1f): Dp = (rankWidth + 9.dp * (digits - 1).coerceAtLeast(0)) * textScale.coerceAtLeast(1f)
 }
+
+/** 〔판 20〕 이 목록에서 가장 큰 순위의 자릿수([RankList] 가 넣는다) — 한 목록 안에서 얼굴 · 이름 자리가 줄마다 같게. */
+private val LocalRankDigits = compositionLocalOf { 1 }
+
+/** 순위 줄 목록 하나를 감싼다. [largest] = 이 목록에서 가장 큰 순위. 숫자 칸 폭과 구분선 시작이 이 자릿수를 따른다. */
+@Composable
+fun RankList(largest: Int?, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalRankDigits provides (largest ?: 1).coerceAtLeast(1).toString().length, content = content)
+
+/** 지금 글자 크기 배율(순위 숫자 15sp 기준). */
+@Composable
+internal fun rankTextScale(): Float = with(LocalDensity.current) { 15.sp.toDp() / 15.dp }
+
+@Composable
+private fun rankColumn(rank: Int?): Dp =
+    RankRowDefaults.rankWidth(maxOf(LocalRankDigits.current, rank?.toString()?.length ?: 1), rankTextScale())
+
+/** 숫자 칸이 한 자리 폭 16 보다 넓어진 만큼 — 구분선 시작에 더한다. */
+@Composable
+internal fun rankColumnExtra(): Dp = rankColumn(null) - RankRowDefaults.rankWidth
 
 /**
  * 순위 줄(C16): 최소 56 · 좌우 16 · 사이 12 · 순위 숫자 폭 16 가운데 `type15` 600(1~3위 `accent`, 나머지 `label3Text`) · 얼굴 40 ·
@@ -79,28 +108,18 @@ fun RankRow(
                 onClick(label = onClickLabel) { tap(); true }
             }
         },
-        dividerInset = dividerInset,
+        dividerInset = dividerInset?.let { it + rankColumnExtra() },
         minHeight = minHeight,
         padding = PaddingValues(horizontal = AingDimens.cardPadding, vertical = 8.dp),
         highlighted = isMine,
         onClick = tap,
         onClickLabel = onClickLabel,
     ) {
-        Text(
-            rank?.toString().orEmpty(),
-            Modifier.width(16.dp),
-            style = AingType.type15.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-            color = if (rank != null && rank in 1..3) c.accent else c.label3Text,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
+        RankNumber(rank)
         face()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    name, Modifier.weight(1f, fill = false), style = AingType.type16.copy(fontWeight = FontWeight.Medium), color = c.label,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                RankName(name, Modifier.weight(1f, fill = false))
                 nameExtras?.invoke()
                 if (mineLabel != null) AingChip(mineLabel, small = true, tone = ChipTone.Accent)
             }
@@ -110,6 +129,34 @@ fun RankRow(
             Text(value, style = AingType.type17.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"), color = c.label, maxLines = 1)
         }
     }
+}
+
+/**
+ * 순위 숫자(칸 가운데 · 1~3위 `accent`, 나머지 `label3Text`). null 이면 빈 칸. 칸 폭은 [RankList] 가 정한다.
+ * 줄을 바꾸지 않는다 — 칸보다 길어도 '10' 이 '1' 로 보이지 않게(〔판 20〕 10위부터 모두 '1' 로 보이던 고장).
+ */
+@Composable
+internal fun RankNumber(rank: Int?, modifier: Modifier = Modifier) {
+    val c = AingTheme.colors
+    Text(
+        rank?.toString().orEmpty(),
+        modifier.width(rankColumn(rank)),
+        style = AingType.type15.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+        color = if (rank != null && rank in 1..3) c.accent else c.label3Text,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Visible,
+    )
+}
+
+/** 순위 줄 이름(`type16` 500 · 한 줄 말줄임). */
+@Composable
+internal fun RankName(name: String, modifier: Modifier = Modifier) {
+    Text(
+        name, modifier, style = AingType.type16.copy(fontWeight = FontWeight.Medium), color = AingTheme.colors.label,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** 순위 줄 아래 상태 한 줄(C16 css:186-188): `type13` 500 · 근무 중이면 [dot] 6 + 같은 색. */

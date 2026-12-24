@@ -9,6 +9,11 @@
 // 화면 모델([TankDuelView])은 순수 값이다 — 시험이 스토어 상태 하나로 덮개 · 조작 · 결과를 잰다. 어두운 · 밝은 모드는 색 · 질감만 다르다.
 package com.yehsung.aingcheck.ui.games.tankduel
 
+import com.yehsung.aingcheck.ui.games.GamesRematchInviteBand
+import com.yehsung.aingcheck.core.stores.games.requestRematch
+import com.yehsung.aingcheck.core.stores.games.rematching
+import com.yehsung.aingcheck.ui.games.duel.RESIGN_NOTICE_MS
+import com.yehsung.aingcheck.ui.games.duel.DuelLeaveLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -202,6 +207,13 @@ class TankDuelFacts(
     var stakeTarget: TankDuelUserRow? by mutableStateOf(null)
     var confirmingResign: Boolean by mutableStateOf(false)
 
+    /** 〔판 20〕 판 중 뒤로 → '판을 나갈까요?'(1:1 테트리스 · 길건너와 같은 물음). 서버에 닿지 않아도 나갈 수 있다. */
+    var askingLeave: Boolean by mutableStateOf(false)
+
+    /** 〔판 20〕 [기권]이 서버에 닿지 못한 까닭 한 줄(몇 초 뒤 걷힌다). */
+    var resignNotice: String? by mutableStateOf(null)
+        internal set
+
     /**
      * 손가락이 쥔 이동 비트(화면 방향). 코어가 키를 듣기 전(준비 기다림 · 느린 연결 · 결과 확인 중)에는 흐린 이동 막대도 손가락을 따라가 여기에만
      * 적고, 듣기 시작하면(3-2-1 첫 장) [resyncMoves] 가 코어에 누른다 — 12-22 입력 연결 검토 F1: 전에는 흐린 띠 덮개가 손가락을 먹어 이 길에 닿지 않았다.
@@ -209,13 +221,19 @@ class TankDuelFacts(
     var heldMoves: Int = 0
         private set
 
-    /** 3-2-1 · 판(뒤로 가기를 숨기고 나가는 길은 [기권] 하나). */
+    /** 3-2-1 · 판(뒤로는 먼저 묻는다 — [back]). */
     val isLive: Boolean
         get() {
             if (store.match == null) return false
             val s = store.screen
             return s == DuelStage.countdown || s == DuelStage.playing
         }
+
+    /**
+     * 〔판 20〕 내 최종 점수를 보내고 결과만 기다린다 — 더 둘 것이 없어 [기권]이 없는 때다. 인터넷이 끊기면 이 화면이 이어지므로 뒤로 가기를 연다
+     * (나가도 판은 그대로 — 닫기는 기권이 아니다).
+     */
+    val awaitsResult: Boolean get() = store.playedOut
 
     /** [신청] — 판돈이 [0] 하나뿐이면 바로 신청, 여럿이면 판돈 덮개(아이폰 challenge(_:)). */
     fun challenge(user: TankDuelUserRow) {
@@ -235,9 +253,36 @@ class TankDuelFacts(
         store.scope.launch { store.challenge(user.id) }
     }
 
+    /**
+     * 〔판 20〕 뒤로 한 번(머리 단추 · 시스템 뒤로가 함께 쓴다). 덮개를 먼저 닫는다 · 3-2-1 · 판 중에는 '판을 나갈까요?'를 묻는다 · 그 밖(준비 · 느린 연결 ·
+     * 결과 확인 중 · 결과 · 로비)은 나간다. 묻고 나가면 진다([leave]).
+     */
+    fun back(leave: () -> Unit, live: Boolean = isLive) {
+        when {
+            confirmingResign -> confirmingResign = false
+            askingLeave -> askingLeave = false
+            stakeTarget != null -> stakeTarget = null
+            store.match != null && live && !awaitsResult -> askingLeave = true
+            else -> leave()
+        }
+    }
+
+    /** '판을 나갈까요?'의 [나가기] — 뒤에서 기권을 한 번 보내고 화면은 바로 떠난다(서버에 닿지 않아도). */
+    fun leave(onLeft: () -> Unit) {
+        askingLeave = false
+        store.leaveMatch()
+        onLeft()
+    }
+
     fun resign() {
         confirmingResign = false
-        store.scope.launch { store.resign() }
+        resignNotice = null
+        store.scope.launch {
+            if (store.resign()) return@launch
+            resignNotice = TankDuelText.checkConnection
+            delay(RESIGN_NOTICE_MS)
+            resignNotice = null
+        }
     }
 
     /** 이동 막대 → 쥔 비트(아이폰 setTankDuelMoves). 놓음(0)은 언제나 건넨다. */
@@ -316,7 +361,7 @@ data class TankDuelView(
             val controls: Controls = if (match.isFinished) {
                 Controls.Result(
                     TankDuelPhoneText.rematch(match.stake), TankDuelText.backToLobby, store.resultUnlocked,
-                    primaryEnabled = match.opponentID.isNotEmpty() && !match.otherDevice,
+                    primaryEnabled = match.opponentID.isNotEmpty() && !match.otherDevice && !store.isWorking && store.outgoing == null,
                 )
             } else {
                 Controls.Sticks(store.takesKeys)
@@ -344,7 +389,7 @@ data class TankDuelView(
                 DuelStage.countdown, DuelStage.playing -> when {
                     store.waitLevel == LockstepWaitLevel.curtain ->
                         BumpSoccerDuelView.Cover.Curtain(store.curtainIsMine, store.curtainSeconds(now), "${store.myScore} : ${store.theirScore}")
-                    store.finalSent || match.meFinalSent -> BumpSoccerDuelView.Cover.ResultChecking
+                    store.playedOut -> BumpSoccerDuelView.Cover.ResultChecking
                     store.waitLevel == LockstepWaitLevel.hint -> BumpSoccerDuelView.Cover.Hint
                     else -> BumpSoccerDuelView.Cover.None
                 }
@@ -627,7 +672,8 @@ internal fun TankDuelMatchBody(view: TankDuelView, facts: TankDuelFacts, art: Ta
         Column(Modifier.fillMaxSize()) {
             GamesHeaderBar(
                 TankDuelNoticeText.gameName,
-                onBack = if (live) null else onBack,
+                // 〔판 20〕 판 중에도 뒤로가 있다(누르면 먼저 묻는다) — 전에는 인터넷이 끊기면 나갈 길이 [기권] 하나뿐이고 그마저 말없이 실패했다.
+                onBack = { facts.back(onBack, live) },
                 trailingWidth = null,
                 trailing = if (!duel.canResign) null else ({
                     PillButton(
@@ -638,6 +684,16 @@ internal fun TankDuelMatchBody(view: TankDuelView, facts: TankDuelFacts, art: Ta
             )
             TankDuelColumn(view, facts, art)
         }
+        // 〔판 22〕 결과를 보는 동안 온 신청 — 탱크는 신청 알림이 없어 여기 없으면 60초가 모르는 채 지난다. 조작 띠가 있던 빈자리(결과 단추 아래)에 선다.
+        if (duel.match?.isFinished == true) {
+            Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = AingDimens.sideMargin).padding(bottom = 4.dp)) {
+                var acted by remember(duel.match?.id) { mutableStateOf(false) }
+                if (acted) duel.notice?.let { InlineNotice(it, Modifier.padding(bottom = 6.dp), NoticeKind.Info) }
+                GamesRematchInviteBand(remember(duel) { duel.rematching() }, facts.entryBlock() != null, facts.rubyBalance(), compact = true) { acted = true }
+            }
+        }
+        DuelLeaveLayer(facts.resignNotice, facts.askingLeave, stillLive = live && !facts.awaitsResult,
+            onLeave = { facts.leave(onBack) }, onDismiss = { facts.askingLeave = false })
         if (facts.confirmingResign) {
             val stake = duel.match?.stake ?: 0
             GameConfirmBox(
@@ -680,8 +736,8 @@ private fun TankDuelColumn(view: TankDuelView, facts: TankDuelFacts, art: TankAr
                     is TankDuelView.Controls.Result -> Row(
                         Modifier.fillMaxWidth().height(TankDuelLayout.resultRowHeight), horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        ResultButton(c.primary, filled = true, enabled = c.unlocked && c.primaryEnabled, tag = TankDuelTags.REMATCH, modifier = Modifier.weight(1f)) {
-                            duel.scope.launch { duel.rematch() }
+                        ResultButton(c.primary, filled = true, enabled = c.unlocked && c.primaryEnabled && facts.entryBlock() == null, tag = TankDuelTags.REMATCH, modifier = Modifier.weight(1f)) {
+                            duel.scope.launch { duel.rematching().requestRematch() }
                         }
                         ResultButton(c.secondary, filled = false, enabled = c.unlocked, tag = TankDuelTags.TO_LOBBY, modifier = Modifier.weight(1f)) {
                             duel.leaveResult()

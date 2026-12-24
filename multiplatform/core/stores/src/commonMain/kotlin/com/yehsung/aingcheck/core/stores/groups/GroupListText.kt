@@ -76,7 +76,7 @@ object GroupListText {
     fun limitReached(max: Long): String = "그룹은 ${max}개까지 들 수 있어요 · 더 들려면 한 그룹에서 나가 주세요"
 
     const val addSection: String = "그룹 더하기"
-    const val codePlaceholder: String = "초대 코드 8자리"
+    const val codePlaceholder: String = "받은 초대 코드나 링크"
     const val enter: String = "들어가기"
     const val findPublic: String = "공개 그룹 찾기"
     const val findPublicDetail: String = "이름으로 찾아 들어가요"

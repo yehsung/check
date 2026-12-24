@@ -82,9 +82,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.Flow
 
-/** 결과를 모르는 실패로 쥔 글 하나(같은 방 · 같은 본문을 다시 보내면 같은 id — 앞 것이 실은 저장됐으면 서버가 한 통으로 남긴다). */
-data class TeamChatPendingSend(val teamID: String, val body: String, val clientMessageID: String)
-
 /** 고른 사진(보내기 전). [id] 가 파일 이름이자 p_client_message_id 다. [uploaded] 면 다시 [보내기] 때 올리기를 건너뛴다. */
 class TeamChatPhotoDraft(val id: String, val teamID: String, val encoded: EncodedPhoto, val uploaded: Boolean = false) {
     fun with(id: String = this.id, uploaded: Boolean = this.uploaded) = TeamChatPhotoDraft(id, teamID, encoded, uploaded)
@@ -121,6 +118,9 @@ class TeamChatStore(
 
     /** 사진 줄이기(앱 조립이 넣는다 — 1:1 메시지와 같은 길: 긴 변 1600px · JPEG · HEIC 등도 JPEG 로). 없으면 [사진] 단추가 서지 않는다. */
     var photoEncoder: PhotoEncoding? = null
+
+    /** 답을 못 받으면 같은 번호로 한 번 더 보내기까지(초 — 1:1 `sendRetryDelaySeconds` 와 같은 값). */
+    var sendRetryDelaySeconds: Double = 1.5
 
     /** 줄이기가 도는 자리(시험은 시험 디스패처). */
     var photoComputeContext: CoroutineContext = Dispatchers.Default
@@ -219,21 +219,24 @@ class TeamChatStore(
     /** 〔판 13 · 멘션〕 방마다 고르기 목록 재료(`team_status_board.members` — 받은 차례 그대로). 처음 '@' 를 쳤을 때 받는다. */
     var mentionRoster: Map<String, List<GroupBoardMember>> by mutableStateOf(emptyMap())
         private set
-    var isSending: Boolean by mutableStateOf(false)
+
+    /** 〔판 20〕 아직 서버 줄이 아닌 내 글(모든 방 · 친 차례). 방을 나갔다 와도 남고 로그아웃이면 비운다. */
+    var outgoing: List<TeamChatOutgoing> by mutableStateOf(emptyList())
         private set
 
-    /**
-     * ok 로 끝난 글 보내기 수와 그 본문(정규화). 입력칸은 이 값이 바뀌면 같은 글일 때만 프로그램 편집으로 비운다 — 한글 조합 중인 칸은 스토어 초안을
-     * 비워도 덮이지 않으므로(ComposerInputRules.externalDraft) 조합을 끝내며 비우는 자리가 따로 있어야 한다.
-     */
-    var sentCount: Int by mutableStateOf(0)
+    /** 지금 글을 보내고 있는 방들(한 방 안에서는 차례대로 하나씩) · 사진을 보내고 있는 방(그동안 그 방에 친 글은 줄에서 기다린다). */
+    var sendingRooms: Set<String> by mutableStateOf(emptySet())
         private set
-    var lastSentBody: String? = null
+    var photoSendingRoom: String? by mutableStateOf(null)
         private set
 
-    /** 결과를 모르는 실패로 쥔 id(시험이 읽는다). */
-    var pendingSend: TeamChatPendingSend? = null
-        private set
+    /** 보내기 왕복 중인가(글 · 사진). 글 보내기는 이것으로 막지 않는다 — 이모티콘 · 사진 문만 본다. */
+    val isSending: Boolean get() = photoSendingRoom != null || sendingRooms.isNotEmpty()
+    private var outgoingSerial = 0L
+    private var sendSerial = 0
+
+    /** 이 실행에서 내가 보내 확정된 글 id — 답을 못 받은 다른 같은 글이 이 줄과 짝지어 사라지지 않게. */
+    private val confirmedIDs: MutableSet<Long> = HashSet()
 
     var photoDraft: TeamChatPhotoDraft? by mutableStateOf(null)
         private set
@@ -417,9 +420,10 @@ class TeamChatStore(
         val hidden = hiddenSenders
         if (openTeamID != teamID || stateOwner != currentUser()) return emptyList()
         val overlay = reactionOverlay
+        val mine = if (roomLoaded) outgoing.filter { it.teamID == teamID } else emptyList()
         return TeamChatRules.arrange(
             rows.filter { m -> m.from?.userId?.let { it.lowercase() !in hidden } ?: true }
-                .map { m -> TeamChatRules.row(overlay[m.messageId]?.let { r -> m.copy(reactions = r) } ?: m, me) },
+                .map { m -> TeamChatRules.row(overlay[m.messageId]?.let { r -> m.copy(reactions = r) } ?: m, me) } + mine.map { TeamChatRules.row(it, me) },
         )
     }
 
@@ -432,7 +436,7 @@ class TeamChatStore(
     }
 
     fun canSend(teamID: String): Boolean =
-        sendOpen && !isSending && openTeamID == teamID && MessageBody.validate(draft(teamID)) is MessageBodyValidation.ok
+        sendOpen && openTeamID == teamID && MessageBody.validate(draft(teamID)) is MessageBodyValidation.ok
 
     val showsPhotoButton: Boolean get() = photoEncoder != null && sendOpen
 
@@ -604,6 +608,8 @@ class TeamChatStore(
             try {
                 do {
                     latestRerun = false
+                    sendSerial += 1
+                    val started = sendSerial
                     val page = try {
                         context.withSessionRetry { s -> service.fetchGroupChatPage(s.accessToken, teamID) }
                     } catch (e: Throwable) {
@@ -624,6 +630,7 @@ class TeamChatStore(
                         RPCStatus.isOK(page.status) -> {
                             val items = page.items ?: emptyList()
                             val hasOlder = page.nextBefore != null
+                            val left = TeamChatRules.outgoingLeft(outgoing, teamID, messages.mapTo(HashSet(confirmedIDs)) { it.messageId }, items, me, started)
                             if (!roomLoaded || TeamChatRules.isGap(messages, items, hasOlder)) {
                                 // 새로 선다 — 옛 커서로 나간 이전 쪽 읽기는 버린다(도착하면 새 첫 쪽 앞에 붙어 그 사이가 영영 빈다).
                                 pageEpoch += 1
@@ -634,6 +641,7 @@ class TeamChatStore(
                             } else {
                                 messages = TeamChatRules.merge(messages, items)
                             }
+                            if (left != outgoing) outgoing = left
                             roomLoaded = true
                             loadFailed = false
                             serverUnavailable = false
@@ -736,9 +744,9 @@ class TeamChatStore(
 
     // ---------------------------------------------------------------- 보내기(글)
 
-    /** [보내기]. 요청을 띄웠으면 true(입력칸은 ok 뒤 스토어가 비운다 — 낙관 삽입 없음). */
+    /** [보내기]. 받았으면 true — 그 자리에서 칸이 비고 '보내는 중' 줄이 선다. 앞 글의 답을 기다리는 중이어도 받는다(한 방 안에서는 차례대로 하나씩). */
     fun send(teamID: String): Boolean {
-        if (!sendOpen || isSending || openTeamID != teamID) return false
+        if (!sendOpen || openTeamID != teamID) return false
         val value = when (val v = MessageBody.validate(draft(teamID))) {
             is MessageBodyValidation.ok -> v.value
             MessageBodyValidation.empty -> return false
@@ -748,16 +756,161 @@ class TeamChatStore(
             }
         }
         // 〔판 13 · 멘션〕 고른 사람 가운데 그 '@별명' 글자가 남은 사람만(계약 §1 — 손으로 친 '@이름'은 글자로만 간다).
-        val mentions = TeamChatMentionRules.mentionsToSend(value, pickedMentionsIn(teamID))
-        launchSend(teamID, value, mentions) {
-            if (MessageBody.sanitized(draft(teamID)) == value) {
-                drafts = drafts + (teamID to "")
-                pickedMentions = pickedMentions - teamID
-            }
-            lastSentBody = value
-            sentCount += 1
+        val picked = pickedMentionsIn(teamID)
+        val mentions = TeamChatMentionRules.mentionsToSend(value, picked)
+        val twin = failedTwin(teamID, value, replyDraft(teamID)?.messageID)
+        // 〔판 20〕 누른 그 자리에서 칸을 비운다 — 바로 이어 친 글이 섞이거나 지워지지 않게. 거절되면 refuse 가 되돌린다.
+        drafts = drafts + (teamID to "")
+        pickedMentions = pickedMentions - teamID
+        val reply = replyDraft(teamID)
+        cancelReply(teamID)
+        if (twin != null) {
+            // 답을 못 받은 같은 글이 느낌표로 남아 있는데 똑같이 다시 쳤다 — 새 글이 아니라 그 줄을 다시 보낸다(두 통이 되지 않게).
+            requeue(twin.copy(mentions = mentions, picked = picked))
+        } else {
+            enqueue(teamID, value, reply, mentions, picked)
         }
         return true
+    }
+
+    // ---------------------------------------------------------------- 〔판 20 · 대표 #d_slXtli4QPfdV〕 한 방 안에서는 차례대로 하나씩
+
+    /** 이 폰에서 보내 서버가 확정한 글인가(화면의 바닥 따라가기 — 누른 순간 이미 내려갔다). */
+    fun isConfirmedHere(messageID: Long): Boolean = messageID in confirmedIDs
+
+    private fun nowSeconds(): Double = context.clock.now().timeIntervalSince1970
+
+    private fun enqueue(teamID: String, body: String, reply: ChatReplyTo?, mentions: List<String> = emptyList(), picked: List<TeamChatPickedMention>? = null) {
+        outgoingSerial -= 1
+        outgoing = outgoing + TeamChatOutgoing(outgoingSerial, teamID, body, makeClientID(), nowSeconds(), reply = reply, mentions = mentions, picked = picked,
+            afterID = TeamChatRules.maxID(messages) ?: 0)
+        setNotice(null)
+        pump(teamID)
+    }
+
+    /** 지금 보내는 글이니 맨 아래로 내린다(서버도 그 차례로 둔다) — 번호 · 답장 · 부른 사람은 그대로. */
+    private fun requeue(item: TeamChatOutgoing) {
+        outgoing = outgoing.filter { it.localID != item.localID } + item.copy(state = TeamChatOutgoing.State.Queued, sentAt = nowSeconds())
+        setNotice(null)
+        pump(item.teamID)
+    }
+
+    /** 느낌표 줄의 [다시 보내기]. 못 보내는 상태(정지 · 문 닫힘)면 보내지 않는다(까닭은 입력줄이 말한다). */
+    fun resendFailed(localID: Long): Boolean {
+        val item = outgoing.firstOrNull { it.localID == localID && it.state == TeamChatOutgoing.State.Failed } ?: return false
+        if (!sendOpen) return false
+        requeue(item)
+        return true
+    }
+
+    /** 느낌표 줄을 길게 눌러 [지우기] — 이 폰에서만 걷는다(서버에 닿지 않은 글이다). 지운 글의 까닭도 내린다. */
+    fun discardFailed(localID: Long) {
+        if (outgoing.none { it.localID == localID && it.state == TeamChatOutgoing.State.Failed }) return
+        outgoing = outgoing.filter { it.localID != localID }
+        if (noticeIsError) setNotice(null)
+    }
+
+    /** 답을 못 받은 채 느낌표로 남은 같은 글 · 같은 답장(마지막 실패에서 10분 안). 서버가 거절한 줄은 아니다. */
+    private fun failedTwin(teamID: String, body: String, replyTo: String?): TeamChatOutgoing? = outgoing.lastOrNull { item ->
+        item.teamID == teamID && item.state == TeamChatOutgoing.State.Failed && item.body == body && item.reply?.messageID == replyTo &&
+            item.unansweredAt?.let { nowSeconds() - it <= UNANSWERED_REUSE_SECONDS } == true
+    }
+
+    private fun update(localID: Long, change: (TeamChatOutgoing) -> TeamChatOutgoing) {
+        outgoing = outgoing.map { if (it.localID == localID) change(it) else it }
+    }
+
+    /** 사진 보내기의 끝 — 그사이 그 방에 친 글이 이어서 나간다. */
+    private fun photoSendingEnded() {
+        val room = photoSendingRoom ?: return
+        photoSendingRoom = null
+        pump(room)
+    }
+
+    private fun nextQueued(teamID: String): TeamChatOutgoing? = outgoing.firstOrNull { it.teamID == teamID && it.state == TeamChatOutgoing.State.Queued }
+
+    private fun pump(teamID: String) {
+        if (teamID in sendingRooms || photoSendingRoom == teamID || nextQueued(teamID) == null) return
+        sendingRooms = sendingRooms + teamID
+        val generation = context.generation
+        val reset = resetGeneration
+        scope.launch {
+            while (true) {
+                val item = nextQueued(teamID) ?: break
+                update(item.localID) { it.copy(state = TeamChatOutgoing.State.Sending) }
+                deliver(item, generation, reset)
+                // 로그아웃했으면 줄 · 표시는 이미 비었다 — 다음 계정의 것을 건드리지 않는다.
+                if (!isCurrent(generation, reset)) return@launch
+            }
+            sendingRooms = sendingRooms - teamID
+        }
+    }
+
+    private suspend fun deliver(item: TeamChatOutgoing, generation: Int, reset: Int) {
+        val service = context.service
+        suspend fun roundTrip(): Result<GroupChatSendResponse?> = try {
+            Result.success(
+                context.withSessionRetry { s ->
+                    service.sendGroupChat(s.accessToken, item.teamID, item.body, item.clientMessageID, item.mentions, item.reply?.messageID?.toLongOrNull())
+                },
+            )
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+        var result = roundTrip()
+        if (!isCurrent(generation, reset)) return
+        if (result.exceptionOrNull()?.let(::isAmbiguous) == true) {
+            // 답을 못 받았다 — 잠깐 뒤 같은 번호로 한 번 더(서버가 한 번만 넣는다). 그사이 목록이 이 글을 들고 왔으면 그만둔다.
+            delay((sendRetryDelaySeconds * 1000.0).toLong())
+            if (!isCurrent(generation, reset) || outgoing.none { it.localID == item.localID }) return
+            result = roundTrip()
+            if (!isCurrent(generation, reset)) return
+        }
+        // 왕복하는 사이 목록이 이 글을 들고 왔다(답만 잃었다) — 되돌리거나 느낌표를 세우지 않는다.
+        if (outgoing.none { it.localID == item.localID }) return
+        if (result.isFailure) {
+            // 답을 못 읽었다 — 줄이 느낌표 · [다시 보내기]로 남는다(문구를 겹쳐 세우지 않는다). 입력칸은 건드리지 않는다.
+            update(item.localID) { it.copy(state = TeamChatOutgoing.State.Failed, unansweredAt = nowSeconds()) }
+            return
+        }
+        val response = result.getOrNull()
+        when {
+            response != null && RPCStatus.isOK(response.status) -> {
+                sendSerial += 1
+                response.messageId?.let { confirmedIDs += it }
+                update(item.localID) { it.copy(state = TeamChatOutgoing.State.Sent(response.messageId, sendSerial), unansweredAt = null) }
+                // 신호로 같은 글이 먼저 와 있었으면 하나만 남긴다.
+                if (openTeamID != item.teamID || messages.any { it.messageId == response.messageId }) outgoing = outgoing.filter { it.localID != item.localID }
+                loadLatest(item.teamID)
+            }
+            // 〔답장〕 원래 글에 답할 수 없다 — 글은 안 들어갔다. 띠는 되돌리지 않는다(다시 보내면 보통 글).
+            item.reply != null && ChatReplyRules.isUnavailable(response?.status) -> refuse(item, ChatReplyText.unavailable, dropsReply = true)
+            else -> {
+                val effect = response?.let { TeamChatText.sendEffect(it.status, false, it.photoRefusal, false) }
+                refuse(item, effect?.notice ?: TeamChatText.notEnabled)
+                if (effect == null || effect.hidesEntries) markUnavailable()
+                if (effect?.closesRoom == true) {
+                    outgoing = outgoing.filter { it.teamID != item.teamID }
+                    roomDidCloseNotMember(item.teamID)
+                }
+            }
+        }
+    }
+
+    /**
+     * 서버가 글을 받지 않았다 — 까닭 한 줄. 칸이 비었으면 글 · 고른 사람 · 답장 띠를 되돌리고, 다음 글을 치고 있으면(또는 이모티콘) 칸은 건드리지 않고
+     * 느낌표 줄로 남긴다.
+     */
+    private fun refuse(item: TeamChatOutgoing, notice: String, dropsReply: Boolean = false) {
+        if (item.picked != null && draft(item.teamID).isEmpty()) {
+            outgoing = outgoing.filter { it.localID != item.localID }
+            drafts = drafts + (item.teamID to item.body)
+            if (item.picked.isNotEmpty()) pickedMentions = pickedMentions + (item.teamID to item.picked)
+            if (item.reply != null && !dropsReply && replyOn && item.teamID !in replyDrafts) replyDrafts = replyDrafts + (item.teamID to item.reply)
+        } else {
+            update(item.localID) { it.copy(state = TeamChatOutgoing.State.Failed, unansweredAt = null, reply = if (dropsReply) null else it.reply) }
+        }
+        if (openTeamID == item.teamID) setNotice(notice, error = true)
     }
 
     // ---------------------------------------------------------------- 멘션(@이름) — 계약 MENTION-contract.md
@@ -1212,12 +1365,14 @@ class TeamChatStore(
 
     /**
      * 이모티콘 한 장 — 1:1 과 같은 전선(본문 = 토큰 글자 `[아잉:기쁨]`, 서버 `team_chat_send` 가 1:1 과 같은 검사로 받는다 · 새 칸 없음).
-     * **입력칸 초안을 읽지도 쓰지도 않는다**(1:1 INV-MessagesComposerView-7534e297 — 쓰던 글이 사라지지 않게). 멱등 키는 글과 같은 [pendingSend]
-     * (결과를 모르는 실패 뒤 같은 방 · 같은 이모티콘이면 쥔 id 를 다시 쓴다). 못 보내는 상태면 요청 없이 false.
+     * **입력칸 초안을 읽지도 쓰지도 않는다**(1:1 INV-MessagesComposerView-7534e297 — 쓰던 글이 사라지지 않게). 〔판 20〕 글과 같은 줄에
+     * 서고, 못 보내면 느낌표 · [다시 보내기]로 남는다. 못 보내는 상태면 요청 없이 false.
      */
     fun sendSticker(sticker: AingSticker, teamID: String): Boolean {
         if (!canSendSticker(teamID)) return false
-        launchSend(teamID, sticker.token) {}
+        val reply = replyDraft(teamID)
+        cancelReply(teamID)
+        enqueue(teamID, sticker.token, reply)
         return true
     }
 
@@ -1268,45 +1423,13 @@ class TeamChatStore(
         return false
     }
 
-    /** 글 · 이모티콘의 공통 몸통 — 같은 방 · 같은 본문이면 쥔 id 를 다시 쓴다 · ok 뒤 [onOK](글만 초안을 비운다) · 실패는 [sendDidFail]. */
-    private fun launchSend(teamID: String, value: String, mentions: List<String> = emptyList(), onOK: () -> Unit) {
-        val reply = replyDraft(teamID)
-        val id = pendingSend?.takeIf { it.teamID == teamID && it.body == value }?.clientMessageID ?: makeClientID()
-        pendingSend = TeamChatPendingSend(teamID, value, id)
-        isSending = true
-        setNotice(null)
-        val generation = context.generation
-        val reset = resetGeneration
-        val service = context.service
-        scope.launch {
-            try {
-                val response = context.withSessionRetry { s ->
-                    service.sendGroupChat(s.accessToken, teamID, value, id, mentions, reply?.messageID?.toLongOrNull())
-                }
-                if (!isCurrent(generation, reset)) return@launch
-                isSending = false
-                if (settleReply(teamID, reply, response?.status)) {
-                    pendingSend = null
-                    return@launch
-                }
-                settleSend(teamID, response, photo = false)
-                if (response != null && RPCStatus.isOK(response.status)) onOK()
-            } catch (e: Throwable) {
-                if (!isCurrent(generation, reset)) return@launch
-                isSending = false
-                sendDidFail(e, keepsID = { /* 글은 id 를 쥔 채 그대로 — 다음 [보내기]가 같은 id */ }, dropsID = { pendingSend = null })
-            }
-        }
-    }
-
-    /** 서버가 답했다(어떤 status 든) — id 를 버리고 효과를 옮긴다. null = 함수 없음(숨김). [uploadRefused] = 이번 사진 올리기가 403 으로 거절됐다. */
-    private fun settleSend(teamID: String, response: GroupChatSendResponse?, photo: Boolean, uploadRefused: Boolean = false) {
-        if (!photo) pendingSend = null
+    /** 사진 보내기에 서버가 답했다(어떤 status 든) — 효과를 옮긴다. null = 함수 없음(숨김). [uploadRefused] = 이번 사진 올리기가 403 으로 거절됐다. */
+    private fun settlePhotoSend(teamID: String, response: GroupChatSendResponse?, uploadRefused: Boolean = false) {
         if (response == null) {
             markUnavailable()
             return
         }
-        val effect = TeamChatText.sendEffect(response.status, photo, response.photoRefusal, uploadRefused)
+        val effect = TeamChatText.sendEffect(response.status, true, response.photoRefusal, uploadRefused)
         when {
             effect.closesRoom -> roomDidCloseNotMember(teamID)
             effect.hidesEntries -> markUnavailable()
@@ -1319,7 +1442,7 @@ class TeamChatStore(
     }
 
     /**
-     * throw 로 끝난 보내기. 취소는 말없이 id 를 쥔다. **결과를 모르는 실패**(전송 · 5xx · 해석 실패 — 전선 오류가 아닌 것)면 id 를 쥔 채 연결 문구.
+     * throw 로 끝난 사진 보내기. 취소는 말없이 id 를 쥔다. **결과를 모르는 실패**(전송 · 5xx · 해석 실패 — 전선 오류가 아닌 것)면 id 를 쥔 채 연결 문구.
      * 그 밖(4xx · 429 · 만료 — 서버가 답했다)이면 id 를 버리고 일반 실패 문구.
      */
     private fun sendDidFail(error: Throwable, keepsID: () -> Unit, dropsID: () -> Unit) {
@@ -1376,7 +1499,7 @@ class TeamChatStore(
         val owner = me ?: return false
         if (!sendOpen || isSending || openTeamID != teamID) return false
         val reply = replyDraft(teamID)
-        isSending = true
+        photoSendingRoom = teamID
         setNotice(null)
         val generation = context.generation
         val reset = resetGeneration
@@ -1405,7 +1528,7 @@ class TeamChatStore(
                     )
                 }
                 if (!isCurrent(generation, reset)) return@launch
-                isSending = false
+                photoSendingEnded()
                 // 〔답장〕 원글에 답할 수 없으면 사진은 안 들어갔다 — 띠만 내리고 고른 사진은 그대로(같은 이름으로 다시 올리지 않아도 된다).
                 if (settleReply(teamID, reply, response?.status)) return@launch
                 if (response != null && RPCStatus.isOK(response.status)) {
@@ -1422,10 +1545,10 @@ class TeamChatStore(
                     // 서버가 답했다 — 이 id 는 다시 쓰지 않는다(다음 [보내기]는 새 이름으로 다시 올린다).
                     updatePhotoDraft(draft.id) { it.with(id = makeClientID(), uploaded = false) }
                 }
-                settleSend(teamID, response, photo = true, uploadRefused = uploadRefused)
+                settlePhotoSend(teamID, response, uploadRefused)
             } catch (e: Throwable) {
                 if (!isCurrent(generation, reset)) return@launch
-                isSending = false
+                photoSendingEnded()
                 when (e) {
                     PrivateStorageError.tooLarge -> {
                         photoDraft = null
@@ -1667,9 +1790,10 @@ class TeamChatStore(
         mentionRoster = emptyMap()
         mentionRosterJobs.values.forEach { it.cancel() }
         mentionRosterJobs.clear()
-        isSending = false
-        pendingSend = null
-        lastSentBody = null
+        outgoing = emptyList()
+        confirmedIDs.clear()
+        sendingRooms = emptySet()
+        photoSendingRoom = null
         photoToken += 1
         photoDraft = null
         photoPreparing = false
@@ -1743,6 +1867,9 @@ class TeamChatStore(
     companion object {
         /** 메모리에만 두는 사진 수(디스크 금지 — 남의 사진이다). */
         const val PHOTO_CACHE_CAPACITY = 60
+
+        /** 답을 못 받은 글을 똑같이 다시 쳤을 때 같은 번호를 쓰는 창(초 — 1:1 `unconfirmedSendReuseSeconds` 와 같은 값). */
+        const val UNANSWERED_REUSE_SECONDS = 600.0
 
         /**
          * 결과를 모르는 실패인가 — 서버의 답을 못 받아 글이 저장됐는지 모르는 것들: 전선 오류가 아닌 것(전송 실패 · 응답 해석 실패) · HTTP 5xx.

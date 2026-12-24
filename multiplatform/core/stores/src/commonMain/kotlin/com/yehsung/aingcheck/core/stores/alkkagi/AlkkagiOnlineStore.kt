@@ -162,12 +162,16 @@ class AlkkagiOnlineStore(
         internal set
     var me: AlkkagiPeer? by mutableStateOf(null)
         internal set
+    /** 결과가 뜬 뒤 1초 잠금([다시 신청] — `games/DuelRematch.kt`). */
+    val resultLock: com.yehsung.aingcheck.core.stores.games.DuelResultLock = com.yehsung.aingcheck.core.stores.games.DuelResultLock()
+
     private val stateCell = mutableStateOf<AlkkagiMatch?>(null)
     /** 내 판. 바뀌면 관전자 수 칩 값도 따라간다. */
     var state: AlkkagiMatch?
         get() = stateCell.value
         internal set(value) {
             stateCell.value = value
+            resultLock.note(value?.id, value?.phase == AlkkagiMatchPhase.finished)
             val count = (value?.watchers ?: 0).clampedInt()
             if (spectatorCount != count) spectatorCount = count
         }
@@ -1069,7 +1073,9 @@ class AlkkagiOnlineStore(
     }
 
     private fun startSyncIfNeeded() {
-        if (syncJob != null) return
+        // 〔판 22〕 끝난 일은 도는 중이 아니다. 앱 범위(Main.immediate)에서 도는 조회에 합쳐진 신호는 멈춤 없이 끝나 이 칸에 끝난 Job 이 남고,
+        // `!= null` 로 물으면 그 뒤 신호(받은 신청 · 상대 수)가 로그아웃 전까지 모두 버려진다(손가락 시험에서 오목 네 번 가운데 네 번).
+        if (syncJob?.isActive == true) return
         val generation = resetGeneration
         syncJob = scope.launch {
             if (generation != resetGeneration) return@launch
@@ -1107,7 +1113,7 @@ class AlkkagiOnlineStore(
             } finally {
                 if (generation == resetGeneration) {
                     isLoading = false
-                    syncJob = null
+                    if (syncJob === coroutineContext[Job]) syncJob = null
                 }
             }
         }

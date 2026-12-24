@@ -9,6 +9,10 @@
 // §8-17 #1: 깃발이 꺼진 빌드는 1:1 [다시 신청]을 숨긴다(재대결은 신청이다 — 스토어 `rematch` 도 짝으로 막는다). AI 판의 [같은 색으로 다시 두기]는 그대로다.
 package com.yehsung.aingcheck.ui.games.gomoku
 
+import com.yehsung.aingcheck.ui.games.GamesRematchInviteBand
+import com.yehsung.aingcheck.core.stores.games.requestRematch
+import com.yehsung.aingcheck.core.stores.games.DuelRematchRules
+import com.yehsung.aingcheck.core.stores.games.rematching
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -363,7 +367,7 @@ internal fun gomokuResultDelta(match: GomokuMatchState): Long {
 @Composable
 internal fun GomokuResultView(games: GamesStore, gomoku: GomokuStore, match: GomokuMatchState, me: BoardGameMe, state: GomokuScreenState, safety: BoardGameSafety?) {
     if (LocalGamesPhoneDesign.current) {
-        GomokuPhoneResultView(gomoku, match, me, state, safety)
+        GomokuPhoneResultView(gomoku, match, me, state, safety, games.gomokuEntryBlock != null, games.rubyBalance)
         return
     }
     val chrome = GomokuPhoneMatchChrome(match)
@@ -437,7 +441,9 @@ internal fun GomokuResultView(games: GamesStore, gomoku: GomokuStore, match: Gom
  * AI 판: 루비 칸 없음 · [같은 색으로 다시 두기]는 새 로컬 판 · 서랍 대신 기록이 안 남는다는 한 줄. 1:1 [다시 신청]은 §8-17 #1 깃발이 꺼지면 숨긴다.
  */
 @Composable
-private fun GomokuPhoneResultView(gomoku: GomokuStore, match: GomokuMatchState, me: BoardGameMe, state: GomokuScreenState, safety: BoardGameSafety?) {
+private fun GomokuPhoneResultView(
+    gomoku: GomokuStore, match: GomokuMatchState, me: BoardGameMe, state: GomokuScreenState, safety: BoardGameSafety?, rematchBlocked: Boolean, rubyBalance: Long?,
+) {
     val chrome = GomokuPhoneMatchChrome(match)
     val colors = AingTheme.colors
     val delta = gomokuResultDelta(match)
@@ -511,17 +517,22 @@ private fun GomokuPhoneResultView(gomoku: GomokuStore, match: GomokuMatchState, 
                 }
             }
         }
+        val duel = remember(gomoku) { gomoku.rematching() }
         GamesBottomBar {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 〔판 22 · 대표 #d_TmoiTK7DxlUL〕 결과를 보는 동안 온 신청 · 와 있는 같은 신청이면 [다시 신청]이 그것을 받는다.
+            if (!chrome.isAI) GamesRematchInviteBand(duel, rematchBlocked, rubyBalance)
             GamesResultActions(
                 // AI 판의 "다시"는 신청이 아니라 같은 색의 새 로컬 판이다. 1:1 [다시 신청]은 §8-17 #1 깃발이 꺼지면 숨긴다.
-                againTitle = if (chrome.isAI || !gomoku.duelsLocked) GomokuScreenText.rematchTitle(chrome) else null,
-                againEnabled = !gomoku.isBusy && gomoku.outgoing == null,
+                againTitle = if (chrome.isAI || !gomoku.duelsLocked) (if (chrome.isAI) GomokuScreenText.rematchTitle(chrome) else DuelRematchRules.title(match.stake)) else null,
+                againEnabled = !gomoku.isBusy && gomoku.outgoing == null && (chrome.isAI || !rematchBlocked),
                 lobbyTitle = GomokuPhoneText.backToLobby,
                 lobbyTag = GomokuScreenTags.backToLobby,
                 againTag = GomokuScreenTags.rematch,
                 onLobby = { gomoku.backToLobby() },
-                onAgain = { if (chrome.isAI) gomoku.restartAIMatch() else gomoku.scope.launch { gomoku.rematch() } },
+                onAgain = { if (chrome.isAI) gomoku.restartAIMatch() else gomoku.scope.launch { duel.requestRematch() } },
             )
+            }
         }
         if (chrome.showsChatDrawer) GomokuChatDrawer(gomoku, match.opponent, safety, state)
     }

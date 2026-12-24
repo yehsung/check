@@ -6,8 +6,10 @@ package com.yehsung.aingcheck.feature.phone.work
 
 import com.yehsung.aingcheck.core.stores.now.NowText
 import com.yehsung.aingcheck.core.stores.now.NowWorkOrigin
+import com.yehsung.aingcheck.core.wire.SupabaseSession
 import com.yehsung.aingcheck.feature.phone.PhoneHarness
 import com.yehsung.aingcheck.feature.phone.Reply
+import kotlin.test.assertNull
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -241,5 +243,159 @@ class PhoneWorkPressShowsAtOnceTest {
         job.join()
         assertFalse(h.app.work.isMyWorkOpen)
         assertFalse(h.card().isWorking)
+    }
+
+    // ---- 〔판 20 · 전체 점검 12-23〕 누르고 바로 다른 탭으로 간다 = 부른 작업(화면 범위)이 답 전에 거둬진다. 고치기 전에는 왕복이 끊기고 누른 기록만
+    //      영영 남았다(화면 '근무 중' · 서버에는 근무 없음).
+
+    // ⑩ 시작: 화면을 떠나도 요청이 끝까지 가고 답을 반영한다.
+    @Test
+    fun leavingTheScreenDoesNotCutAStart() = runTest {
+        val server = PhoneGroupWorkServer().apply { hasGroup = true; working = false }
+        val gate = CompletableDeferred<Unit>()
+        server.start = Reply.Gate(gate, server.start)
+        val h = groupRig(server)
+        val job = launch { h.app.work.clockIn() }
+        runCurrent()
+        job.cancel()
+        runCurrent()
+        assertTrue(h.app.now.isWorkBusy, "떠나도 왕복은 돈다(단추는 답까지 잠김)")
+        server.working = true
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(h.app.now.isWorkBusy)
+        assertTrue(h.app.work.isMyWorkOpen)
+        assertEquals(NowText.workStarted, h.app.now.workNotice, "서버 답을 받아 반영했다")
+        assertEquals(null, h.app.now.pendingWork, "누른 기록은 서버 값으로 바뀌어 걷혔다")
+    }
+
+    // ⑪ 시작을 누르고 떠난 뒤 실패: 돌아오면 서버 상태(근무 안 함) + 까닭 한 줄. 새로고침해도 같다.
+    @Test
+    fun aStartThatFailsAfterLeavingShowsTheServerState() = runTest {
+        val server = PhoneGroupWorkServer().apply { hasGroup = true; working = false }
+        val gate = CompletableDeferred<Unit>()
+        server.start = Reply.Gate(gate, Reply.Offline)
+        val h = groupRig(server)
+        val job = launch { h.app.work.clockIn() }
+        runCurrent()
+        job.cancel()
+        runCurrent()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(h.app.work.isMyWorkOpen, "서버에 근무가 없으면 화면도 근무 안 함")
+        assertFalse(h.card().isWorking)
+        assertNotNull(h.app.now.workNotice, "까닭 한 줄")
+        h.app.now.refresh()
+        advanceUntilIdle()
+        assertFalse(h.app.work.isMyWorkOpen, "새로고침해도 서버 값")
+    }
+
+    // ⑫ 종료: 떠나도 끝까지 간다 · 실패하면 다시 근무 중 + 까닭 한 줄.
+    @Test
+    fun leavingTheScreenDoesNotCutAStop() = runTest {
+        for (fails in listOf(false, true)) {
+            val server = PhoneGroupWorkServer().apply { hasGroup = true; working = true }
+            val gate = CompletableDeferred<Unit>()
+            server.stop = Reply.Gate(gate, if (fails) Reply.Offline else server.stop)
+            val h = groupRig(server)
+            val job = launch { h.app.work.clockOut() }
+            runCurrent()
+            job.cancel()
+            runCurrent()
+            assertTrue(h.app.now.isWorkBusy, "떠나도 왕복은 돈다")
+            if (!fails) server.working = false
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertFalse(h.app.now.isWorkBusy)
+            assertEquals(fails, h.app.work.isMyWorkOpen, "화면 = 서버(실패=$fails)")
+            assertEquals(fails, h.card().isWorking)
+            if (fails) assertNotNull(h.app.now.workNotice) else assertEquals(NowText.workStopped, h.app.now.workNotice)
+        }
+    }
+
+    // ⑭ 〔12-23 · 맥에서 나온 빈틈과 같은 것〕 시작 답을 기다리는 사이 로그인이 풀리고 다른 사람이 들어왔다. 늦게 온 '이미 다른 곳에서 근무 중'이
+    //    다음 사람의 근무를 열지도, 다음 사람이 누른 것을 풀지도 않는다. 앞 사람의 요청은 앞 사람의 토큰으로 이미 나갔다(기록은 서버에 남는다).
+    @Test
+    fun aLateStartAnswerNeverTouchesTheNextPersonsWork() = runTest {
+        val server = PhoneGroupWorkServer()
+        val mine = CompletableDeferred<Unit>()
+        val theirs = CompletableDeferred<Unit>()
+        server.start = Reply.Gate(mine, Reply.Json("""{"status":"already_working","session":{"id":"S-MINE","started_at":"2026-09-17T01:20:00Z","origin":"mac"}}"""))
+        val h = groupRig(server)
+        launch { h.app.work.clockIn() }
+        runCurrent()
+        h.nextPersonSignsIn()
+        assertEquals(1, h.server.requests.count { it.rpcName == "work_phone_start" }, "들어오기만 했는데 근무를 열었다")
+        assertFalse(h.app.work.isMyWorkOpen, "앞 사람이 누른 '근무 중'이 남았다")
+
+        server.start = Reply.Gate(theirs, Reply.Json("""{"status":"ok","session":{"id":"S-THEIRS","started_at":"2026-09-17T05:05:00Z","origin":"phone"},"check_after_seconds":9000}"""))
+        // 다음 사람의 근무를 서버가 답하기 전에는 눌러도 안 나간다. 답이 온 뒤부터 눌린다.
+        launch { h.app.work.clockIn() }
+        runCurrent()
+        assertFalse(h.app.now.isWorkBusy, "다음 사람의 근무를 모르는 채 시작이 나갔다")
+        launch { h.app.now.refresh() }
+        runCurrent()
+        launch { h.app.work.clockIn() }
+        runCurrent()
+        assertTrue(h.app.now.isWorkBusy, "기준선: 다음 사람의 시작이 도는 중이다")
+        mine.complete(Unit)
+        runCurrent()
+        assertTrue(h.app.now.isWorkBusy, "앞 사람의 늦은 답이 다음 사람의 단추를 풀었다")
+        assertTrue(h.app.work.isMyWorkOpen, "앞 사람의 늦은 답이 다음 사람이 누른 것을 걷었다")
+        assertNull(h.app.now.phoneSession, "앞 사람의 근무가 다음 사람에게 붙었다")
+        assertNull(h.app.now.workNotice)
+
+        server.working = true
+        theirs.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("s-theirs", h.app.now.phoneSession?.id)
+        val tokens = h.server.requests.filter { it.rpcName == "work_phone_start" }.map { r -> r.headers.entries.first { it.key.equals("Authorization", ignoreCase = true) }.value.single() }
+        assertEquals(listOf(false, true), tokens.map { it == "Bearer tok-next" }, "시작은 누른 사람의 토큰으로 한 번씩만")
+    }
+
+    // ⑮ 〔12-23〕 [근무도 끝내고 로그아웃]: 종료 답을 기다리는 사이 다른 사람이 들어왔다. 종료는 앞 사람의 토큰으로 한 번뿐이고, 이어서 로그아웃하지 않는다.
+    @Test
+    fun endingWorkBeforeSignOutNeverSignsOutTheNextPerson() = runTest {
+        for (switched in listOf(false, true)) {
+            val server = PhoneGroupWorkServer().apply { working = true }
+            val gate = CompletableDeferred<Unit>()
+            server.stop = Reply.Gate(gate, server.stop)
+            val h = groupRig(server)
+            var goesOn: Boolean? = null
+            launch { goesOn = h.app.work.clockOutBeforeSignOut() }
+            runCurrent()
+            server.working = false
+            if (switched) h.nextPersonSignsIn()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(!switched, goesOn, "로그인이 바뀜=$switched")
+            assertEquals(1, h.server.requests.count { it.rpcName == "work_phone_stop" })
+            assertTrue(h.app.session.isSignedIn)
+        }
+    }
+
+    private fun PhoneHarness.nextPersonSignsIn() {
+        app.session.expireSession()
+        scope.runCurrent()
+        app.session.adoptSignedInSession(SupabaseSession("tok-next", "ref-next", "user-next"), "next@example.invalid")
+        scope.runCurrent()
+        assertEquals("user-next", app.session.userID, "시험 조립: 다음 사람이 들어왔다")
+    }
+
+    // ⑬ 서버는 시작을 받았는데 답만 잃었다: 실패로 되돌린 채 두지 않고 다시 읽어 '근무 중' — 틀린 실패 안내도 숨는다.
+    @Test
+    fun aLostAnswerIsReadBackFromTheServer() = runTest {
+        val server = PhoneGroupWorkServer().apply { hasGroup = true; working = false }
+        val gate = CompletableDeferred<Unit>()
+        server.start = Reply.Gate(gate, Reply.Offline)
+        val h = groupRig(server)
+        val job = launch { h.app.work.clockIn() }
+        runCurrent()
+        server.working = true
+        gate.complete(Unit)
+        advanceUntilIdle()
+        job.join()
+        assertTrue(h.app.work.isMyWorkOpen, "서버가 받아 둔 근무가 보인다")
+        assertEquals(null, h.app.now.workNotice, "'시작하지 못했어요'가 남지 않는다")
     }
 }

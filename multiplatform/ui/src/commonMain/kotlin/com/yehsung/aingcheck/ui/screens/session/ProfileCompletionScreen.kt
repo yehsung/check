@@ -5,6 +5,7 @@
 // 빠져나갈 길은 [로그아웃] 하나 — 별명 · 나이 · 약관 없이 탭으로 들어가는 길을 두지 않는다. 머리는 글자만(아잉 초상은 비동기라 스냅숏이 굳지 않는다).
 package com.yehsung.aingcheck.ui.screens.session
 
+import com.yehsung.aingcheck.ui.screens.session.kit.centeredPrimary
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,7 +126,7 @@ fun ProfileCompletionContent(
         }
         ConsentGroup(age, onAge, terms, onTerms, Modifier.padding(top = AingDimens.space3))
         notice?.let { InlineNotice(it, NoticeKind.Error, Modifier.padding(top = AingDimens.space3).testTag(ProfileCompletionTags.NOTICE)) }
-        AingButton(ProfileCompletionText.start, onSubmit, Modifier.padding(top = AingDimens.space4).testTag(ProfileCompletionTags.START),
+        AingButton(ProfileCompletionText.start, onSubmit, Modifier.padding(top = AingDimens.space4).centeredPrimary().testTag(ProfileCompletionTags.START),
             size = AingButtonSize.Lg, fillsWidth = true, isBusy = submitting, enabled = canSubmit)
         AingButton(ProfileCompletionText.signOut, onSignOut, Modifier.padding(top = AingDimens.space2).testTag(ProfileCompletionTags.SIGN_OUT),
             kind = AingButtonKind.Plain, size = AingButtonSize.Sm, enabled = !submitting)

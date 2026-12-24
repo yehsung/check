@@ -16,6 +16,7 @@
 //   코드 칸 · 다시 받기 · "이미 인증을 마친 계정이면 메일이 오지 않아요" 도움말. 동의 체크는 계정이 실제로 만들어지는 단계에만 선다.
 package com.yehsung.aingcheck.ui.screens.session
 
+import com.yehsung.aingcheck.ui.screens.session.kit.centeredPrimary
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -207,7 +208,7 @@ fun SignUpScreen(
         if (stage == SignUpStore.Stage.ConfirmCode || path == SignUpStore.Path.email) {
             // 켜짐은 스토어 판정 그대로(체크 둘 · 별명 이유 · 도는 중). 두 체크·이유 흐름을 위에서 읽어 바뀌면 다시 그린다.
             key(age, terms, nameCheck, submitting, resending) {
-                AingButton(store.primaryTitle, ::submit, Modifier.padding(top = AingDimens.space4).testTag(SessionTags.PRIMARY),
+                AingButton(store.primaryTitle, ::submit, Modifier.padding(top = AingDimens.space4).centeredPrimary().testTag(SessionTags.PRIMARY),
                     size = AingButtonSize.Lg, fillsWidth = true, isBusy = submitting, enabled = store.isPrimaryEnabled(code.text.toString()))
             }
         }
@@ -368,7 +369,7 @@ fun PasswordResetScreen(store: PasswordResetStore, modifier: Modifier = Modifier
             }
         }
         store.noticeText?.let { InlineNotice(it, if (store.noticeIsError) NoticeKind.Error else NoticeKind.Info, Modifier.padding(top = AingDimens.space3)) }
-        AingButton(store.primaryTitle, ::perform, Modifier.padding(top = AingDimens.space4).testTag(SessionTags.PRIMARY),
+        AingButton(store.primaryTitle, ::perform, Modifier.padding(top = AingDimens.space4).centeredPrimary().testTag(SessionTags.PRIMARY),
             size = AingButtonSize.Lg, fillsWidth = true, isBusy = store.isBusy,
             enabled = store.isPrimaryEnabled(code.text.toString(), newPassword.text.toString()))
         if (step == PasswordResetStore.Step.code) {

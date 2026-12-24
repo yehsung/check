@@ -85,22 +85,26 @@ class RankingsTextTest {
 
     @Test
     fun tokenRowTexts() {
-        val top = tokens(total = 5_014_407_391, today = 184_523_456)
+        val top = tokens(total = 5_010_000_000, today = 180_000_000)
         assertEquals("50.1억", RankingsText.tokenTotalCompact(top))
         assertEquals("오늘 +1.8억", RankingsText.tokenTodayCompact(top, "2026-09-17"))
         assertEquals("Claude 50.1억", TokenBoardText.toolUsageLabel(top), "도구 줄과 큰 숫자가 같은 말로 읽힌다")
-        assertEquals("638만", RankingsText.tokenTotalCompact(tokens(total = 6_382_702)))
+        // 〔판 20〕 폰 순위 줄은 줄이지 않는다.
+        assertEquals("5,010,000,000", RankingsText.tokenTotalNumber(top))
+        assertEquals("+180,000,000", RankingsText.tokenTodayNumber(top, "2026-09-17"))
+        assertEquals("999,999,999,999", RankingsText.tokenTotalNumber(tokens(total = 999_999_999_999)))
+        assertEquals("638만", RankingsText.tokenTotalCompact(tokens(total = 6_380_000)))
         assertEquals("8,432", RankingsText.tokenTotalCompact(tokens(total = 8_432)))
         assertEquals("오늘 +0", RankingsText.tokenTodayCompact(tokens(total = 900, today = 99, todayDate = "2026-09-10"), "2026-09-17"),
             "지난 날짜의 증가량은 오늘이 아니다")
-        // 정확한 값은 보이스오버가 읽는다(단위 축약은 화면만).
+        // 읽어 주기는 전부 전체 숫자 + 단위다.
         val spoken = RankingsText.tokenRowAccessibility(1, top, isMe = false, isPrivate = false, todayKey = null)
-        assertEquals("1위, 사람, 5,014,407,391 토큰, Claude 50.1억", spoken)
-        assertEquals("1위, 사람, 나, 비공개, 5,014,407,391 토큰, Claude 50.1억, 오늘 +184,523,456 토큰",
+        assertEquals("1위, 사람, 5,010,000,000 토큰, Claude 5,010,000,000 토큰", spoken)
+        assertEquals("1위, 사람, 나, 비공개, 5,010,000,000 토큰, Claude 5,010,000,000 토큰, 오늘 +180,000,000 토큰",
             RankingsText.tokenRowAccessibility(1, top, isMe = true, isPrivate = true, todayKey = "2026-09-17"))
 
-        assertEquals(1.0, RankingsText.tokenBarFraction(5_014_407_391, 5_014_407_391))
-        assertTrue(abs(RankingsText.tokenBarFraction(6_382_702, 5_014_407_391) - 0.00127) < 0.0001)
+        assertEquals(1.0, RankingsText.tokenBarFraction(5_010_000_000, 5_010_000_000))
+        assertTrue(abs(RankingsText.tokenBarFraction(6_380_000, 5_010_000_000) - 0.00127) < 0.0001)
         assertEquals(0.0, RankingsText.tokenBarFraction(10, 0))
         assertEquals(1.0, RankingsText.tokenBarFraction(20, 10))
     }

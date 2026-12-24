@@ -58,7 +58,7 @@ class EventMissionSectionDesktopTest {
         val stores = items.map { store(it) }
         return W4cDesktopSnapshots.frame(dark, W, H) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                stores.forEach { MeEventMissionsSection(it, reduceMotion = true) }
+                stores.forEach { MeEventMissionsSection(it) }
             }
         }
     }
@@ -75,7 +75,7 @@ class EventMissionSectionDesktopTest {
     fun eachStateSaysItsOwnWords() {
         fun check(item: String, assertions: androidx.compose.ui.test.ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(W, H) {
             val s = store(item)
-            setContent { W4cDesktopSnapshots.frame(false, W, H) { MeEventMissionsSection(s, reduceMotion = true) }() }
+            setContent { W4cDesktopSnapshots.frame(false, W, H) { MeEventMissionsSection(s) }() }
             waitForIdle()
             onNodeWithTag(EventMissionTags.SECTION).assertExists()
             onAllNodes(hasText("이벤트"), useUnmergedTree = true).assertCountEquals(1) // 판 16 묶음 머리 — '크리스마스 이벤트'에서 바뀜
@@ -88,8 +88,9 @@ class EventMissionSectionDesktopTest {
             onAllNodes(hasContentDescription("크리스마스 근무 미션, 7/20시간, 달성하면 순록 아잉이")).assertCountEquals(1)
         }
         check(claimable) {
-            onAllNodes(hasContentDescription("받기, 순록 아잉이"), useUnmergedTree = true).assertCountEquals(1)
-            onAllNodes(hasText("받을 보상 1개"), useUnmergedTree = true).assertCountEquals(1)
+            // 받는 단추는 맨 위 칸에만 있다(판 22).
+            onAllNodes(hasContentDescription("받기, 순록 아잉이"), useUnmergedTree = true).assertCountEquals(0)
+            onAllNodes(hasContentDescription("크리스마스 근무 미션, 달성했어요")).assertCountEquals(1)
             onAllNodes(hasText("7/20시간"), useUnmergedTree = true).assertCountEquals(0)
         }
         check(claimed) {

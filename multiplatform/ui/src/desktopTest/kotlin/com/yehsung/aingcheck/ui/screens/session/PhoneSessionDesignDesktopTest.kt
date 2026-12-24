@@ -92,9 +92,22 @@ class PhoneSessionDesignDesktopTest {
         W4cDesktopSnapshots.check(
             "screens/session", "phone-login-$mode", W, LOGIN_H,
             frame(dark, LOGIN_H) { LoginScreen(h.session, {}, {}, {}, email = rememberTextFieldState(""), social = wired) },
-            frame(dark, LOGIN_H) { LoginScreen(h.session, {}, {}, {}, email = rememberTextFieldState("dawn@aing.example"), social = wired) },
+            frame(dark, LOGIN_H) { LoginScreen(h.session, {}, {}, {}, social = SocialSignInActions(google = {})) },
         )
     }
+
+    /** 〔판 20〕 이메일 화면(글 단추 다음): 제목만 · 칸 둘 · [로그인] · '비밀번호를 잊었어요'. */
+    private fun emailLogin(dark: Boolean) = runTest {
+        val h = signedOut()
+        W4cDesktopSnapshots.check(
+            "screens/session", "phone-login-email-${if (dark) "dark" else "light"}", W, LOGIN_H,
+            frame(dark, LOGIN_H) { EmailSignInScreen(h.session, rememberTextFieldState(""), rememberTextFieldState(""), {}, {}) },
+            frame(dark, LOGIN_H) { EmailSignInScreen(h.session, rememberTextFieldState("dawn@aing.example"), rememberTextFieldState(""), {}, {}) },
+        )
+    }
+
+    @Test fun emailLoginDark() = emailLogin(dark = true)
+    @Test fun emailLoginLight() = emailLogin(dark = false)
 
     private fun resetCode(dark: Boolean) {
         val mode = if (dark) "dark" else "light"

@@ -137,7 +137,7 @@ class ReversiScreenFlowTest {
         settle(rig)
         // 막힌 상대(대결 중 · 옛 버전 · 집중)는 [도전]이 비활성이다 — 신청 0건.
         onNodeWithTag(ReversiScreenTags.challenge(ReversiHand.users[3].first)).performScrollTo().assertIsNotEnabled()
-        onNodeWithText("업데이트 필요", useUnmergedTree = true).assertExists()
+        onNodeWithText("앱 업데이트 필요", useUnmergedTree = true).assertExists()
         onNodeWithTag(ReversiScreenTags.challenge(target)).performScrollTo().performClick()
         settle(rig)
         onNodeWithTag(ReversiScreenTags.stakeSheet).assertExists()

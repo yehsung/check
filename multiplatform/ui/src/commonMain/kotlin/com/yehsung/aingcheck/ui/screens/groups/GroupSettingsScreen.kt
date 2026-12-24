@@ -3,7 +3,10 @@
 // WBS WP-08 · 화면 자리 layout-B.md(톱니 — 맨 위 '나에게만 적용' → 그 아래 그룹장·부그룹장 몫, 운영자 관리 그룹은 관리 부분 없음)
 package com.yehsung.aingcheck.ui.screens.groups
 
+import com.yehsung.aingcheck.ui.screens.session.kit.rememberNow
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import androidx.compose.foundation.layout.height
+import com.yehsung.aingcheck.ui.components.ReportDrafts
 import com.yehsung.aingcheck.ui.theme.AingType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Spacer
@@ -89,6 +92,8 @@ class GroupSettingsActions(
     val openMegaphones: (() -> Unit)? = null,
     /** 〔판 13 · 그룹 사진〕 사진 고르기 길(안드로이드 조립만 — 시험 · 미리보기 · Windows 는 null = '그룹 사진' 칸이 서지 않는다). */
     val pickGroupPhoto: (() -> Unit)? = null,
+    /** 〔판 22〕 '막은 게임' 안쪽 화면([GroupGameBlocksScreen]). */
+    val openGameBlocks: () -> Unit = {},
 )
 
 /**
@@ -103,6 +108,7 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
     val gate = rememberServerGate(store.groups)
     val summary = store.summary
     val permissions = store.permissions(gate)
+    val now = rememberNow(store.context.clock, everySeconds = 60) // 초대 코드 만료 글
     var confirmingLeave by rememberSaveable { mutableStateOf(false) }
     // 〔B11b · 대표 #d_UZXsEuAZkARC — 아이폰 방식〕 이름 · 목표 · 공개는 줄을 누르면 작은 아래 시트(카드 안 바로 고치기 → 시트).
     var editing by rememberSaveable { mutableStateOf<GroupEditSheet?>(null) }
@@ -137,7 +143,7 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                 InlineNotice(GroupManageText.suspended, NoticeKind.Warning, Modifier.testTag(GroupManageTags.SUSPENDED_NOTE))
             }
             // 〔판 14 · CONTRACT-GGL §3-1〕 '막은 게임' — 바꿀 수 없는 사람(그룹원 · 운영자 관리 그룹 · 정지)은 여기서 읽기만.
-            if (store.gameBlocksShown(gate) && !store.canEditGameBlocks(gate)) GroupGameBlocksCard(store, editable = false)
+            if (store.gameBlocksShown(gate) && !store.canEditGameBlocks(gate)) GroupGameBlocksSummaryCard(store)
             if (permissions.showsManageSection) {
                 Column(Modifier.fillMaxWidth().testTag(GroupManageTags.MANAGE), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
                     SectionTitle(GroupManageText.manageTitle)
@@ -161,16 +167,19 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                     }
                     if (permissions.canEditGoal) {
                         InsetGroup {
+                            // 〔판 22 · #d_Bkuin2BCekCV "설정과 그룹 설정 모두 줄이기"〕 열다섯 줄이던 '막은 게임'은 한 줄 — 고르는 칸은 안쪽 화면.
+                            if (store.canEditGameBlocks(gate)) {
+                                GroupNavRow(GameBlockText.settingsTitle, gameBlocksCount(store.gameBlocks), GroupGameBlockTags.ROW, onClick = actions.openGameBlocks)
+                            }
                             GroupNavRow(
-                                GroupManageText.goalTitle, GroupManageText.goalHours(store.weeklyGoalHours ?: GroupGoalRule.DEFAULT),
+                                GroupManageText.goalRow, GroupManageText.goalRowDetail(store.weeklyGoalHours ?: GroupGoalRule.DEFAULT),
                                 GroupManageTags.ROW_GOAL, isLast = true,
                             ) { editing = GroupEditSheet.Goal }
                         }
                     }
-                    if (store.canEditGameBlocks(gate)) GroupGameBlocksCard(store, editable = true)
                     val rows = buildList<@Composable (Boolean) -> Unit> {
                         if (permissions.canRotateCode || permissions.canShareInvite) {
-                            add { last -> GroupNavRow(GroupManageText.rowCode, null, GroupManageTags.ROW_CODE, last, AppIcon.Key, actions.openInvite) }
+                            add { last -> GroupNavRow(GroupManageText.rowCode, summary.invite?.let { GroupManageText.expiryLine(it.expiresAt, now) }, GroupManageTags.ROW_CODE, last, AppIcon.Key, actions.openInvite) }
                         }
                         if (permissions.canManageRequests) {
                             add { last ->
@@ -289,7 +298,7 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                 onSubmit = { kind, reason, detail ->
                     reportSending = true
                     scope.launch {
-                        val sent = store.report(kind, reason, detail)
+                        val sent = ReportDrafts.sending("$kind:${store.teamID}") { store.report(kind, reason, detail) }
                         reportSending = false
                         if (sent) reporting = null
                     }

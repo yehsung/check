@@ -7,6 +7,7 @@
 // 루비를 걸지 않는다 — 판돈 깃발과 상관없이 방 · 초대 · 참가가 보인다(대표 #d_Z2rb2dQABrTX).
 package com.yehsung.aingcheck.ui.games.yut
 
+import com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff
 import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -181,7 +182,9 @@ fun GamesYutScreen(
 private fun YutLobby(store: GamesStore, yut: YutStore, myUserID: String?, onMakeRoom: () -> Unit) {
     val colors = AingTheme.colors
     val blockedBy = store.yutEntryBlock
-    val canAct = blockedBy == null && !yut.isWorking && !yut.updateRequired
+    val returning = yut.matchToReturn != null
+    // 나온 판이 남아 있으면 다른 방에는 못 앉는다(다른 판을 두는 중일 때와 같은 모양). [방 만들기]는 그대로 눌리고 서버 글이 뜬다.
+    val canAct = blockedBy == null && !yut.isWorking && !yut.updateRequired && !returning
     // 받은 초대 · 기다리는 방 줄의 '방금 · n분째' — 15초마다 다시 쓴다.
     var nowMs by remember { mutableStateOf(yut.estimatedServerNowMs) }
     LaunchedEffect(yut) {
@@ -199,7 +202,22 @@ private fun YutLobby(store: GamesStore, yut: YutStore, myUserID: String?, onMake
         yut.notice?.let { InlineNotice(it, kind = NoticeKind.Info) }
         GamesBusyText.entryBlockNotice(blockedBy, GamesBusyGame.yut)?.let { InlineNotice(it, kind = NoticeKind.Warning) }
         if (yut.updateRequired) InlineNotice(YutNoticeText.updateRequired, kind = NoticeKind.Error)
-        val invites = yut.visibleInvites
+        if (returning) {
+            InsetGroup {
+                val rival = yut.opponentToReturnTo
+                val name = YutNoticeText.name(rival)
+                GamesLobbyInviteRow(
+                    face = { PersonAvatar(name, rival?.userId ?: "yut-return", 40.dp, url = rival?.avatarUrl, characterHint = rival?.character) },
+                    texts = { PersonName(name) },
+                ) {
+                    PillButton(YutTugLobbyText.yutReturn, Modifier.testTag(YutTags.RETURN), kind = PillKind.Filled, size = PillSize.Sm, enabled = !yut.isWorking) {
+                        yut.scope.launch { yut.returnToMatch() }
+                    }
+                }
+            }
+        }
+        // 꺼진 동안에는 끄기 전에 온 초대도 안 보인다(돌아가는 줄만 남는다).
+        val invites = if (LocalGamesNewRoundsOff.current) emptyList() else yut.visibleInvites
         if (invites.isNotEmpty()) {
             SectionHeader(YutTugLobbyText.yutInvitesHeading, padded = true)
             InsetGroup {
@@ -248,13 +266,16 @@ private fun YutLobby(store: GamesStore, yut: YutStore, myUserID: String?, onMake
                 }
             }
         }
-        SectionHeader(YutTugLobbyText.practiceHeading, padded = true)
-        // 〔판 14 · GGL v2〕 그룹은 연습판(컴퓨터 상대)을 막지 않는다 — 앱이 미리 잠그는 문은 없다.
-        GamesLobbyPracticeCard(
-            YutTugLobbyText.yutPracticeTitle, YutTugLobbyText.yutPracticeLine, enabled = blockedBy == null,
-            onClick = { yut.startPractice() }, modifier = Modifier.testTag(YutTags.PRACTICE),
-            hint = YutTugLobbyText.yutPracticeLine,
-        )
+        // 서버가 윷놀이를 꺼 두면 연습까지 숨긴다 — 나온 판이 있어 이 로비에 들어올 수 있을 때도 새 판은 못 연다(세 기기 같은 규칙).
+        if (!LocalGamesNewRoundsOff.current) {
+            SectionHeader(YutTugLobbyText.practiceHeading, padded = true)
+            // 〔판 14 · GGL v2〕 그룹은 연습판(컴퓨터 상대)을 막지 않는다 — 앱이 미리 잠그는 문은 없다.
+            GamesLobbyPracticeCard(
+                YutTugLobbyText.yutPracticeTitle, YutTugLobbyText.yutPracticeLine, enabled = blockedBy == null,
+                onClick = { yut.startPractice() }, modifier = Modifier.testTag(YutTags.PRACTICE),
+                hint = YutTugLobbyText.yutPracticeLine,
+            )
+        }
         YutRankingSection(yut, myUserID)
     }
 }

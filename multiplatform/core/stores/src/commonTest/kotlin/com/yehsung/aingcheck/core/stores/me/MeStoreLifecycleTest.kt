@@ -38,6 +38,7 @@ class MeStoreLifecycleTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear()
         h.store.launch { h.store.loadAchievements() }
         h.store.launch { h.store.loadShop() }
         h.store.launch { h.store.loadCakeGift() }
@@ -87,6 +88,7 @@ class MeStoreLifecycleTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear()
         h.store.launch { h.store.loadAchievements() }
         h.store.launch { h.store.loadWeeklyWork() }
         runCurrent()
@@ -126,6 +128,7 @@ class MeStoreLifecycleTest {
             }
         }
         h.signIn()
+        h.store.missionsPageDidAppear()
         h.store.launch { h.store.loadRecords() }
         advanceUntilIdle()
         assertTrue(h.store.recordsState.hasLoaded)

@@ -7,6 +7,7 @@
 // 켜지면(또는 이미 이어 쓴 글이 있으면) 답장 · 내 글을 오래된 것부터 줄로 그리고, 펼친 줄 아래에 [이어 쓰기] 칸을 둔다(판정은 FeedbackThreadRules).
 package com.yehsung.aingcheck.ui.screens.me
 
+import androidx.compose.foundation.layout.imePadding
 import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import androidx.compose.runtime.remember
@@ -218,7 +219,7 @@ fun FeedbackScreen(
     }
     val now = store.context.clock.now()
     LazyColumn(
-        modifier.fillMaxWidth().background(colors.background).testTag(FeedbackTags.LIST),
+        modifier.fillMaxWidth().background(colors.background).imePadding().testTag(FeedbackTags.LIST),
         state = list,
         contentPadding = PaddingValues(horizontal = AingDimens.sideMargin, vertical = AingDimens.rowSpacing),
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),

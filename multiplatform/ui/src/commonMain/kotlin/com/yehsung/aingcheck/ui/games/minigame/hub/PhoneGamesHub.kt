@@ -197,6 +197,9 @@ fun phoneHubTiles(
         // 칸이 사라지면 '새 게임' 딱지 · 무리 머리 개수 · 진행 중 띠도 함께 따른다. 박치기 축구는 연습까지 숨는다(연습도 같은 칸).
         e.switchKey in switchedOff && !t.facts.mine
     }?.let { t ->
+        // 꺼진 윷놀이 칸이 '나온 판' 때문에 남은 것이면 새 초대는 세지 않는다(돌아가는 문만 남는다).
+        if (e.id == "yut" && e.switchKey in switchedOff && store.yut?.matchToReturn != null) t.copy(facts = t.facts.copy(incoming = 0)) else t
+    }?.let { t ->
         val dated = if (today != null && GamesHubCatalog.isNew(e, today)) t.copy(facts = t.facts.copy(isNew = true)) else t
         // 〔B8〕 내 판이면 상대 · 차례를 붙인다(차례를 아는 게임이 내 차례면 칸 딱지도 '내 차례').
         val rival = if (dated.facts.mine && e.group != GamesHubGroup.multi) hubLiveOpponent(store, e.id) else null
@@ -228,7 +231,7 @@ fun hubLiveOpponent(store: GamesStore, id: String): GamesLiveOpponent? {
         }
         "yut" -> c.yut?.match?.takeIf { it.isActive && it.mySeat != null }?.let { m ->
             m.seats.orEmpty().filter { it.seatNo != m.mySeat }.singleOrNull()?.user?.let { u -> of(u.displayName, u.userId, u.avatarUrl, u.character, m.isMyTurn) }
-        }
+        } ?: c.yut?.opponentToReturnTo?.let { of(it.displayName, it.userId, it.avatarUrl, it.character) } // 내가 나온 판 — 서버가 대신 두니 '내 차례'는 안 붙인다
         "tug" -> c.tug?.match?.takeIf { !it.isPractice && !it.isFinished }?.let { of(it.opponentName, it.opponentID, null, it.opponentCharacter) }
         "hill.duel" -> c.hillDuel?.match?.takeIf { !it.isFinished }?.let { of(it.opponentName, it.opponentID, it.opponentAvatarURL, it.opponentCharacter) }
         "bump_soccer" -> c.bumpSoccer?.match?.takeIf { !it.isFinished }?.let { of(it.opponentName, it.opponentID, it.opponentAvatarURL, it.opponentCharacter) }

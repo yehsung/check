@@ -12,6 +12,49 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SettingsCommonRulesTest {
+    // ---------------------------------------------------------------- 〔판 22〕 첫 화면 오른쪽 글(두 폰 같은 표)
+
+    // 없으면: 모르는 값을 '모두 켜짐' · '안 보임'으로 지어내거나, 폰 설정에서 막힌 알림을 켜진 것으로 센다.
+    @Test
+    fun firstScreenValuesSayWhatIsKnown() {
+        fun push(permission: NotificationPermission, prefs: PushPrefs?, blocked: Set<String> = emptySet()) =
+            NotificationTwoLayer.firstValue(NotificationTwoLayer.androidKinds, permission, prefs, blocked)
+        val on = PushPrefs(message = true, gomokuInvite = true, feedbackReply = true)
+        assertNull(push(NotificationPermission.Unknown, on))
+        assertEquals("꺼짐", push(NotificationPermission.NotDetermined, on))
+        assertEquals("꺼짐", push(NotificationPermission.Denied, on))
+        assertNull(push(NotificationPermission.Granted, null))
+        assertEquals("모두 켜짐", push(NotificationPermission.Granted, on))
+        assertEquals("1개 꺼짐", push(NotificationPermission.Granted, on.copy(gomokuInvite = false)))
+        assertEquals("1개 꺼짐", push(NotificationPermission.Granted, on, setOf("work_check")), "앱 안 토글이 없는 종류도 폰 설정에서 막히면 센다")
+        assertEquals("1개 꺼짐", push(NotificationPermission.Granted, on.copy(message = false), setOf("message")), "두 겹이 다 꺼져도 한 번")
+        assertEquals("3개 꺼짐", push(NotificationPermission.Granted, on.copy(message = false, gomokuInvite = false), setOf("chess_invite")))
+
+        val t = listOf<Boolean?>(true, true, true)
+        val f = listOf<Boolean?>(false, false, false)
+        assertEquals("내 그룹만", SettingsValues.rank(t, f))
+        assertEquals("내 그룹만", SettingsValues.rank(t, emptyList()), "전체 칸이 없는 서버")
+        assertEquals("내 그룹과 전체", SettingsValues.rank(t, t))
+        assertEquals("안 보임", SettingsValues.rank(f, f))
+        assertEquals("일부만", SettingsValues.rank(listOf(true, false, true), f))
+        assertEquals("일부만", SettingsValues.rank(t, listOf(true, false, false)))
+        assertEquals("일부만", SettingsValues.rank(f, t))
+        assertNull(SettingsValues.rank(listOf(true, null, true), f))
+        assertNull(SettingsValues.rank(t, listOf(false, false, null)))
+        assertNull(SettingsValues.rank(emptyList(), emptyList()))
+
+        assertEquals("보임", SettingsValues.legacyRank(listOf(true, true)))
+        assertEquals("일부만", SettingsValues.legacyRank(listOf(true, false)))
+        assertEquals("안 보임", SettingsValues.legacyRank(listOf(false, false)))
+        assertNull(SettingsValues.legacyRank(listOf(true, null)))
+
+        assertNull(SettingsValues.blocked(null))
+        assertEquals("없음", SettingsValues.blocked(0))
+        assertEquals("3명", SettingsValues.blocked(3))
+        assertEquals("시스템 설정", SettingsValues.appearance(AingAppearanceMode.System))
+        assertEquals("다크", SettingsValues.appearance(AingAppearanceMode.Dark))
+    }
+
     // ---------------------------------------------------------------- 화면 모드(6차 int-h '[착수 W3-b] 화면 모드 → ui')
 
     @Test
@@ -155,9 +198,6 @@ class SettingsCommonRulesTest {
         assertEquals("—", SettingsRules.inviteCodeText(null, loaded = true, failed = false, isLoading = false), "받았는데 코드가 없다")
         assertEquals("—", SettingsRules.inviteCodeText(null, loaded = false, failed = true, isLoading = false), "실패가 끝났다")
         assertEquals("불러오는 중…", SettingsRules.inviteCodeText(null, loaded = false, failed = true, isLoading = true), "다시 시도 중")
-        assertEquals("a@b.co", SettingsRules.email("a@b.co", "old@b.co"))
-        assertEquals("old@b.co", SettingsRules.email(null, "old@b.co"))
-        assertNull(SettingsRules.email(null, null))
         assertTrue(SettingsRules.accountDeletionEnabled(isSigningOut = false, isDeletingAccount = false))
         assertFalse(SettingsRules.accountDeletionEnabled(isSigningOut = true, isDeletingAccount = false))
         assertFalse(SettingsRules.accountDeletionEnabled(isSigningOut = false, isDeletingAccount = true))

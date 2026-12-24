@@ -8,6 +8,7 @@ import com.yehsung.aingcheck.core.net.fetchFeedbackList
 import com.yehsung.aingcheck.core.net.fetchFeedbackReplyLatest
 import com.yehsung.aingcheck.core.net.submitFeedback
 import com.yehsung.aingcheck.core.rules.text.Graphemes
+import com.yehsung.aingcheck.core.session.outlivingTheScreen
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.models.FeedbackComposer
@@ -33,7 +34,9 @@ val MeStore.feedbackAutoAttachNotice: String
 val MeStore.feedbackDiagnosticsLines: List<String>
     get() = feedbackDiagnostics?.invoke().orEmpty().filter { it.isNotBlank() }
 
-suspend fun MeStore.sendFeedback() {
+suspend fun MeStore.sendFeedback() = outlivingTheScreen { sendFeedbackToEnd() }
+
+private suspend fun MeStore.sendFeedbackToEnd() {
     if (!context.sessionStore.isSignedIn || isSendingFeedback) return
     val body = FeedbackComposer.normalized(feedbackDraft)
     if (!FeedbackComposer.isSendable(body, MeGraphemes)) return

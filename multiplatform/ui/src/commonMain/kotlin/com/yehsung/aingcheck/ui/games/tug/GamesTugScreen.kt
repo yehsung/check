@@ -164,7 +164,8 @@ fun GamesTugScreen(
         if (match == null) {
             TugLobby(store, tug, myUserID, onChallenge = { stakeTarget = it })
         } else {
-            GamesTugMatchView(tug, refreshHz, Modifier.fillMaxSize().testTag(TugTags.MATCH), art = art?.sprites() ?: YutTugSprites.vector)
+            GamesTugMatchView(tug, refreshHz, Modifier.fillMaxSize().testTag(TugTags.MATCH), art = art?.sprites() ?: YutTugSprites.vector,
+                rematchBlocked = store.tugEntryBlock != null, rubyBalance = store.rubyBalance)
         }
     }
     stakeTarget?.let { target -> TugStakeSheet(store, tug, target, onDismiss = { stakeTarget = null }) }

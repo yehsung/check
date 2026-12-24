@@ -4,6 +4,7 @@
 // Windows 경로(isPhone 기본값)는 전환이 없고 오늘 판 그대로다 — 스토어만 있고 화면에 안 붙는 일과, Windows 로 새는 일을 함께 막는다.
 package com.yehsung.aingcheck.ui.games.minigame
 
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
@@ -64,6 +65,29 @@ class GamesBoardScopeScreenTest {
         onNodeWithText(GamesMiniGameText.prizeCaption).assertDoesNotExist()
         onNodeWithText(GamesMiniGameText.yesterdayChampion, useUnmergedTree = true).assertDoesNotExist()
         h.close()
+    }
+
+    /** 〔판 20〕 그룹 표는 상금을 겨루는 사람과 다른 모음이다 — 사람 수 · 지급 조건을 말하지 않는다. 옛 방식 서버면 지금 그대로. */
+    @Test
+    fun theGroupTableSaysWhoCompetesInsteadOfCounting() {
+        for (mode in TestServerMode.entries) runDesktopComposeUiTest(390, 1000) {
+            val scope = TestScope()
+            val h = harness(scope).apply { serverMode = mode }
+            runBlocking { h.signIn() }
+            scope.testScheduler.advanceUntilIdle()
+            val store = GamesStore(h.context)
+            setContent { AingTheme(dark = false) { GamesMiniGameScreen(store, MiniGameKind.flappy, 60, MiniGameArt.empty, null, isPhone = true) } }
+            waitForIdle()
+            scope.testScheduler.advanceUntilIdle()
+            waitForIdle()
+            val group = mode == TestServerMode.group
+            assertEquals(group, store.miniGames.todayBoardIsGroup, "장면: 서버 방식")
+            val players = GamesMiniGameText.quorumCaption(store.miniGames.boards.getValue(MiniGameKind.flappy).entries.size)
+            onNodeWithText(GamesMiniGameText.prizeCaption).assertExists()
+            onNodeWithText("상금은 전체 순위를 켠 사람끼리 겨뤄요").run { if (group) assertExists() else assertDoesNotExist() }
+            onNodeWithText(players).run { if (group) assertDoesNotExist() else assertExists() }
+            h.close()
+        }
     }
 
     /** 준비 중 · 실패 표시도 화면까지 닿는다: 실패에는 [다시 시도] 가 있고, 준비 중에는 없다. */

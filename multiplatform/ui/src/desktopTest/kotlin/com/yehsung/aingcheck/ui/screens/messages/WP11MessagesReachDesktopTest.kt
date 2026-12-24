@@ -378,12 +378,12 @@ class WP11MessagesReachDesktopTest {
 
     @Test
     fun sendEnabledHonoursTheSendBlockEvenWhileComposing() {
-        assertFalse(ComposerInputRules.sendEnabled(composing = true, canSend = true, isSending = false, focusBlocked = false, sendBlocked = true))
+        assertFalse(ComposerInputRules.sendEnabled(composing = true, canSend = true, focusBlocked = false, sendBlocked = true))
         // 기준선: 막힘이 없으면 판 7 판정 그대로(조합 중이면 켠다).
-        assertTrue(ComposerInputRules.sendEnabled(composing = true, canSend = false, isSending = false, focusBlocked = false, sendBlocked = false))
+        assertTrue(ComposerInputRules.sendEnabled(composing = true, canSend = false, focusBlocked = false, sendBlocked = false))
         assertEquals(
-            ComposerInputRules.sendEnabled(composing = false, canSend = true, isSending = false, focusBlocked = true),
-            ComposerInputRules.sendEnabled(composing = false, canSend = true, isSending = false, focusBlocked = true, sendBlocked = false),
+            ComposerInputRules.sendEnabled(composing = false, canSend = true, focusBlocked = true),
+            ComposerInputRules.sendEnabled(composing = false, canSend = true, focusBlocked = true, sendBlocked = false),
         )
     }
 

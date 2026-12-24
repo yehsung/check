@@ -576,8 +576,8 @@ object AingWidgetLimitFormat {
         return "${(seconds / 86_400).toInt()}일"
     }
 
-    /** 토큰 수 축약("196.6억") — 앱 카드와 같은 함수. */
-    fun tokens(value: Long): String = TokenNumberFormatter.compactKorean(value)
+    /** 토큰 수 — 줄이지 않은 전체 숫자("20,000,000,000", 대표 12-22). 앱 카드와 같은 함수. */
+    fun tokens(value: Long): String = TokenNumberFormatter.grouped(value)
 
     /** 창 칸 글자: 창이 없으면 `없음`(지어낸 0% 가 아니다), 있으면 코어가 만든 값 글자. */
     fun valueText(display: AILimitDisplay?): String = display?.valueText ?: AILimitColumnText.absentValueText

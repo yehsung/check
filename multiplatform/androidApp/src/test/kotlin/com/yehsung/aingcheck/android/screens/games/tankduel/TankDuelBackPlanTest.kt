@@ -2,10 +2,11 @@
 
 // 원본 없음 — 탱크 1:1 화면의 시스템 뒤로 가기(TankDuelRoute → TankDuelBackPlan · 12-18).
 //
-// 덮개(기권 확인 · 판돈 덮개)를 먼저 닫는다 · 3-2-1 · 판 중에는 나가지 않고 기권 확인을 연다(나가는 길은 [기권] 하나 — 손가락으로 밀다 나가면
-// 자리 비움이 쌓여 진다) · 준비 · 결과 · 로비는 나간다(닫기는 기권이 아니다). 기준선: 같은 판이 판 중이 아니면 나간다.
+// 덮개(기권 확인 · 판돈 덮개)를 먼저 닫는다 · 3-2-1 · 판 중에는 '판을 나갈까요?'를 먼저 묻는다(손가락으로 밀다 저절로 나가지 않게 ·
+// 서버에 닿지 않아도 나갈 수 있게) · 준비 · 결과 · 로비는 나간다(닫기는 기권이 아니다). 기준선: 같은 판이 판 중이 아니면 나간다.
 package com.yehsung.aingcheck.android.screens.games.tankduel
 
+import com.yehsung.aingcheck.core.stores.tankduel.TankDuelText
 import com.yehsung.aingcheck.core.rules.minigame.tankduel.TankDuelOutcome
 import com.yehsung.aingcheck.core.stores.tankduel.TankDuelMatch
 import com.yehsung.aingcheck.core.stores.tankduel.TankDuelStore
@@ -31,15 +32,26 @@ class TankDuelBackPlanTest {
         assertTrue("기준선: 기권할 수 있는 판", store.canResign)
         TankDuelBackPlan.systemBack(facts, { backs += 1 }, live = true)
         assertEquals("판 중 뒤로 가기가 화면을 나갔다(자리 비움이 된다)", 0, backs)
-        assertTrue("판 중 뒤로 가기는 기권 확인을 연다", facts.confirmingResign)
+        assertTrue("판 중 뒤로 가기는 '판을 나갈까요?'를 묻는다(인터넷이 끊겨 [기권]이 안 될 때도 나갈 길)", facts.askingLeave)
+        assertFalse(facts.confirmingResign)
         TankDuelBackPlan.systemBack(facts, { backs += 1 }, live = true)
-        assertFalse("뒤로 가기가 기권 확인을 먼저 닫는다", facts.confirmingResign)
+        assertFalse("뒤로 가기가 물음을 먼저 닫는다", facts.askingLeave)
         assertEquals(0, backs)
-        // 내 최종 보고 뒤(기권 단추 없음): 판 중이면 그대로 머문다.
+        // 기권 확인이 떠 있으면 그것부터 닫는다.
+        facts.confirmingResign = true
+        TankDuelBackPlan.systemBack(facts, { backs += 1 }, live = true)
+        assertFalse(facts.confirmingResign || facts.askingLeave)
+        assertEquals(0, backs)
+        // 〔판 20〕 서버에 닿지 못한 [기권]은 까닭 한 줄을 남긴다 — 전에는 말없이 실패했다. 판은 그대로다.
+        facts.resign()
+        assertEquals(TankDuelText.checkConnection, facts.resignNotice)
+        assertFalse(store.match!!.isFinished)
+        // 〔판 20〕 내 최종 보고 뒤(결과 확인 중 · 기권 단추 없음)는 나간다 — 인터넷이 끊기면 누를 것이 하나도 없는 화면에 갇혔다.
         store.stagePreview(match = store.match!!.copy(meFinalSent = true))
         TankDuelBackPlan.systemBack(facts, { backs += 1 }, live = true)
         assertFalse(facts.confirmingResign)
-        assertEquals(0, backs)
+        assertEquals("결과를 기다리는 화면에서 나갈 수 없다", 1, backs)
+        backs = 0
         // 기준선: 준비 기다림(판 중 아님)은 나간다 — 판은 그대로(닫기는 기권이 아니다).
         TankDuelBackPlan.systemBack(facts, { backs += 1 }, live = false)
         assertEquals(1, backs)

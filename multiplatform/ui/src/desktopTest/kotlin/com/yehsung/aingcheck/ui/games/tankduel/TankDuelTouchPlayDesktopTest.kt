@@ -201,11 +201,14 @@ internal class TouchDuel(val ui: DesktopComposeUiTest, val meSide: Int, val seed
         ui.setContent {
             AingTheme(dark = true) {
                 Box(Modifier.size(widthDp.dp, heightDp.dp)) {
-                    TankDuelPhoneScreen(facts, art, onBack = {}, frameLoop = true)
+                    TankDuelPhoneScreen(facts, art, onBack = { backs += 1 }, frameLoop = true)
                 }
             }
         }
     }
+
+    /** 화면이 나가기를 부른 횟수. */
+    var backs = 0
 
     /** 상대 기기 한 걸음(맥 흉내 — 키보드 길). 기본은 가만히 있는다. */
     var peerBot: ((step: Int) -> Unit)? = null

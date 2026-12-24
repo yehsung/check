@@ -12,6 +12,8 @@
 //  · 기권은 **불투명 확인 덮개**를 지난다(화면 루트가 쥔다). TalkBack: 차례 한 줄 · 결과 카드는 바뀌면 읽어 준다(정중한 실시간 영역).
 package com.yehsung.aingcheck.ui.games.reversi
 
+import com.yehsung.aingcheck.ui.games.GamesRematchBar
+import com.yehsung.aingcheck.core.stores.games.rematching
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -139,7 +141,7 @@ private fun reversiTextSizes(): Pair<Boolean, Boolean> {
  * 끝난 판은 **판을 그대로 두고** 위에 결과 카드가 선다(마지막 수가 뒤집히는 것까지 보여야 왜 끝났는지 안다).
  */
 @Composable
-internal fun ReversiMatchView(reversi: ReversiStore, me: BoardGameMe, state: ReversiScreenState) {
+internal fun ReversiMatchView(reversi: ReversiStore, me: BoardGameMe, state: ReversiScreenState, rematchBlocked: Boolean = false, rubyBalance: Long? = null) {
     val match = reversi.match ?: return
     val chrome = GamesReversiMatchChrome.make(match, reversi.notice, reversi.isBusy, reversi.turnSeconds)
     val (largeText, accessibilitySize) = reversiTextSizes()
@@ -201,7 +203,7 @@ internal fun ReversiMatchView(reversi: ReversiStore, me: BoardGameMe, state: Rev
                 ReversiMoveList(match.plies, match.counts)
             }
         }
-        ReversiActionBar(reversi, chrome, state)
+        ReversiActionBar(reversi, chrome, state, rematchBlocked, rubyBalance)
     }
 }
 
@@ -250,7 +252,7 @@ private fun FootLine(text: String, color: Color, bold: Boolean = false) {
 
 /** 아래 막대: 두는 중 [기권] · 끝난 판 [로비로](+ 로봇 판 [같은 색으로 다시 두기]). */
 @Composable
-private fun ReversiActionBar(reversi: ReversiStore, chrome: GamesReversiMatchChrome, state: ReversiScreenState) {
+private fun ReversiActionBar(reversi: ReversiStore, chrome: GamesReversiMatchChrome, state: ReversiScreenState, rematchBlocked: Boolean, rubyBalance: Long?) {
     val colors = AingTheme.colors
     if (LocalGamesPhoneDesign.current) {
         // 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 공용 아래 막대 — 대국 중 [기권] · 끝나면 같은 자리 [로비로](+ 로봇 [같은 색으로 다시 두기]).
@@ -262,7 +264,11 @@ private fun ReversiActionBar(reversi: ReversiStore, chrome: GamesReversiMatchChr
                         if (GomokuPhoneResignGuard.acceptsTap(state.shownAt, reversi.clock())) state.confirmsResign = true
                     }
                 // 로봇 판의 "다시"는 같은 색의 새 로컬 판이다(맥 [다시 두기]와 같은 문 — 코어 `restartAIMatch`).
-                is GamesReversiMatchChrome.ActionRow.finished -> GamesResultActions(
+                is GamesReversiMatchChrome.ActionRow.finished -> if (!chrome.isAI) {
+                    // 받은 신청 띠는 판 위에 이미 있다(`ReversiInviteBannerView`).
+                    GamesRematchBar(remember(reversi) { reversi.rematching() }, rematchBlocked, rubyBalance, onLobby = { reversi.backToLobby() },
+                        lobbyTitle = ReversiPhoneText.backToLobby, lobbyTag = ReversiScreenTags.backToLobby, showsInvite = false)
+                } else GamesResultActions(
                     againTitle = if (row.showsPlayAgain) ReversiPhoneText.aiRematch else null,
                     lobbyTitle = ReversiPhoneText.backToLobby, lobbyTag = ReversiScreenTags.backToLobby, againTag = ReversiScreenTags.rematch,
                     onLobby = { reversi.backToLobby() }, onAgain = { reversi.restartAIMatch() },

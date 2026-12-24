@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.core.rules.text.StatusMessage
 import com.yehsung.aingcheck.core.rules.text.StatusMessageSaveOutcome
 import com.yehsung.aingcheck.core.rules.text.StatusMessageText
 import com.yehsung.aingcheck.core.rules.text.StatusMessageValidation
+import com.yehsung.aingcheck.core.session.outlivingTheScreen
 
 // 상태메시지(v0.3.51 · 폰 나 > 프로필). 사장님 결정: 40자(코드포인트) · 한 줄 · 만료 없음 · 비우면 지움 · 쿨타임 없음. 맥과 같은 규칙(rules text 한 벌):
 //  ① 쓰기는 `set_status_message` 하나 · 내 값 읽기는 **따로 GET**(머리 GET 에 끼우면 칸이 없는 옛 서버에서 머리 전체가 죽는다).
@@ -64,7 +65,9 @@ suspend fun MeStore.loadStatusMessage() {
 }
 
 /** 저장(입력이 비면 지우기). 성공이면 true. */
-suspend fun MeStore.saveStatusMessage(): Boolean {
+suspend fun MeStore.saveStatusMessage(): Boolean = outlivingTheScreen { saveStatusMessageToEnd() }
+
+private suspend fun MeStore.saveStatusMessageToEnd(): Boolean {
     if (!context.sessionStore.isSignedIn || isUpdatingStatusMessage) return false
     val text: String? = when (val v = StatusMessage.validate(statusMessageDraft)) {
         is StatusMessageValidation.ok -> v.value

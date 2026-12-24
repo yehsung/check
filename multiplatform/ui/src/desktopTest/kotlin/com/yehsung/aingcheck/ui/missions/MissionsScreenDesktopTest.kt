@@ -7,6 +7,8 @@
 //  ④ 서버에 기능이 없으면 그 절이 통째로 빠진다(INV-MeMissionsView-ea2bbdd7): 일일 없는 응답 → 일일 카드 0
 package com.yehsung.aingcheck.ui.missions
 
+import com.yehsung.aingcheck.core.stores.me.missionsPageDidDisappear
+import androidx.compose.runtime.CompositionLocalProvider
 import com.yehsung.aingcheck.core.stores.me.dailyMissionSection
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.performClick
@@ -39,6 +41,10 @@ import com.yehsung.aingcheck.ui.shop.MeScreenFixtures
 import com.yehsung.aingcheck.ui.shop.W4cDesktopSnapshots
 import com.yehsung.aingcheck.ui.shop.loadedMeStore
 import com.yehsung.aingcheck.ui.shop.replacingOnce
+import com.yehsung.aingcheck.core.stores.me.MeRewardClaim
+import com.yehsung.aingcheck.core.stores.me.MeText
+import com.yehsung.aingcheck.core.stores.me.rewardBox
+import androidx.compose.ui.test.assertIsNotEnabled
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -54,8 +60,7 @@ class MissionsScreenDesktopTest {
         )
 
     /**
-     * [flappyUnclaimed] — 음성 기준선: 일일 「플래피」 한 줄만 받음 → 받을 수 있음으로(✓받음 → [받기], 머리 "받을 보상 2개" → "3개").
-     * 판 9 전에는 「1:1 오목」을 받음으로 바꿨는데, 그러면 받을 것이 하나로 줄어 머리의 [모두 받기]가 사라지고 아래가 통째로 밀린다(한 군데가 아니다).
+     * [flappyUnclaimed] — 음성 기준선: 일일 「플래피」 한 줄만 받음 → 받을 수 있음으로(✓받음 → 다 찬 막대, 맨 위 칸 "8개" → "9개").
      */
     private fun scene(dark: Boolean, flappyUnclaimed: Boolean): @Composable () -> Unit {
         val achievements = if (!flappyUnclaimed) MeScreenFixtures.achievements else MeScreenFixtures.achievements.let { json ->
@@ -71,15 +76,114 @@ class MissionsScreenDesktopTest {
     @Test fun missionsLight() = W4cDesktopSnapshots.check("missions", "missions-light", W, H, scene(false, false), scene(false, true))
     @Test fun missionsDark() = W4cDesktopSnapshots.check("missions", "missions-dark", W, H, scene(true, false), scene(true, true))
 
-    /** 받기 연출 한 순간(떠오름 절반 · 아직 흐려지기 전). */
+    /** 떠올랐다 사라지는 알약 한 순간(다 오름 · 아직 흐려지기 전). */
     @Test
     fun claimBurstFrame() {
         fun burst(progress: Float) = W4cDesktopSnapshots.frame(false, 160, 80) {
-            Box(Modifier.padding(16.dp), contentAlignment = Alignment.Center) { MeClaimBurstView(5, serial = 1, reduceMotion = false, frozenProgress = progress) }
+            Box(Modifier.padding(16.dp), contentAlignment = Alignment.Center) { MeClaimBurstView(5, serial = 1, frozenProgress = progress) }
         }
         // 기준선: 같은 연출의 끝 무렵(0.95 — 흐려지는 꼬리 안). 알약 하나만 다르다.
-        W4cDesktopSnapshots.check("missions", "claim-burst-light", 160, 80, burst(0.5f), burst(0.95f), maxChangedFraction = 0.5)
+        W4cDesktopSnapshots.check("missions", "claim-burst-light", 160, 80, burst(0.6f), burst(0.95f), maxChangedFraction = 0.5)
     }
+
+    /** 알약은 다 오른 뒤에만 흐려진다(아이폰 V1031MissionBurstTests 와 같은 값). */
+    @Test
+    fun thePillFadesOnlyAfterItHasRisen() {
+        assertEquals(-16f, MeClaimBurstCurve.pill(0.6f).y, 1e-4f)
+        assertEquals(1f, MeClaimBurstCurve.pill(0.62f).opacity, 1e-4f)
+        assertEquals(0f, MeClaimBurstCurve.pill(1f).opacity, 1e-4f)
+    }
+
+    private fun rewardStore(claim: MeRewardClaim? = null): MeStore = loadedMeStore(MeScene(rewardClaim = claim))
+
+    /** 〔판 20 · 대표 12-23〕 '+N' 은 받은 순간 한 번이다 — 다 보인 뒤에도, 보이는 도중 떠났다가 돌아와도 다시 움직이지 않는다. */
+    @Test
+    fun claimBurstPlaysOnceAndNeverAgain() {
+        for (leavesAt in listOf(300L, 1_200L)) runDesktopComposeUiTest(W, H) {
+            val s = rewardStore(MeRewardClaim.Ruby)
+            assertTrue(s.missionClaimBursts.isNotEmpty(), "장면: 방금 받은 것이 있다")
+            mainClock.autoAdvance = false
+            var shown by mutableStateOf(true)
+            setContent { if (shown) W4cDesktopSnapshots.frame(false, W, H) { MeMissionsContent(s, scrolls = false) }() }
+            s.missionsPageDidDisappear() // 장면이 대신 서 있던 화면을 진짜 화면에 넘긴다
+            onNodeWithTag(MissionTags.BURST, useUnmergedTree = true).assertExists()
+            mainClock.advanceTimeBy(leavesAt)
+            shown = false
+            mainClock.advanceTimeBy(100)
+            shown = true
+            mainClock.advanceTimeBy(100)
+            onNodeWithTag(MissionTags.DAILY).assertExists()
+            onNodeWithTag(MissionTags.BURST, useUnmergedTree = true).assertDoesNotExist()
+            assertTrue(s.missionClaimBursts.isEmpty(), "끝난 연출이 스토어에 남았다(${leavesAt}ms)")
+        }
+    }
+
+    /** 다 받아도 '+N' 이 다 떠오를 때까지 칸이 남고, 그 뒤 칸째 걷힌다. 동작 줄이기면 칸이 바로 없다. */
+    @Test
+    fun theBoxStaysUntilTheLastRewardIsSeen() {
+        for (reduce in listOf(false, true)) runDesktopComposeUiTest(W, H) {
+            val s = rewardStore(MeRewardClaim.Ruby)
+            assertEquals(null, s.rewardBox, "장면: 받을 것이 더 없다")
+            mainClock.autoAdvance = false
+            setContent { W4cDesktopSnapshots.frame(false, W, H) { MeRewardBoxSection(s, reduceMotion = reduce) }() }
+            mainClock.advanceTimeBy(600)
+            onAllNodesWithTag(MissionTags.REWARDS).assertCountEquals(if (reduce) 0 else 1)
+            onAllNodesWithTag(MissionTags.BURST, useUnmergedTree = true).assertCountEquals(if (reduce) 0 else 1)
+            mainClock.advanceTimeBy(900)
+            onAllNodesWithTag(MissionTags.REWARDS).assertCountEquals(0)
+        }
+    }
+
+    /** 맨 위 칸: 이벤트 · 일일보다 위에 서고, 받는 단추는 그 칸에만 있다. 루비만 있으면 줄 하나라 [모두 받기]가 없다. */
+    @Test
+    fun theRewardBoxIsOnTopAndHoldsTheOnlyClaimButtons() = runDesktopComposeUiTest(W, 3200) {
+        val s = store()
+        setContent { W4cDesktopSnapshots.frame(false, W, 3200) { MeMissionsContent(s, scrolls = false) }() }
+        waitForIdle()
+        val box = onNodeWithTag(MissionTags.REWARDS).getBoundsInRoot()
+        assertTrue(box.bottom <= onNodeWithTag(MissionTags.DAILY).getBoundsInRoot().top)
+        onAllNodes(hasText(MeText.claimButton), useUnmergedTree = true).assertCountEquals(1)
+        onNodeWithTag(MissionTags.REWARDS_RUBY).assertContentDescriptionEquals("받기, 루비 155개")
+        onAllNodesWithTag(MissionTags.REWARDS_ALL).assertCountEquals(0)
+        onNodeWithText("타이밍 바 한 판 하기 외 7개", useUnmergedTree = true).assertExists()
+    }
+
+    /** 줄의 [받기] · [모두 받기]가 저마다 제 것을 받는다 — 도는 동안에는 그 칸의 단추가 모두 잠긴다. */
+    @Test
+    fun theButtonsClaimAndLockEachOther() {
+        fun tap(tag: String): MeRewardClaim? {
+            var claim: MeRewardClaim? = null
+            runDesktopComposeUiTest(W, H) {
+                val s = loadedMeStore(MeScene(achievements = withDevCharacter))
+                setContent { W4cDesktopSnapshots.frame(false, W, H) { MeRewardBoxSection(s) }() }
+                waitForIdle()
+                onNodeWithTag(tag).performClick()
+                claim = s.rewardClaimRunning
+                waitForIdle()
+                for (other in listOf(MissionTags.REWARDS_ALL, MissionTags.REWARDS_RUBY, MissionTags.reward("achievement-work100"))) onNodeWithTag(other).assertIsNotEnabled()
+            }
+            return claim
+        }
+        assertEquals(MeRewardClaim.All, tap(MissionTags.REWARDS_ALL))
+        assertEquals(MeRewardClaim.Ruby, tap(MissionTags.REWARDS_RUBY))
+        assertEquals(MeRewardClaim.Character("achievement-work100"), tap(MissionTags.reward("achievement-work100")))
+    }
+
+    /** 데모 미션 + 받을 캐릭터 하나(개발에 찌든 아잉이). */
+    private val withDevCharacter: String
+        get() = MeScreenFixtures.achievements.let { json ->
+            val at = json.indexOf('{') + 1
+            json.substring(0, at) + """"character_missions": [{"key":"work100","character_id":"aing_dev","title":"누적 근무 100시간","detail":"",""" +
+                """"target":100,"progress":100,"achieved":true,"claimed":false,"sort":900}], """ + json.substring(at)
+        }
+
+    private fun box(dark: Boolean, achievements: String = withDevCharacter): @Composable () -> Unit {
+        val s = store(achievements = achievements)
+        return W4cDesktopSnapshots.frame(dark, W, 260) { Box(Modifier.padding(16.dp)) { MeRewardBoxSection(s) } }
+    }
+
+    @Test fun rewardBoxLight() = W4cDesktopSnapshots.check("missions", "reward-box-light", W, 260, box(false), box(false, MeScreenFixtures.achievements), maxChangedFraction = 0.6)
+    @Test fun rewardBoxDark() = W4cDesktopSnapshots.check("missions", "reward-box-dark", W, 260, box(true), box(true, MeScreenFixtures.achievements), maxChangedFraction = 0.6)
 
     /** 원본: Sources/check/CheckAchievementRows.swift:454(MissionRubyBalance) — 받는 순간 숫자가 넘어간다. 넘어가는 동안 옛 숫자 · 새 숫자가 함께 있고, 끝나면 새 숫자만. */
     @Test
@@ -206,35 +310,6 @@ class MissionsScreenDesktopTest {
         }
         assertEquals(0, cards, "일일 미션이 없는 서버인데 일일 카드가 섰다")
         assertEquals(2, others, "기준선: 이번 주 · 누적 카드는 그대로 선다")
-    }
-
-    /**
-     * 판 9(폰 1.0.19 a3d734c5): 일일 머리의 [모두 받기]는 받을 것이 **둘 이상**일 때만 선다. 데모 픽스처는 일일 받을 것 둘(눈치 · 오목) →
-     * 버튼 하나 · 오목을 받음으로 바꾸면 하나 → 버튼 없음. 누적 머리의 버튼(같은 낱말)과 따로 센다.
-     */
-    @Test
-    fun dailyClaimAllOnlyForTwoOrMore() {
-        fun count(gomokuClaimed: Boolean): Pair<Int, List<String>> {
-            var n = -1
-            var labels = emptyList<String>()
-            runDesktopComposeUiTest(W, H) {
-                val achievements = if (!gomokuClaimed) MeScreenFixtures.achievements else MeScreenFixtures.achievements.let { json ->
-                    val at = json.indexOf("\"key\": \"daily_gomoku\"")
-                    val claimed = json.indexOf("\"claimed\": false", at)
-                    json.substring(0, claimed) + "\"claimed\": true" + json.substring(claimed + "\"claimed\": false".length)
-                }
-                val s = store(achievements = achievements)
-                setContent { W4cDesktopSnapshots.frame(false, W, H) { MeMissionsContent(s, scrolls = false) }() }
-                val nodes = onAllNodesWithTag(MissionTags.DAILY_CLAIM_ALL).fetchSemanticsNodes()
-                n = nodes.size
-                labels = nodes.flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription) ?: emptyList() }
-            }
-            return n to labels
-        }
-        val (two, labels) = count(gomokuClaimed = false)
-        assertEquals(1, two, "일일 받을 것이 둘인데 머리에 [모두 받기]가 없다")
-        assertEquals(listOf("모두 받기, 루비 10개"), labels, "보이스오버가 일일 루비 합을 말하지 않는다")
-        assertEquals(0, count(gomokuClaimed = true).first, "일일 받을 것이 하나뿐인데 [모두 받기]가 섰다")
     }
 
     /** 화면에 선 일일 줄 수(꼬리표가 "missions.row.daily_" 로 시작하는 마디 — 스토어 값으로 세지 않는다). */

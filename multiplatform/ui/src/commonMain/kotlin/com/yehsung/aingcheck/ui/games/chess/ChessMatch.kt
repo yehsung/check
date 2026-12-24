@@ -4,6 +4,8 @@
 // 아래 막대에 동작 줄. 끝난 판은 **판을 그대로 두고** 위에 결과 카드가 선다(마지막 수가 보인다). 채팅은 없다(오목에만 있다).
 package com.yehsung.aingcheck.ui.games.chess
 
+import com.yehsung.aingcheck.ui.games.GamesRematchBar
+import com.yehsung.aingcheck.core.stores.games.rematching
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -61,7 +63,6 @@ import com.yehsung.aingcheck.ui.games.GamesResultOverlay
 import com.yehsung.aingcheck.ui.games.GamesResultTone
 import com.yehsung.aingcheck.ui.games.GamesResultMetrics
 import com.yehsung.aingcheck.ui.games.GamesBottomBar
-import com.yehsung.aingcheck.ui.games.GamesResultActions
 import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.components.CharacterExpression
@@ -93,7 +94,7 @@ object ChessTabBarPolicy {
 }
 
 @Composable
-internal fun ChessMatchView(chess: ChessStore, me: BoardGameMe, state: ChessScreenState) {
+internal fun ChessMatchView(chess: ChessStore, me: BoardGameMe, state: ChessScreenState, rematchBlocked: Boolean = false, rubyBalance: Long? = null) {
     val match = chess.match ?: return
     val chrome = ChessMatchChrome.make(match, chess.promotion, chess.notice, chess.isBusy, isRobotMatch = false, initialMs = chess.initialMs)
     val colors = AingTheme.colors
@@ -143,7 +144,7 @@ internal fun ChessMatchView(chess: ChessStore, me: BoardGameMe, state: ChessScre
         // INV-GamesChessMatch-a4b43f95 이식: 동작 줄은 **스크롤 밖**이다(아래 막대). 본문 상자(weight)가 막대 높이를 뺀 높이를 받으므로 판 예산도 저절로 맞는다.
         // INV-GamesChessMatch-d7625074 이식: 왜 스크롤 밖인가 — 큰 글자에서 [기권]·[무승부 제안]이 화면 마지막 줄에 잘렸고, 무승부 제안을 받은 판은 [무승부 수락]이
         //   한 조각만 남았다. 제한 시간이 도는 판에서 "스크롤하면 닿는다"는 충분하지 않다.
-        ChessActionBar(chess, match, chrome, state)
+        ChessActionBar(chess, match, chrome, state, rematchBlocked, rubyBalance)
     }
 }
 
@@ -204,13 +205,14 @@ private fun FootLine(line: ChessMatchLine, bold: Boolean = false) {
 
 /** 아래 막대: 끝난 판 [로비로] · 무승부 제안 [수락][거절] · 두는 중 [기권][무승부 제안]. */
 @Composable
-private fun ChessActionBar(chess: ChessStore, match: ChessMatchState, chrome: ChessMatchChrome, state: ChessScreenState) {
+private fun ChessActionBar(chess: ChessStore, match: ChessMatchState, chrome: ChessMatchChrome, state: ChessScreenState, rematchBlocked: Boolean, rubyBalance: Long?) {
     val colors = AingTheme.colors
     if (LocalGamesPhoneDesign.current) {
-        // 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 공용 아래 막대(화면 바탕 · 선 없음) — 대국 중 [기권][무승부 제안] · 끝나면 같은 자리 [로비로].
+        // 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 공용 아래 막대(화면 바탕 · 선 없음) — 대국 중 [기권][무승부 제안] · 끝나면 같은 자리 [로비로][다시 신청].
         GamesBottomBar {
             when (val row = chrome.actionRow) {
-                is ChessMatchChrome.ActionRow.finished -> GamesResultActions(againTitle = null, lobbyTitle = ChessPhoneText.backToLobby, onLobby = { chess.backToLobby() })
+                is ChessMatchChrome.ActionRow.finished ->
+                    GamesRematchBar(remember(chess) { chess.rematching() }, rematchBlocked, rubyBalance, onLobby = { chess.backToLobby() }, lobbyTitle = ChessPhoneText.backToLobby)
                 else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { ChessActionButtons(chess, match, row, state) }
             }
         }

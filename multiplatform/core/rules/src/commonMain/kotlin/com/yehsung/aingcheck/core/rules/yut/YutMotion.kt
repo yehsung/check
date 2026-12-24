@@ -114,25 +114,6 @@ object YutThrowMotion {
     }
 }
 
-/**
- * 말 누르기 규칙 — **안드로이드 판 화면은 이 한 곳을 따른다**(아이폰 · 맥은 CheckCore `GamesYutTapRule` 같은 값). 대표 결재 #d_5YqkAN0xzflo 로 정한다.
- * [confirmsWithSecondTap] = true: 먼저 갈 길(점선)과 도착 고리를 보여 주고 한 번 더 눌러 옮긴다 · false: 한 번 눌러 바로 옮긴다(12-11 확정 시안대로).
- */
-object YutTapRule {
-    const val confirmsWithSecondTap: Boolean = true
-
-    sealed interface Outcome {
-        /** 갈 길만 보여 준다(고른 말 = 이것). */
-        data class Show(val move: YutMove) : Outcome
-        /** 옮긴다. */
-        data class Move(val move: YutMove) : Outcome
-    }
-
-    /** 빛나는 말(또는 기다리는 말)을 눌렀을 때. 이미 고른 말을 다시 누르면 옮긴다. */
-    fun tap(move: YutMove, picked: YutMove?, secondTap: Boolean = confirmsWithSecondTap): Outcome =
-        if (!secondTap || picked == move) Outcome.Move(move) else Outcome.Show(move)
-}
-
 /** 잡힌 말 하나(편 · 번호 · 잡힌 자리). */
 data class YutCaught(val side: Int, val piece: Int, val at: Int)
 
@@ -152,8 +133,8 @@ data class YutMotionMove(
 
     data class Foot(val x: Float, val y: Float, val lift: Float, val squash: Float, val opacity: Float)
 
-    /** 시각 t(움직임 시작부터 초)의 발 자리 · 들림 · 눌림 · 불투명도. */
-    fun foot(t: Double, g: YutGeometry): Foot {
+    /** 시각 t(움직임 시작부터 초)의 발 자리 · 들림 · 눌림 · 불투명도. [homeFoot] = 새 말이 서 있던 자리(없으면 참먹이에서 떠난다). */
+    fun foot(t: Double, g: YutGeometry, homeFoot: Pair<Float, Float>? = null): Foot {
         val stops = listOf(from) + path
         if (path.isEmpty() || t >= path.size * hop) {
             val last = stops.last()
@@ -161,7 +142,7 @@ data class YutMotionMove(
             return Foot(p.first, p.second, 0f, 1f, if (last == YutBoard.out) 0f else 1f)
         }
         val k = min(max(0, (t / hop).toInt()), stops.size - 1)
-        val a = g.point(stops[k]); val b = g.point(stops[min(k + 1, stops.size - 1)])
+        val a = if (stops[k] == YutBoard.home) homeFoot ?: g.point(YutBoard.home) else g.point(stops[k]); val b = g.point(stops[min(k + 1, stops.size - 1)])
         val s = (t - k * hop) / hop
         val e = (s * s * (3 - 2 * s)).toFloat()
         val lift = (4 * 0.075 * g.unit * s * (1 - s)).toFloat()

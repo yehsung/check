@@ -6,6 +6,7 @@
 // 글자를 자르지 않는다(조합 중 한글이 깨진다 — E§8). 넘친 값은 저장 단추가 막는다.
 package com.yehsung.aingcheck.ui.screens.me
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -142,7 +143,7 @@ fun ProfileScreen(
     }
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Column(
-        modifier.fillMaxWidth().background(colors.background).then(scroll).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.rowSpacing),
+        modifier.fillMaxWidth().background(colors.background).imePadding().then(scroll).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.rowSpacing),
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
     ) {
         AingCard {

@@ -8,6 +8,7 @@
 // 그릇은 순위 탭의 옛 사람 시트와 같다: ModalBottomSheet 하나 + ModalPresenceMark 한 번, 안에서 걸음(프로필 → 신고 · 신고하고 차단 · 차단 확인)을 바꾼다.
 package com.yehsung.aingcheck.ui.screens.profile
 
+import com.yehsung.aingcheck.ui.components.ReportDrafts
 import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Size
@@ -358,10 +359,14 @@ private suspend fun submitReport(
     onDone: (String?) -> Unit,
     onLeave: () -> Unit,
 ) {
-    val close = PersonProfileActions.report(
-        deps.messages, deps.teamChat, request.origin, request.groupID, request.userID, name, reason, detail, andBlock,
-    ) ?: return
-    finish(close, onDone, onLeave)
+    var close: PersonProfileActions.Close? = null
+    ReportDrafts.sending("profile:${request.userID}:$andBlock") {
+        close = PersonProfileActions.report(
+            deps.messages, deps.teamChat, request.origin, request.groupID, request.userID, name, reason, detail, andBlock,
+        )
+        close != null
+    }
+    finish(close ?: return, onDone, onLeave)
 }
 
 /** 차단(확인 시트를 지난 뒤). */

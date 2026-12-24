@@ -134,6 +134,13 @@ data class ServerGateState(
     /** 구글·애플 단추(로그인 전엔 client_release 쪽 칸). */
     val socialLoginOpen: Boolean get() = gates.socialLogin
 
+    /**
+     * 〔판 20 · 대표 #d_uDZi9Cee5swo〕 서버가 구글·애플 로그인을 **닫혔다고 분명히 답했는가**. 폰 첫 화면은 이때만 두 단추를 숨긴다 —
+     * 답을 모르면(늦음 · 실패 · 칸 없음) 보인다([socialLoginOpen] 은 모르면 꺼짐이라, 인터넷이 느린 날 처음 온 사람이 가입할 길을 못 봤다).
+     */
+    val socialLoginClosed: Boolean
+        get() = (boot?.features?.socialLogin ?: release?.features?.socialLogin ?: release?.socialLogin) == false
+
     /** 정지(null = 정지 아님). 정지면 그룹 입구 · 보내기 입구를 끄고 개인 기능 · 제보 탭만. */
     val suspended: Suspension? get() = me?.suspended
 

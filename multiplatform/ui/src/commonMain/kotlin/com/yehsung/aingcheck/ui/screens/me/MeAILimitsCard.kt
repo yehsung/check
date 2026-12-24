@@ -60,6 +60,7 @@ import com.yehsung.aingcheck.core.stores.me.AILimitDisplayRow
 import com.yehsung.aingcheck.core.stores.me.AILimitsStore
 import com.yehsung.aingcheck.core.stores.me.MeAILimitCardBudget
 import com.yehsung.aingcheck.core.stores.me.MeAILimitsText
+import com.yehsung.aingcheck.ui.screens.rankings.NumberLine
 import com.yehsung.aingcheck.ui.screens.settingscommon.LoadFailureRow
 import com.yehsung.aingcheck.ui.theme.AingColors
 import com.yehsung.aingcheck.ui.theme.AingDimens
@@ -124,17 +125,13 @@ internal fun MeAITokenBlock(today: Long?, recent: Long?) {
     if (today == null) return
     val colors = AingTheme.colors
     Box(Modifier.fillMaxWidth().height(1.dp).background(colors.separator))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(MeAILimitsText.aiTokenTodayTitle, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-            Text(MeAILimitsText.aiTokenValue(today), style = MaterialTheme.typography.labelLarge, color = colors.label, maxLines = 1)
-        }
-        if (recent != null) {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(MeAILimitsText.aiTokenRecentTitle, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-                Text(MeAILimitsText.aiTokenCompact(recent), style = MaterialTheme.typography.labelLarge, color = colors.label, maxLines = 1)
-            }
-        }
+    // 〔판 20〕 둘 다 전체 숫자 — 이름은 왼쪽, 숫자는 오른쪽 끝에 맞춘 두 줄(나란히 두 칸이면 긴 숫자 둘이 서로 밀어 잘린다).
+    val label = MaterialTheme.typography.bodyMedium
+    val number = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val line = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+        NumberLine(MeAILimitsText.aiTokenTodayTitle, MeAILimitsText.aiTokenValue(today), number, colors.label2, colors.label, line, label)
+        if (recent != null) NumberLine(MeAILimitsText.aiTokenRecentTitle, MeAILimitsText.aiTokenValue(recent), number, colors.label2, colors.label, line, label)
     }
 }
 

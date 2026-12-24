@@ -46,10 +46,10 @@ class GomokuPlansTest {
             GomokuLiveMatch("m", a, b, GomokuStake.five, SwiftDate(1_900_000_000.0)),
             GomokuLiveMatch("n", c, user("d", "abc"), GomokuStake.three, SwiftDate(1_900_000_000.0)),
         )
-        assertEquals("대국 중 · 민트별과", GomokuScreenText.opponentStatus(a, live), "받침 있음 → 과")
-        assertEquals("대국 중 · 달토끼와", GomokuScreenText.opponentStatus(b, live), "받침 없음 → 와")
-        assertEquals("대국 중 · abc와", GomokuScreenText.opponentStatus(c, live), "한글이 아니면 와")
-        assertEquals("앱 업데이트가 필요해요", GomokuScreenText.opponentStatus(user("x", "x", capable = false), live))
+        assertEquals("대결 중 · 민트별과", GomokuScreenText.opponentStatus(a, live), "받침 있음 → 과")
+        assertEquals("대결 중 · 달토끼와", GomokuScreenText.opponentStatus(b, live), "받침 없음 → 와")
+        assertEquals("대결 중 · abc와", GomokuScreenText.opponentStatus(c, live), "한글이 아니면 와")
+        assertEquals("앱 업데이트 필요", GomokuScreenText.opponentStatus(user("x", "x", capable = false), live))
         assertEquals("근무 안 함", GomokuScreenText.opponentStatus(user("y", "y", working = false), live))
     }
 

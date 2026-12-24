@@ -238,6 +238,14 @@ class SessionStore(
 
     val storedEmail: String? get() = prefs.getString(SessionPrefsKeys.email)
 
+    /**
+     * 지금 로그인한 계정의 이메일(설정 계정 줄 · 계정 삭제의 본인 확인). 로그인 토큰이 먼저다 — 서버가 이 계정에 적어 준 값이라 다른 사람 것일 수 없다.
+     * 적어 둔 이메일은 구글 · 애플로 들어오면 빈 글이다(맞는 비밀번호로도 계정을 못 지웠다 — 아이폰 1.0.31 과 같은 고침). 없으면 null.
+     */
+    val accountEmail: String?
+        get() = sequenceOf(_session.value?.let { JWTClaims.email(it.accessToken) }, _profile.value?.email, storedEmail)
+            .mapNotNull { it?.trim() }.firstOrNull { it.isNotEmpty() }
+
     // ------------------------------------------------------------------ 단일 실행 가드(⑦)
 
     /** 가드를 한 번 잡으면 이 스토어가 살아 있는 동안 쥔다. 못 잡으면 false — 세션을 시작하지 않는다. */
@@ -525,7 +533,7 @@ class SessionStore(
 
     /**
      * **계정을 영구 삭제한다**. 순서가 계약이다:
-     *  1. 재인증 — 저장된 이메일 + 입력한 비밀번호로 signIn 한 번. 실패하면 **RPC 를 부르지 않는다**(잠금 해제된 폰을 집은 사람이
+     *  1. 재인증 — 이 계정의 이메일([accountEmail]) + 입력한 비밀번호로 signIn 한 번. 실패하면 **RPC 를 부르지 않는다**(잠금 해제된 폰을 집은 사람이
      *     로그인 상태만으로는 못 지운다).
      *  2. 사진 먼저 — 서버 함수는 Storage 표에 직접 못 써서 avatars/<uid>.jpg 를 남긴다. 실패는 무시한다.
      *     〔판 10 · WP-09〕 새 경로 문이 열린 서버면 `avatars/<uid>/` 안의 지금 사진도 따로 한 번(최선 노력).
@@ -542,8 +550,8 @@ class SessionStore(
         if (accountDeletionMethod is AccountDeletionMethod.Social) return AccountDeletionOutcome.Failed(AccountDeletionFailure.SocialReauthRequired)
         if (password.isEmpty()) return AccountDeletionOutcome.Failed(AccountDeletionFailure.PasswordRequired)
         val me = userID ?: return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
-        val email = _profile.value?.email ?: storedEmail
-        if (email.isNullOrEmpty()) return AccountDeletionOutcome.Failed(AccountDeletionFailure.EmailUnknown)
+        val email = accountEmail
+        if (email == null) return AccountDeletionOutcome.Failed(AccountDeletionFailure.EmailUnknown)
         _isDeletingAccount.value = true
         try {
             val startGeneration = generation

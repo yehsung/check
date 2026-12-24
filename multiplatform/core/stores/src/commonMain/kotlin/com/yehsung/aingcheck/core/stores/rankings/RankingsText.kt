@@ -54,6 +54,17 @@ object TokenBoardText {
         return if (parts.isEmpty()) null else parts.joinToString(" · ")
     }
 
+    /**
+     * 〔판 20 · 대표 12-22 "숫자 전부 표시"〕 폰 순위 줄의 도구 글 — (이름, 전체 숫자) 도구마다 한 줄. 넣는 도구와 순서는 [toolUsageLabel] 과 같다
+     * (안티그래비티는 여전히 [detailTooltip] 만). 둘 다 0 이면 빈 목록.
+     */
+    fun toolUsageLines(entry: TokenBoardEntry): List<Pair<String, String>> {
+        val lines = ArrayList<Pair<String, String>>(2)
+        if (entry.claudeTotal > 0) lines += "Claude" to TokenNumberFormatter.grouped(entry.claudeTotal)
+        if (entry.codexEffective > 0) lines += "Codex" to TokenNumberFormatter.grouped(entry.codexEffective)
+        return lines
+    }
+
     /** 툴팁(길게 누르기 · 보이스오버 자세히): 정확한 값. 0 인 종류는 줄을 만들지 않는다. 안티그래비티는 잔차로 여기만 선다. */
     fun detailTooltip(entry: TokenBoardEntry): String {
         val parts = ArrayList<String>(3)
@@ -327,6 +338,13 @@ object RankingsText {
     fun tokenTodayCompact(entry: TokenBoardEntry, todayKey: String): String =
         "오늘 +${TokenNumberFormatter.compactKorean(entry.todayDelta(todayKey))}"
 
+    /** 〔판 20〕 폰 순위 줄 오른쪽 큰 숫자 — 줄이지 않은 전체 숫자(단위 글 없음). */
+    fun tokenTotalNumber(entry: TokenBoardEntry): String = TokenNumberFormatter.grouped(entry.total)
+
+    /** 〔판 20〕 폰 순위 줄의 '오늘' 줄 — 이름과 전체 숫자("+180,000,000"). */
+    const val tokenTodayTitle = "오늘"
+    fun tokenTodayNumber(entry: TokenBoardEntry, todayKey: String): String = "+${TokenNumberFormatter.grouped(entry.todayDelta(todayKey))}"
+
     /** 비교 막대 길이(1등 = 1). 1등이 0 이면 전부 0. */
     fun tokenBarFraction(total: Long, top: Long): Double {
         if (top <= 0) return 0.0
@@ -417,7 +435,7 @@ object RankingsText {
         if (isMe) parts += meChip
         if (isPrivate) parts += privateChip
         parts += tokenTotal(entry)
-        TokenBoardText.toolUsageLabel(entry)?.let { parts += it }
+        TokenBoardText.toolUsageLines(entry).forEach { (tool, number) -> parts += "$tool $number 토큰" }
         if (todayKey != null) parts += tokenToday(entry, todayKey)
         return parts.joinToString(", ")
     }

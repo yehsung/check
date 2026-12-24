@@ -85,8 +85,9 @@ class SocialLoginDesktopTest {
         W4cDesktopSnapshots.check(
             "screens/session", "login-social-light", W, LOGIN_H,
             frame(LOGIN_H) { LoginScreen(h.session, {}, {}, {}, email = rememberTextFieldState(""), social = wired) },
-            // 음성 기준선: 이메일 칸 한 곳만 다르다(새 디자인 0단계 — 소셜 단추 '보내는 중' 흐림은 굵은 대조 문턱 64 아래로 옅어졌다).
-            frame(LOGIN_H) { LoginScreen(h.session, {}, {}, {}, email = rememberTextFieldState("dawn@aing.example"), social = wired) },
+            // 음성 기준선: 두 단추 아래 한 줄. 가운데 모음이라 위아래가 반 줄씩 밀린다 — 바뀐 픽셀 상한만 넓힌다.
+            frame(LOGIN_H) { LoginScreen(h.session, {}, {}, {}, social = wired, socialNotice = "구글 로그인을 마치지 못했어요") },
+            maxChangedFraction = 0.3,
         )
     }
 
@@ -118,14 +119,15 @@ class SocialLoginDesktopTest {
             waitForIdle()
             onNodeWithTag(SocialTags.SLOT).assertDoesNotExist()
             onNodeWithTag(SocialTags.GOOGLE).assertDoesNotExist()
-            onNodeWithTag(SessionTags.EXISTING_EMAIL).assertDoesNotExist()
+            onNodeWithTag(SessionTags.EMAIL_SIGN_IN).assertDoesNotExist()
+            onNodeWithTag(SessionTags.SIGN_UP).assertExists()
             onNodeWithTag(SessionTags.EMAIL).assertExists()
             onNodeWithTag(SessionTags.SIGN_IN).assertExists()
         }
     }
 
     /**
-     * 〔WP-16 검토〕 debug 시험 스위치(socialForced — Android debug 변형만 넘긴다): 문이 닫힌 서버에서도 단추를 그리고, 이메일 로그인 · 가입하기는 그대로.
+     * 〔WP-16 검토〕 debug 시험 스위치(socialForced — Android debug 변형만 넘긴다): 문이 닫힌 서버에서도 두 단추 첫 화면이다.
      * 기본값(false)은 위 시험처럼 숨는다 — release 가 넘기는 값이다.
      */
     @Test
@@ -138,33 +140,55 @@ class SocialLoginDesktopTest {
             waitForIdle()
             onNodeWithTag(SocialTags.GOOGLE).assertIsEnabled().performClick()
             assertEquals(1, google)
-            onNodeWithTag(SessionTags.EMAIL).assertExists()
-            onNodeWithTag(SessionTags.SIGN_UP).assertExists()
+            onNodeWithTag(SessionTags.EMAIL).assertDoesNotExist()
             forced.value = false
             waitForIdle()
+            onNodeWithTag(SessionTags.EMAIL).assertExists()
             onNodeWithTag(SocialTags.SLOT).assertDoesNotExist()
         }
     }
 
-    /** 문이 열린 서버: 단추 둘이 켜지고 누르면 부른다 · 이메일 칸은 기존 계정 로그인으로 남는다 · 한 줄 · 교환 중이면 꺼진다. 준비 중 줄은 없다. */
+    /** 〔판 20〕 서버 답이 아직 없어도 두 단추가 보인다 — 숨기는 것은 '닫힘' 답뿐이다. 끊긴 까닭은 두 단추 아래, 방금 누른 단추의 실패 글이 있으면 그 글만. */
     @Test
-    fun socialGateOnShowsWiredButtonsAboveEmailLogin() = runTest {
+    fun unknownGateShowsTheTwoButtonsAndTheReasonLine() = runTest {
+        val h = ScreenHarness(this, DemoFixtures(emptyList()))
+        h.session.notice = "다시 로그인 필요"
+        runComposeUiTest {
+            val notice = androidx.compose.runtime.mutableStateOf<String?>(null)
+            setContent { frame(LOGIN_H) { LoginScreen(h.session, {}, {}, {}, social = wired, socialNotice = notice.value) }() }
+            waitForIdle()
+            onNodeWithTag(SocialTags.GOOGLE).assertExists()
+            onNodeWithText("다시 로그인 필요").assertExists()
+            notice.value = "애플 로그인을 취소했어요"
+            waitForIdle()
+            onNodeWithText("애플 로그인을 취소했어요").assertExists()
+            onNodeWithText("다시 로그인 필요").assertDoesNotExist()
+        }
+    }
+
+    /** 문이 열린 서버: 단추 둘과 글 단추 하나뿐(이메일 칸 · 가입하기 없음) · 누르면 부른다 · 한 줄 · 교환 중이면 꺼진다. 준비 중 줄은 없다. */
+    @Test
+    fun socialGateOnShowsOnlyTheTwoButtonsAndTheEmailLink() = runTest {
         val h = signedOut(social = true)
         var google = 0
         var apple = 0
         runComposeUiTest {
             val actions = androidx.compose.runtime.mutableStateOf(SocialSignInActions(google = { google += 1 }, apple = { apple += 1 }))
             val notice = androidx.compose.runtime.mutableStateOf<String?>(null)
-            setContent { frame(LOGIN_H) { LoginScreen(h.session, {}, {}, {}, social = actions.value, socialNotice = notice.value) }() }
+            var email = 0
+            setContent { frame(LOGIN_H) { LoginScreen(h.session, {}, {}, {}, social = actions.value, socialNotice = notice.value, onEmailSignIn = { email += 1 }) }() }
             waitForIdle()
             onNodeWithTag(SocialTags.PREPARING).assertDoesNotExist()
             onNodeWithTag(SocialTags.GOOGLE).assertIsEnabled().performClick()
             onNodeWithTag(SocialTags.APPLE).assertIsEnabled().performClick()
             assertEquals(1, google)
             assertEquals(1, apple)
-            onNodeWithText(LoginText.existingEmailLogin).assertExists()
-            onNodeWithTag(SessionTags.EMAIL).assertExists()
-            onNodeWithTag(SessionTags.SIGN_IN).assertExists()
+            onNodeWithText(LoginText.firstTime).assertExists()
+            for (tag in listOf(SessionTags.EMAIL, SessionTags.PASSWORD, SessionTags.SIGN_IN, SessionTags.SIGN_UP, SessionTags.FORGOT)) {
+                onNodeWithTag(tag).assertDoesNotExist()
+            }
+            onNodeWithTag(SessionTags.EMAIL_SIGN_IN).performClick()
+            assertEquals(1, email)
             notice.value = "구글 로그인을 마치지 못했어요 · 다시 시도해 주세요"
             actions.value = actions.value.copy(isBusy = true)
             waitForIdle()

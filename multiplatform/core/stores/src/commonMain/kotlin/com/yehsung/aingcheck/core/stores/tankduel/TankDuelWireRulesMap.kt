@@ -53,9 +53,9 @@ fun TankDuelServerState.seat(myID: String?): TankDuelSeat? = when (mySeat) {
     }
 }
 
-/** 엔진 최종 보고 → `p_final`. */
+/** 엔진 최종 보고 → `p_final`. 늦음 값은 상대 입력이 쓰기로 한 걸음보다 빨리 오면 음수다(연결이 좋을수록) — 서버는 0 이상만 받는다(맥 · 아이폰과 같게 0 으로). */
 fun TankDuelReport.finalBody(): TankDuelFinalBody =
-    TankDuelFinalBody(winnerSide, scoreL, scoreR, endTick, fingerprint, chain, reason, lateP50, lateP95)
+    TankDuelFinalBody(winnerSide, scoreL, scoreR, endTick, fingerprint, chain, reason, lateP50?.coerceAtLeast(0), lateP95?.coerceAtLeast(0))
 
 /** 세션 → 하트비트 칸. */
 fun TankDuelSession.beatFields(): TankDuelBeatFields {

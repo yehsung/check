@@ -291,7 +291,7 @@ if [ "$MODE" = login ]; then
   mkdir -p Bare.app/Contents/MacOS; mv Bare Bare.app/Contents/MacOS/Bare
   printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.aingcheck.qa.bare</string><key>CFBundleExecutable</key><string>Bare</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string></dict></plist>' > Bare.app/Contents/Info.plist; codesign -s - --force Bare.app 2>/dev/null
   defaults write com.aingcheck.qa.bare log "$LOG"
-  ( while sleep 0.2; do grep -ahoE 'KEY [0-9A-F]{8} [0-9]+' "$OUT"/act*.log 2>/dev/null | while read -r _ id code; do [ -e "k-$id" ] || { touch "k-$id"; ./keys "$code" >> "$OUT/keys.txt" 2>&1; }; done; done ) & KEYS=$!
+  ( while sleep 0.2; do grep -ahoE '(KEY|SET) [0-9A-F]{8} [0-9a-z,]+' "$OUT"/act*.log 2>/dev/null | while read -r kind id code; do [ -e "k-$id" ] || { touch "k-$id"; if [ "$kind" = SET ]; then defaults write com.aingcheck.qa.bare step "$code"; else ./keys "$code"; fi >> "$OUT/keys.txt" 2>&1; }; done; done ) & KEYS=$!
   cat > ime.swift <<'I'
 import Carbon
 let want = CommandLine.arguments[1], all = TISCreateInputSourceList(nil, true).takeRetainedValue() as! [TISInputSource]
@@ -309,10 +309,10 @@ I
   # 상자는 맥 한 대에서 맨 처음 한 번만 뜬다 — 그 한 번을 무엇에 쓰는지가 VAR 다. first-<고침> = 빈 앱이 맨 먼저
   FIX="${VAR#first-}"; 
   if [ "$VAR" = app ]; then   # 출시된 앱이 맨 먼저: 이어서 다섯 가지, 그다음 가입 화면
-    BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4; act "gatekeeper;boxed 출시 앱;signup" || true; told "출시 앱 맨 처음"
+    BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4; act "gatekeeper;ladder key,letter,key,esc,tool" || true; told "출시 앱 맨 처음"
   elif [ "$VAR" = signup ]; then
     BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4; act "gatekeeper;signup" || true; told "출시 앱 가입이 맨 처음"
-  else BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; open Bare.app; sleep 4; case "$FIX" in steps) S=none,makekey,order,focus,hide;; *) S=none,none,down;; esac; act "ladder $S" || true; told "빈 앱 맨 처음"; fi
+  else BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; open Bare.app; sleep 4; S=tool,key,letter,key,order,focus,hide,esc; act "ladder $S" || true; told "빈 앱 맨 처음"; fi
   pkill -x Bare
   grep -aE '"key"|"from"|"창"|"글자 수"|"상자"' "$LOG" | cut -c1-400 > "$OUT/bare-keys.txt"
   pkill -x Bare; BUNDLE="$REAL_BUNDLE"; kill "$KEYS"

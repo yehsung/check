@@ -212,7 +212,7 @@ final class Run {
             for _ in 0..<4 where !secret.waitForExistence(timeout: 4) { app.statusItems.firstMatch.click(); pause(1.5) }
             guard secret.exists else { log("LADDER|칸 없음"); snap("칸 없음"); return }
             func length() -> Int { ((secret.value as? String) ?? "").count }
-            email.click(); pause(2); app.typeText("qa@example.com"); real("48"); real("35,13,18,19"); pause(1); log("LADDER|다 친 뒤|상자 \(box.exists)|글자 \(length())개")
+            email.click(); pause(2); app.typeText("qa@example.com"); real("48"); real("18"); pause(2); log("LADDER|다 친 뒤|상자 \(box.exists)|글자 \(length())개")
             for how in rest.split(separator: ",").map(String.init) {
                 let up = box.exists, n = count("/auth/v1/token"); snap("\(how) 앞")
                 switch how {

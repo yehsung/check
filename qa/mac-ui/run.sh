@@ -16,8 +16,9 @@ printf '127.0.0.1 %s\n::1 %s\n' "$HOST" "$HOST" api.anthropic.com api.anthropic.
 sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
 : > "$OUT/server.jsonl"; chmod 666 "$OUT/server.jsonl"
 sudo /usr/bin/python3 -I "$HERE/fake_server.py" "$T/cert.pem" "$T/key.pem" "$OUT/server.jsonl" > "$OUT/server.log" 2>&1 &
-sleep 4
-curl -sS -m 5 "https://$HOST/anything" | grep -q fake_server || { echo "::error::가짜 서버가 답하지 않음"; cat "$OUT/server.log"; exit 1; }
+# 느린 클라우드 맥에서는 서버가 켜지는 데 4초가 넘기도 한다(24일 윷 시험) — 답할 때까지 1분쯤 다시 본다.
+for _ in $(seq 1 30); do sleep 2; curl -sS -m 5 "https://$HOST/anything" 2>/dev/null | grep -q fake_server && UP=1 && break; done
+[ -n "${UP:-}" ] || { echo "::error::가짜 서버가 답하지 않음"; cat "$OUT/server.log"; exit 1; }
 printf 'block return out quick proto { tcp udp } from any to { 104.16.0.0/13, 104.24.0.0/14, 172.64.0.0/13, 162.158.0.0/15, 188.114.96.0/20, 2606:4700::/32, 2a06:98c0::/29, 160.79.104.0/21, 2607:6bc0::/48 }\n' > pf.conf
 sudo pfctl -q -f pf.conf; sudo pfctl -q -e 2>/dev/null
 sudo pfctl -s info 2>/dev/null | grep -q 'Status: Enabled' || { echo "::error::pf 가 안 켜졌다"; exit 1; }
@@ -32,7 +33,8 @@ networksetup -listallnetworkservices | tail -n +2 | grep -v '^\*' | while read -
   sudo networksetup -setsecurewebproxy "$service" 127.0.0.1 444 < /dev/null; sudo networksetup -setwebproxy "$service" 127.0.0.1 444 < /dev/null
 done
 sleep 2; scutil --proxy >> "$OUT/seal.txt"
-curl -sS -m 5 -x http://127.0.0.1:444 "https://$HOST/through-proxy" | grep -q fake_server || { echo "::error::프록시가 답하지 않음"; exit 1; }
+UP=; for _ in $(seq 1 10); do curl -sS -m 5 -x http://127.0.0.1:444 "https://$HOST/through-proxy" 2>/dev/null | grep -q fake_server && UP=1 && break; sleep 2; done
+[ -n "$UP" ] || { echo "::error::프록시가 답하지 않음"; exit 1; }
 
 ditto "$APP_SRC" /Applications/aing-check.app
 for key in CFBundleShortVersionString CFBundleVersion AingSourceCommit; do

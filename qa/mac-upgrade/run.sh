@@ -10,10 +10,12 @@ info() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/
 xcodebuild build-for-testing -project "$HERE/MacUpgrade.xcodeproj" -scheme UITests -destination 'platform=macOS' -derivedDataPath "$T/dd" > "$OUT/build.log" 2>&1 || { tail -n 40 "$OUT/build.log"; exit 1; }
 cd "$T"
 unseal() {   # 앱을 먼저 끄고, 다 꺼진 것을 본 뒤에만 막은 것을 푼다. 안 꺼지면 막은 채로 둔다
-  local n left=1; for n in 1 2 3 4 5; do pkill -9 -x check; pkill -9 -f 'aing-check.app/Contents/MacOS/'; sleep 1; pgrep -x check > /dev/null || pgrep -f 'aing-check.app/Contents/MacOS/' > /dev/null || { left=; break; }; done
-  [ -z "$left" ] || { echo "::error::앱이 안 꺼져 막은 채로 둔다"; return; }
+  local n left=1; pkill -x xcodebuild; pkill -f UITests-Runner; for n in 1 2 3 4 5; do pkill -9 -x check; pkill -9 -f 'aing-check.app/Contents/MacOS/'; sleep 1; pgrep -x check > /dev/null || pgrep -f 'aing-check.app/Contents/MacOS/' > /dev/null || { left=; break; }; done
+  [ -z "$left" ] || { echo "::error::앱이 안 꺼져 막은 채로 둔다" | tee -a "$OUT/unseal.txt"; return; }
+  echo "$(date -u +%H:%M:%S) 앱 꺼짐 확인(남은 프로세스 $(pgrep -f 'aing-check.app/Contents/MacOS/' | wc -l | tr -d ' ')개) · 막기 $(sudo pfctl -s info 2>/dev/null | grep -o 'Status: [A-Za-z]*')" | tee -a "$OUT/unseal.txt"
   for service in $(networksetup -listallnetworkservices | tail -n +2 | grep -v '^\*' | tr ' ' '~'); do sudo networksetup -setsecurewebproxystate "${service//\~/ }" off; sudo networksetup -setwebproxystate "${service//\~/ }" off; done
   sudo pfctl -q -d 2>/dev/null
+  echo "$(date -u +%H:%M:%S) 막기 풂 · 막기 $(sudo pfctl -s info 2>/dev/null | grep -o 'Status: [A-Za-z]*') · 앱 프로세스 $(pgrep -f 'aing-check.app/Contents/MacOS/' | wc -l | tr -d ' ')개" | tee -a "$OUT/unseal.txt"
 }
 trap unseal EXIT
 

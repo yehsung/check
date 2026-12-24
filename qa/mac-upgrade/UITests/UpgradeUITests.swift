@@ -221,6 +221,7 @@ final class Run {
                 case "letter": real("7")
                 case "button": let b = app.buttons.matching(NSPredicate(format: "label == '로그인' OR title == '로그인'")).firstMatch.frame; real("m\(Int(b.midX))x\(Int(b.midY))")
                 case "esc": real("53"); real("36")
+                case "down": real("125,36")   // 아래 화살표 뒤 ↩
                 default: log("SET \(UUID().uuidString.prefix(8)) \(how)"); pause(1.5); real("36")
                 }
                 let ok = reached("/auth/v1/token", after: n, 3); pause(1); snap("\(how) 뒤")

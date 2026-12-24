@@ -11,15 +11,16 @@ concurrency:
   cancel-in-progress: false
 jobs:
   play:
-    name: play-${{ matrix.mode }}
+    name: play-${{ matrix.mode }}-${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
-          - { mode: login-first-none, os: macos-26 }
-          - { mode: login-fast-none, os: macos-26 }
-          - { mode: login-app2, os: macos-15 }
+          - { mode: login-fast-poll, os: macos-15 }
+          - { mode: login-first-none, os: macos-15 }
+          - { mode: login-app, os: macos-15 }
+          - { mode: login-fast-poll, os: macos-26 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
@@ -48,4 +49,4 @@ jobs:
           bash qa/mac-upgrade/run.sh "${{ matrix.mode }}" 0.4.11 0.4.12 156
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: 'mac-upgrade-${{ matrix.mode }}', path: '${{ runner.temp }}/out', retention-days: 7 }
+        with: { name: 'mac-upgrade-${{ matrix.mode }}-${{ matrix.os }}', path: '${{ runner.temp }}/out', retention-days: 7 }

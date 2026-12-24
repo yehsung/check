@@ -24,17 +24,22 @@ func write(_ d: [String: Any]) {
     }
     /// ↩ 가 왔다는 것을 적고, 고치는 갈래면 0.2초 안에 보내기가 안 불렸을 때 대신 보낸다. ↑↓ 로 고르는 중이면 그대로 둔다. 같은 사건은 한 번만.
     static func saw(_ e: NSEvent, _ who: String, acts: Bool) {
-        let enter = e.keyCode == 36 || e.keyCode == 76
+        let enter = e.keyCode == 36 || e.keyCode == 76; if enter { came = Date() }
         if e.keyCode == 125 || e.keyCode == 126 { picking = true } else if !enter { picking = false }
         write(["key": Int(e.keyCode), "who": who, "active": NSApp.isActive, "first": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "없음", "keyWindow": NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "없음"])
         guard enter, acts, !picking, done != e.timestamp else { return }
         done = e.timestamp; let before = sent
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if sent == before { send(who) } }
     }
-    static var windows = "", held = false
-    /// ↩ 가 눌려 있는지 기계에 바로 묻는다(공개된 방법). 앱에 사건이 안 와도 눌린 때를 안다 — 견주기용 기록만.
+    static var windows = "", held = false, came = Date.distantPast, typing = false
+    /// ↩ 가 눌려 있는지 기계에 바로 묻고 적는다(읽기만). poll 갈래는 그 값으로도 보내기를 부른다(같은 누름은 한 번만).
     static func watchReturn() {
         let down = CGEventSource.keyState(.hidSystemState, key: 36)
+        if box != nil, CGEventSource.keyState(.hidSystemState, key: 125) || CGEventSource.keyState(.hidSystemState, key: 126) { picking = true }
+        if down, !held, fix == "poll", typing, !picking, panel?.isKeyWindow == true {
+            let at = Date(), before = sent
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if came < at.addingTimeInterval(-0.1), sent == before, !picking { send("poll") } }
+        }
         if down != held { held = down; write(["key": down ? "↩ 눌림" : "↩ 뗌", "상자": box != nil, "창": panel?.isKeyWindow ?? false, "앱의 글쇠 창": NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "없음"]) }
     }
     static func watchWindows() {   // 창 · 글쇠를 받는 창이 바뀔 때마다 적는다
@@ -81,6 +86,7 @@ struct Fields: View {
                 .textContentType(fix == "newpw" ? .newPassword : fix == "named" ? .password : nil)
             if fix == "default" || fix == "all" { Button("로그인") { send("button") }.keyboardShortcut(.defaultAction) } else { Button("로그인") { send("button") } }
         }.textFieldStyle(.plain).padding(20).frame(width: 300)
+            .onChange(of: focus) { _, new in Keys.typing = new == 2 }
             .onChange(of: password) { _, new in write(["글자 수": new.count]); Keys.relisten() }
     }
 }

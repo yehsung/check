@@ -188,8 +188,18 @@ final class Run {
             guard email.exists else { return false }
             email.click(); pause(2)   // 칸을 누르면 맥이 입력 언어 표시(A · 한)를 잠깐 띄운다 — 그때 칸을 다시 찾으면 시험이 멈춘다(9차)
             app.typeText("qa@example.com")
-            app.typeKey(.tab, modifierFlags: []); app.typeText("wrong-password\r")
-            return reached("/auth/v1/token") && app.secureTextFields.firstMatch.waitForExistence(timeout: 3)
+            app.typeKey(.tab, modifierFlags: []); app.typeText("wrong-password"); pause(1.5)
+            // 맥의 암호 자동 채우기 상자가 떠 있으면 첫 Enter 가 앱에 안 올 수 있다 — 몇 번째에 들어가는지와 상자가 어떻게 되는지를 적는다.
+            let box = app.windows["SafariPlatformSupportAutoCompleteWindow"]
+            log("   자동 채우기 상자: \(box.exists)"); snap("로그인 Enter 전")
+            var entered = 0
+            for press in 1...3 {
+                app.typeKey(.return, modifierFlags: [])
+                let sent = reached("/auth/v1/token", 4)
+                log("   Enter \(press)번째 · 로그인 요청 \(sent) · 상자 \(box.exists)"); snap("로그인 Enter \(press)번째")
+                if sent { entered = press; break }
+            }
+            return entered > 0 && app.secureTextFields.firstMatch.waitForExistence(timeout: 3)
         }
         step("비밀번호를 다시 쳐서 로그인") {
             let password = app.secureTextFields.firstMatch
@@ -323,7 +333,7 @@ final class Run {
             let end = yut("look"); log("   누름 \(clicks) · 안 먹은 것 \(stuck) · \(end)")
             return number(end, "winner") == 0 && number(end, "out") == 4 && stuck == 0 && sees("이겼어요", 15)
         }
-        step("윷놀이 · 결과에서 처음으로") { yut("off"); yutButton("처음으로").click(); return yutButton("혼자 연습").waitForExistence(timeout: 10) || !sees("이겼어요", 2) }
+        step("윷놀이 · 결과에서 처음으로") { yut("off"); yutButton("처음으로").click(); return yutButton("컴퓨터와 1:1, 루비·전적 없이 연습").waitForExistence(timeout: 10) }
     }
     /// 앞 걸음이 안 됐어도(고침을 뺀 앱) 다음 걸음은 비움이 풀린 판에서 시작한다.
     func yutRecover() {

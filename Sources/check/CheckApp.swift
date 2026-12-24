@@ -202,6 +202,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         //   (왜 신호인지·왜 AppleScript 가 아닌지는 `GracefulTerminationSignal` 주석에 있다).
         //   로그아웃·시스템 종료의 SIGTERM 도 같은 길로 들어와 근무가 마무리된다.
         GracefulTerminationSignal.install()
+        /// 옮기기를 묻는 실행이면 그 답(참 = 옮기고 끝나는 중). 처음 켠 사람의 팝오버가 이 답을 기다린다.
+        var moveAnswer: Task<Bool, Never>?
         #if !CHECK_MAS
         // ★ 하나만 실행(v0.3.69) — 같은 앱이 이미 떠 있으면 여기서 멈춘다. 아래 배선(물러남 창 · 오버레이 · 단축키 · 로그인 항목 ·
         //   세션 활성화 …)을 **하나도** 하지 않고 판정만 실행에 옮긴다: 양보면 먼저 뜬 쪽 팝오버를 열어 달라 알리고 끝나며, 교체면
@@ -225,7 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startWatchingForAppStoreEdition()
         // DMG·임시 자리에서 켜졌으면 응용 프로그램 폴더로 옮기기를 묻는다(v0.3.69 — `MoveToApplications` 머리 주석). 남기로 정해진
         // 뒤 · 물러남이 아닐 때만 여기 온다. 묻는 것은 런루프 다음 바퀴다 — 모달이 아래 배선을 붙잡지 않게.
-        offerMoveToApplicationsIfNeeded()
+        moveAnswer = offerMoveToApplicationsIfNeeded()
         #endif
         // 오버레이 컨트롤러를 **먼저** 만든다. 바로 아래 실행 킥이 서버에 열려 있던 세션을 흡수해 곧장 근무중으로
         // 복구할 수 있는데, 그 순간 표시 전환과 리액션/찔림 싱크(store.onReactionTrigger / onPokesReceived)가
@@ -369,15 +371,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // '안 켜진 줄' 알았다. 앱스토어 판의 첫 실행 안내 창이 뜨는 실행은 그 창이 같은 말을 하니 건너뛴다(다음 실행도 묻지 않는다).
         let masFirstRunWindow = MacAppStoreOnboarding.shouldShowFirstRun(edition: store.macEdition, defaults: .standard)
         if masFirstRunWindow { FirstRunPopover.markShown(defaults: .standard) }
-        if FirstRunPopover.shouldOpen(defaults: .standard, hasSession: store.session != nil,
-                                      masFirstRunWindow: masFirstRunWindow) {
-            FirstRunPopover.markShown(defaults: .standard)
-            DispatchQueue.main.asyncAfter(deadline: .now() + FirstRunPopover.delay) { [weak self] in
-                guard let self, self.store.session == nil else { return }
-                self.store.showsFirstRunMenuBarHint = true
-                WindowTopAnchor.presentMenuPopover()
-            }
-        }
+        FirstRunPopover.schedule(after: moveAnswer, defaults: .standard, masFirstRunWindow: masFirstRunWindow,
+                                 hasSession: { [store] in store.session != nil },
+                                 open: { [store] in
+                                     store.showsFirstRunMenuBarHint = true
+                                     WindowTopAnchor.presentMenuPopover()
+                                 })
         // 케이크 아잉이 장식 원본(v0.3.66)을 시작 뒤 한가할 때 **메인 밖에서** 미리 굽는다. 처음 굽기는 무겁다(딸기 release ~78ms) —
         // 미리 안 구우면 케이크를 입은 사람의 첫 오버레이나, 케이크를 안 입은 사람이 울트라로 남의 케이크를 맞는 순간 메인이 그만큼 멎는다.
         // 조건 없이 누구에게나 한 번이다(`CakeAingFinish.prewarmDecorTemplates` 주석).
@@ -1130,12 +1129,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// DMG·임시 자리에서 돌면 옮기기를 묻는다. 테스트 프로세스는 묻지 않는다(모달이 스위트를 멈춘다).
-    private func offerMoveToApplicationsIfNeeded() {
-        guard !CheckPanelVisibility.isRunningTests else { return }
+    /// 묻는 실행이면 답을 돌려준다(참 = 옮기고 이 실행은 끝나는 중 · 거짓 = [나중에]이거나 옮기지 못함), 안 물으면 nil.
+    private func offerMoveToApplicationsIfNeeded() -> Task<Bool, Never>? {
+        guard !CheckPanelVisibility.isRunningTests else { return nil }
         let plan = MoveToApplications.currentPlan()
-        guard plan != .none else { return }
+        guard plan != .none else { return nil }
         let bundleURL = Bundle.main.bundleURL
-        Task { @MainActor in
+        return Task { @MainActor in
             await MoveToApplications.run(plan: plan, bundleURL: bundleURL, effects: .live)
         }
     }

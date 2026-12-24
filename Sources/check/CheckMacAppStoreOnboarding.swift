@@ -55,6 +55,27 @@ enum FirstRunPopover {
     static func markShown(defaults: UserDefaults) {
         defaults.set(true, forKey: shownKey)
     }
+
+    /// 열 때면 표시를 남기고 `delay` 뒤에 한 번 연다. 그사이 로그인됐으면 열지 않는다.
+    ///
+    /// 옮기기를 묻는 실행(`moveAnswer`)이면 그 창에 답한 **뒤에** 정한다 — "옮길까요?" 창과 팝오버가 겹치지 않게. [나중에]나 옮기기
+    /// 실패면 그때 열고, 옮겨서 끝나는 중이면 표시도 남기지 않는다(두 자리의 앱이 같은 설정을 쓴다 — 새 자리에서 켜진 앱이 연다).
+    @MainActor
+    static func schedule(after moveAnswer: Task<Bool, Never>?, defaults: UserDefaults, masFirstRunWindow: Bool,
+                         delay: TimeInterval = Self.delay, hasSession: @escaping @MainActor () -> Bool, open: @escaping @MainActor () -> Void) {
+        guard let moveAnswer else {
+            guard shouldOpen(defaults: defaults, hasSession: hasSession(), masFirstRunWindow: masFirstRunWindow) else { return }
+            markShown(defaults: defaults)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                if !hasSession() { open() }
+            }
+            return
+        }
+        Task { @MainActor in
+            if await moveAnswer.value { return }
+            schedule(after: nil, defaults: defaults, masFirstRunWindow: masFirstRunWindow, delay: delay, hasSession: hasSession, open: open)
+        }
+    }
 }
 
 /// 첫 실행 안내·다른 판 경고의 **순수 판정**(테스트가 두 판을 다 넣어 되묻는다).

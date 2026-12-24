@@ -3,7 +3,7 @@
 # 앱은 누구나 받는 공개 릴리스 그대로다. 앱의 서버 길을 셋으로 막고(가짜 서버 주소 · 프록시 · pf) 막힌 것을 확인한 뒤에만 켠다. 내려받기(GitHub)는 열어 둔다.
 set -uo pipefail
 MODE="$1"; UNTRUST=; [ "$MODE" = untrusted ] && { MODE=brew; UNTRUST=1; }; OLD="$2"; NEW="$3"; BUILD="$4"; HOST=xfnhfjvubetkdnfkfljg.supabase.co; APP=/Applications/aing-check.app; BUNDLE=kingcheck; REPO=yehsung/check
-case "$MODE" in oldapp-*) OLD="${MODE#oldapp-}"; MODE=oldapp;; esac   # 예: oldapp-0.3.71
+case "$MODE" in oldapp-*) OLD="${MODE#oldapp-}"; MODE=oldapp;; over-*) OLD="${MODE#over-}"; MODE=over;; esac   # 예: oldapp-0.3.71
 HERE="$(cd "$(dirname "$0")" && pwd)"; T="$RUNNER_TEMP/up"; mkdir -p "$T/old" "$OUT/shots"; : > "$OUT/result.txt"
 info() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null; }
 xcodebuild build-for-testing -project "$HERE/MacUpgrade.xcodeproj" -scheme UITests -destination 'platform=macOS' -derivedDataPath "$T/dd" > "$OUT/build.log" 2>&1 || { tail -n 40 "$OUT/build.log"; exit 1; }
@@ -39,7 +39,7 @@ curl -sS -m 5 -x http://127.0.0.1:444 "https://$HOST/through-proxy" | grep -q fa
 sudo automationmodetool enable-automationmode-without-authentication > "$OUT/perm.txt" 2>&1 || true
 defaults write com.apple.dock autohide -bool true; killall Dock 2>/dev/null
 defaults write "$BUNDLE" check.work.autoStartEnabled -bool false
-screencapture -v -k -V "$([ "$MODE" = oldapp ] && echo 1700 || echo 900)" "$OUT/screen.mov" > "$OUT/screencapture.log" 2>&1 < /dev/null & REC=$!
+screencapture -v -k -V "$(case "$MODE" in oldapp|over) echo 1700;; *) echo 900;; esac)" "$OUT/screen.mov" > "$OUT/screencapture.log" 2>&1 < /dev/null & REC=$!
 T0=$(date +%s); say() { echo "[$(( $(date +%s) - T0 ))초] $*" | tee -a "$OUT/story.txt"; }
 result() { echo "RESULT|$*" | tee -a "$OUT/result.txt" "$OUT/story.txt"; }
 
@@ -310,6 +310,26 @@ if [ "$MODE" = oldapp ]; then
     fi
   done
   qa gate_off > /dev/null
+fi
+
+# ── 사람이 하는 길: 받은 dmg 를 열고 Finder 로 끌어다 놓아 옛 앱을 덮기(over) ── 깐 방법(dmg · brew) × 옛 앱(켜 둔 채 · 끈 뒤)
+if [ "$MODE" = over ]; then
+  qa gate_on > /dev/null; f="$T/latest.dmg"; curl -fsSL --retry 3 -o "$f" "https://github.com/$REPO/releases/latest/download/aing-check.dmg" || exit 1
+  xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$f"
+  mark() { xattr -p com.apple.quarantine "$1" 2>/dev/null | cut -d';' -f1,3 || true; }
+  for way in dmg brew; do for st in on off; do
+    [ -z "$(pid)" ] || kill -KILL "$(pid)"; sleep 1; new_mac > "$OUT/over-$way-$st.txt" 2>&1 < /dev/null; for _ in 1 2 3 4 5 6; do security delete-generic-password -s "$BUNDLE" > /dev/null 2>&1 || break; done
+    defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false
+    if [ "$way" = brew ]; then name="홈브루로 깐 $OLD"; brew_at "$OLD" >> "$OUT/over-$way-$st.txt" 2>&1 < /dev/null; else name="설치 파일로 깐 $OLD"; from_dmg "$OLD" "https://github.com/$REPO/releases/download/v$OLD/aing-check.dmg" plain; fi
+    name="$name · $([ $st = on ] && echo 켜 둔 채 || echo 끈 뒤)"; say "━━ $name: $(ver)"; case "$(ver)" in "$OLD("*) ;; *) result "$name|깔기 안 됨"; continue;; esac
+    open -a "$APP" & sleep 4; act "gatekeeper;oldlogin" || { result "$name|로그인 안 됨"; continue; }
+    if [ $st = off ]; then act "quit" || true; gone 15 || { result "$name|앱 끄기 안 됨 — 견줄 수 없음"; kill -KILL "$(pid)"; continue; }; fi
+    P0="$(pid)"; open "$f"; sleep 9; act "dragapp;dialog"; grep -aE '^PLAY.*(FINDER|끌어다)' "$OUT/act$N.log" | sed -E 's/^PLAY [0-9.]+ *//' | while IFS= read -r l; do result "$name|$l"; done
+    result "$name|끌어다 놓은 뒤|$(ver)|서명 $(codesign --verify --deep --strict "$APP" 2>/dev/null && echo 맞음 || echo 틀림)|표시 $(mark "$APP")|앱 pid ${P0:-없음} → $(pid)"
+    for v in /Volumes/aing-check*; do [ -d "$v" ] && hdiutil detach "$v" > /dev/null 2>&1; done
+    open "$APP"; act "gatekeeper;see 근무 시작;look $name 새로 연 뒤" && l=남음 || l="첫 화면 안 보임"; result "$name|새로 연 뒤|$(ver)|앱 pid $(pid)|로그인 $l|켜진 자리 $(ps -ax -o comm= | grep 'aing-check.app/Contents/MacOS' | sed 's#^/private/var/folders/.*AppTranslocation/[^/]*#임시 자리#' | paste -sd, -)"
+    if [ $st = on ] && [ "$l" != 남음 ]; then act "quit" || true; gone 15 || { result "$name|앱 종료 단추로 안 꺼짐"; kill -KILL "$(pid)"; }; open "$APP"; act "gatekeeper;see 근무 시작;look $name 껐다 연 뒤" && l=남음 || l="첫 화면 안 보임"; result "$name|껐다 연 뒤|$(ver)|로그인 $l"; fi
+  done; done; qa gate_off > /dev/null
 fi
 
 # ── 9. 로그인 칸을 여러 방법으로(login) ── 출시된 앱과 빈 앱. 한 번에 하나씩만 바꾼다. 경우마다 앱을 새로 켠다

@@ -279,9 +279,12 @@ if [ "$MODE" = cask ]; then
   tty cask-fresh "brew install yehsung/check/aing-check"; result "새 설치|rc $(cat rc)|$(ver)|켜진 앱 $([ -n "$(pid)" ] && echo 있음 || echo 없음)|$(shown "$OUT/cask-fresh.txt")"
   for was in on off; do
     { new_mac; git -C "$LT" reset -q --hard "$FIRST"; brew tap yehsung/check "$LT"; HOMEBREW_NO_AUTO_UPDATE=1 brew install yehsung/check/aing-check; } >> "$OUT/cask.txt" 2>&1 < /dev/null
-    [ -z "$(pid)" ] || kill -KILL "$(pid)"; sleep 2; [ "$was" = off ] || { open -a "$APP" & sleep 3; act "gatekeeper;login" || result "올리기 전 준비|안 됨"; }
+    [ -z "$(pid)" ] || kill -KILL "$(pid)"; sleep 2; defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false
+    open -a "$APP" & sleep 3; act "gatekeeper;oldlogin;see 근무 시작;look 올리기 전($was)" && result "올리기 전 로그인($was)|됨|$(ver)" || result "올리기 전 로그인($was)|안 됨"
+    [ "$was" = on ] || { act "quit" || result "앱 종료 단추|안 됨"; gone 15 || kill -KILL "$(pid)"; }
     P0="$(pid)"; next "$NEW.1"; tty "cask-up-$was" "brew update && brew upgrade --cask yehsung/check/aing-check"
-    result "올리기 전 앱 $([ $was = on ] && echo 켜짐 || echo 꺼짐)|rc $(cat rc)|적힌 판 $(brew list --cask --versions aing-check 2>/dev/null)|pid ${P0:-없음} → $(pid)|$(shown "$OUT/cask-up-$was.txt")"; [ "$was" = off ] || act "gatekeeper;look 올라간 뒤"
+    result "올리기 전 앱 $([ $was = on ] && echo 켜짐 || echo 꺼짐)|rc $(cat rc)|적힌 판 $(brew list --cask --versions aing-check 2>/dev/null)|pid ${P0:-없음} → $(pid)|$(shown "$OUT/cask-up-$was.txt")"; [ "$was" = on ] || { open -a "$APP" & sleep 4; }
+    act "gatekeeper;see 근무 시작;look 올라간 뒤($was)" && stay=남음 || stay="안 보임"; result "올린 뒤 로그인($was)|$stay|$(ver)|로그인 걸음은 하지 않음"
   done
 fi
 

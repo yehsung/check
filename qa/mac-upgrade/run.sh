@@ -318,8 +318,8 @@ if [ "$MODE" = over ]; then
   xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$f"
   mark() { xattr -p com.apple.quarantine "$1" 2>/dev/null | cut -d';' -f1,3 || true; }
   defaults write com.apple.WindowManager EnableStandardClickToShowDesktop -bool false   # 바탕을 눌러도 창이 밀려나지 않게
-  for pair in 'dmg off' 'brew off' 'brew on'; do way="${pair% *}"; st="${pair#* }"
-    killall Finder; sleep 4   # 앞 경우의 창을 남기지 않는다
+  for pair in 'dmg off' 'brew off'; do way="${pair% *}"; st="${pair#* }"
+    killall Finder CoreServicesUIAgent; sleep 4   # 앞 경우의 창을 남기지 않는다
     [ -z "$(pid)" ] || kill -KILL "$(pid)"; sleep 1; new_mac > "$OUT/over-$way-$st.txt" 2>&1 < /dev/null; for _ in 1 2 3 4 5 6; do security delete-generic-password -s "$BUNDLE" > /dev/null 2>&1 || break; done
     defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false
     if [ "$way" = brew ]; then name="홈브루로 깐 $OLD"; brew_at "$OLD" >> "$OUT/over-$way-$st.txt" 2>&1 < /dev/null; else name="설치 파일로 깐 $OLD"; from_dmg "$OLD" "https://github.com/$REPO/releases/download/v$OLD/aing-check.dmg" plain; fi

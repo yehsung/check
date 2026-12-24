@@ -283,14 +283,14 @@ final class Run {
             } while Date() < end
             snap("[\(words[0])] 없음"); log("창에 없음 [\(words.joined(separator: "|"))]")
         case "gatekeeper":   // '인터넷에서 받은 앱' 확인 창이 뜨면 사람처럼 연다. 안 떠도 정상이다.
-            let agent = XCUIApplication(bundleIdentifier: "com.apple.coreservices.uiagent"), end = Date().addingTimeInterval(12)
+            let agent = XCUIApplication(bundleIdentifier: "com.apple.coreservices.uiagent"), begin = Date(), end = begin.addingTimeInterval(14)
             repeat {
                 if agent.state != .notRunning, let b = ["Open", "열기"].map({ agent.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", $0, $0)).firstMatch }).first(where: \.exists) {
                     snap("맥이 묻는 창"); log("맥이 묻는 창: " + agent.staticTexts.allElementsBoundByIndex.prefix(4).map { ($0.value as? String) ?? $0.label }.joined(separator: " / "))
                     b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click(); pause(4); snap("창을 누른 뒤"); return
                 }
                 pause(0.5)
-            } while Date() < end && !app.statusItems.firstMatch.exists
+            } while Date() < end && (Date().timeIntervalSince(begin) < 8 || !app.statusItems.firstMatch.exists)   // 창이 떠 있는 동안 앱에 물으면 답이 없어 멈춘다
             log("맥이 묻는 창 없음")
         case "close": app.typeKey(.escape, modifierFlags: []); pause(0.5)
         case "quit": step("앱 종료 단추 \(rest)") { open(); guard power.exists else { return false }; power.click(); return app.wait(for: .notRunning, timeout: 15) }

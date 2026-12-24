@@ -35,7 +35,27 @@ func write(_ d: [String: Any]) {
     static var windows = ""
     static func watchWindows() {   // 창 · 글쇠를 받는 창이 바뀔 때마다 적는다
         let now = NSApp.windows.filter(\.isVisible).map { "\(type(of: $0))\($0.isKeyWindow ? "*" : "")[\($0.childWindows?.count ?? 0)]" }.joined(separator: " ")
-        if now != windows { windows = now; write(["창": now]) }
+        if now != windows {
+            windows = now; write(["창": now, "앱의 글쇠 창": NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "없음", "앞에 있는 앱": NSWorkspace.shared.frontmostApplication?.localizedName ?? "없음"])
+            if let box, !told { told = true; write(["상자": sequence(first: type(of: box) as AnyClass, next: { class_getSuperclass($0) }).map { NSStringFromClass($0) }.joined(separator: " < "), "누름만 받는 판": box.styleMask.contains(.nonactivatingPanel), "글쇠를 받을 수 있음": box.canBecomeKey, "켜진 창": box.isKeyWindow]) }
+        }
+        if box == nil { back = false } else if fix == "live", !back { back = true; take("makekey") }   // 상자가 뜰 때마다 한 번만 되찾는다
+        let step = store.string(forKey: "step") ?? ""; if step != last { last = step; take(step) }
+    }
+    static var told = false, back = false, last = ""
+    static var panel: NSWindow? { NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)).hasPrefix("MenuBarExtraWindow") } }
+    static var box: NSWindow? { panel?.childWindows?.first { $0.isVisible && String(describing: type(of: $0)) == "SPRoundedWindow" } }
+    /// 글쇠를 앱 창으로 되찾는 길: makekey(글쇠 창만) · order(앱을 켜고 앞으로) · focus(칸을 놓았다 다시 잡기) · hide(상자를 내린다 — 마지막 수단)
+    static func take(_ how: String) {
+        guard let panel, !how.isEmpty else { return }
+        switch how {
+        case "makekey": panel.makeKey()
+        case "order": NSApp.activate(ignoringOtherApps: true); panel.makeKeyAndOrderFront(nil)
+        case "focus": let r = (panel.firstResponder as? NSText)?.delegate as? NSView; panel.makeFirstResponder(nil); panel.makeFirstResponder(r)
+        case "hide": if let box { panel.removeChildWindow(box); box.orderOut(nil); panel.makeKey() }
+        default: return
+        }
+        write(["되찾기": how, "상자": box != nil, "창": panel.isKeyWindow])
     }
 }
 extension NSApplication {
@@ -61,7 +81,7 @@ struct Fields: View {
 }
 struct Root: View {
     @State private var fix = Keys.fix
-    let tick = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
+    let tick = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
     var body: some View { Fields(fix: fix).id(fix).onReceive(tick) { _ in Keys.watchWindows(); if fix != Keys.fix { fix = Keys.fix } } }
 }
 @main struct MenuApp: App {

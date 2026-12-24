@@ -305,16 +305,16 @@ I
   osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' > /dev/null 2>&1
   told() { grep -aE '^PLAY.*(SIGNIN|SIGNUP|FIX)' "$OUT/act$N.log" | sed -E 's/^PLAY [0-9.]+ *//' | while IFS= read -r l; do result "$1|$l"; done; }
   E="$BASE"; K="${BASE/by=enter/by=key}"; M="${BASE/go=tab/go=mouse}"; X="${BASE/esc=0/esc=1}"; B="${BASE/by=enter/by=button}"; D="$BASE,down=1"
-  told() { grep -aE '^PLAY.*(SIGNIN|SIGNUP|FIX|BOXED)' "$OUT/act$N.log" | sed -E 's/^PLAY [0-9.]+ *//' | while IFS= read -r l; do result "$1|$l"; done; }
+  told() { grep -aE '^PLAY.*(SIGNIN|SIGNUP|FIX|BOXED|LADDER)' "$OUT/act$N.log" | sed -E 's/^PLAY [0-9.]+ *//' | while IFS= read -r l; do result "$1|$l"; done; }
   # 상자는 맥 한 대에서 맨 처음 한 번만 뜬다 — 그 한 번을 무엇에 쓰는지가 VAR 다. first-<고침> = 빈 앱이 맨 먼저
   FIX="${VAR#first-}"; 
   if [ "$VAR" = app ]; then   # 출시된 앱이 맨 먼저: 이어서 다섯 가지, 그다음 가입 화면
     BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4; act "gatekeeper;boxed 출시 앱;signup" || true; told "출시 앱 맨 처음"
   elif [ "$VAR" = signup ]; then
     BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4; act "gatekeeper;signup" || true; told "출시 앱 가입이 맨 처음"
-  else BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; open Bare.app; sleep 4; act "boxed $FIX" || true; told "빈 앱 맨 처음"; fi
+  else BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; open Bare.app; sleep 4; case "$FIX" in steps) S=none,makekey,order,focus,hide;; *) S=none,none,down;; esac; act "ladder $S" || true; told "빈 앱 맨 처음"; fi
   pkill -x Bare
-  grep -aE '"key"|"from"|"창"|"글자 수"' "$LOG" | cut -c1-400 > "$OUT/bare-keys.txt"
+  grep -aE '"key"|"from"|"창"|"글자 수"|"상자"' "$LOG" | cut -c1-400 > "$OUT/bare-keys.txt"
   pkill -x Bare; BUNDLE="$REAL_BUNDLE"; kill "$KEYS"
 fi
 

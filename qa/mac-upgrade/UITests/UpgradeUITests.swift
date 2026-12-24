@@ -207,6 +207,20 @@ final class Run {
                 let up = box.exists; before(); pause(1); snap("\(what) 앞"); let n = count("/auth/v1/token"), mid = box.exists; app.typeKey(.return, modifierFlags: []); let ok = reached("/auth/v1/token", after: n, 3)
                 snap("\(what) 뒤"); log("BOXED|\(rest)|\(what)|보냄 \(ok) \(count("/auth/v1/token") - n)번|상자 \(up) → \(mid) → \(box.exists)")
             }
+        case "ladder":   // 상자 하나를 띄운 채: 그냥 ↩ → 글쇠를 되찾는 길을 하나씩 → 매번 한 글자 · ↩ 를 앱이 받는가. 짧은 암호라 상자가 다 친 뒤에 뜬다
+            let secret = app.secureTextFields.firstMatch, box = app.windows["SafariPlatformSupportAutoCompleteWindow"], email = app.textFields.firstMatch
+            for _ in 0..<4 where !secret.waitForExistence(timeout: 4) { app.statusItems.firstMatch.click(); pause(1.5) }
+            guard secret.exists else { log("LADDER|칸 없음"); snap("칸 없음"); return }
+            email.click(); pause(2); app.typeText("qa@example.com"); app.typeKey(.tab, modifierFlags: []); app.typeText("pw12"); pause(2)
+            for how in rest.split(separator: ",").map(String.init) {
+                let up = box.exists
+                if how == "down" { app.typeKey(.downArrow, modifierFlags: []) } else if how != "none" {
+                    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults"); p.arguments = ["write", "com.aingcheck.qa.bare", "step", how]; try? p.run(); p.waitUntilExit()
+                }
+                pause(1); snap("\(how) 앞"); let mid = box.exists, n = count("/auth/v1/token"), c = count("글자 수")
+                app.typeText("x"); pause(0.7); let typed = count("글자 수") - c; app.typeKey(.return, modifierFlags: []); let ok = reached("/auth/v1/token", after: n, 3)
+                snap("\(how) 뒤"); log("LADDER|\(how)|글자 \(typed)개 들어옴|보냄 \(ok) \(count("/auth/v1/token") - n)번|상자 \(up) → \(mid) → \(box.exists)")
+            }
         case "fix":   // 켜 둔 빈 앱의 화면을 바꾼다
             let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults"); p.arguments = ["write", "com.aingcheck.qa.bare", "fix", rest]; try? p.run(); p.waitUntilExit(); pause(1.5); log("FIX \(rest)")
         case "signup":   // 가입 화면: 비밀번호 칸에서 ↩ 를 눌러 글이 나오는가, 안 나오면 단추로는 나오는가

@@ -9,7 +9,10 @@ func write(_ d: [String: Any]) {
     guard let h = FileHandle(forWritingAtPath: path), let j = try? JSONSerialization.data(withJSONObject: d, options: [.withoutEscapingSlashes, .sortedKeys]) else { return }
     h.seekToEndOfFile(); h.write(j + Data("\n".utf8))
 }
-@MainActor func send(_ from: String) { Keys.sent += 1; write(["path": "/auth/v1/token", "from": from]) }
+@MainActor func send(_ from: String) {   // 빈 칸이거나 도는 중이면 안 보낸다. 답은 1.5초 뒤에 온 것으로 친다
+    guard Keys.length > 0, !Keys.busy else { return write(["안 보냄": from]) }
+    Keys.sent += 1; Keys.busy = true; write(["path": "/auth/v1/token", "from": from]); DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { Keys.busy = false }
+}
 @MainActor enum Keys {
     static var sent = 0, picking = false, late: Any?, done: TimeInterval = -1
     static var fix: String { store.string(forKey: "fix") ?? "none" }
@@ -31,22 +34,27 @@ func write(_ d: [String: Any]) {
         done = e.timestamp; let before = sent
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if sent == before { send(who) } }
     }
-    static var windows = "", held = false, came = Date.distantPast, typing = false
-    /// ↩ 가 눌려 있는지 기계에 바로 묻고 적는다(읽기만). poll 갈래는 그 값으로도 보내기를 부른다(같은 누름은 한 번만).
+    static var windows = "", held = false, came = Date.distantPast, typing = false, length = 0, busy = false
+    /// 창에 딸린 창 가운데 켜진 것(공개된 값만 본다).
+    static var drop: NSWindow? { panel?.childWindows?.first { $0.isVisible && $0.isKeyWindow } }
+    /// ↩ 와 숫자판 ↩ 두 글쇠가 눌려 있는지만 기계에 묻는다(읽기만). 비밀번호 칸을 쓰고 이 창이 켜져 있을 때만 묻는다.
     static func watchReturn() {
-        let down = CGEventSource.keyState(.hidSystemState, key: 36)
-        if box != nil, CGEventSource.keyState(.hidSystemState, key: 125) || CGEventSource.keyState(.hidSystemState, key: 126) { picking = true }
-        if down, !held, fix == "poll", typing, !picking, panel?.isKeyWindow == true {
-            let at = Date(), before = sent
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if came < at.addingTimeInterval(-0.1), sent == before, !picking { send("poll") } }
+        guard typing, let panel, panel.isKeyWindow else { held = false; return }
+        let down = [36, 76].contains { CGEventSource.keyState(.hidSystemState, key: $0) }
+        guard down != held else { return }
+        held = down; write(["key": down ? "↩ 눌림" : "↩ 뗌", "상자": drop != nil, "허락": CGPreflightListenEventAccess()])
+        guard down, fix == "poll", length > 0, !busy else { return }
+        let at = Date(), had = drop, before = length
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard came < at.addingTimeInterval(-0.1), typing, panel.isKeyWindow, length == before, had == nil || drop === had else { return write(["poll": "안 보냄"]) }
+            send("poll")
         }
-        if down != held { held = down; write(["key": down ? "↩ 눌림" : "↩ 뗌", "상자": box != nil, "창": panel?.isKeyWindow ?? false, "앱의 글쇠 창": NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "없음"]) }
     }
     static func watchWindows() {   // 창 · 글쇠를 받는 창이 바뀔 때마다 적는다
         let now = NSApp.windows.filter(\.isVisible).map { "\(type(of: $0))\($0.isKeyWindow ? "*" : "")[\($0.childWindows?.count ?? 0)]" }.joined(separator: " ")
         if now != windows {
             windows = now; write(["창": now, "앱의 글쇠 창": NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "없음", "앞에 있는 앱": NSWorkspace.shared.frontmostApplication?.localizedName ?? "없음"])
-            if let box, !told { told = true; write(["상자": sequence(first: type(of: box) as AnyClass, next: { class_getSuperclass($0) }).map { NSStringFromClass($0) }.joined(separator: " < "), "누름만 받는 판": box.styleMask.contains(.nonactivatingPanel), "글쇠를 받을 수 있음": box.canBecomeKey, "켜진 창": box.isKeyWindow]) }
+            if let box, !told { told = true; write(["상자": sequence(first: type(of: box) as AnyClass, next: { class_getSuperclass($0) }).map { NSStringFromClass($0) }.joined(separator: " < "), "누름만 받는 판": box.styleMask.contains(.nonactivatingPanel), "글쇠를 받을 수 있음": box.canBecomeKey, "켜진 창": box.isKeyWindow, "딸린 창": (panel?.childWindows ?? []).map { "\(type(of: $0))\($0.isKeyWindow)" }.joined(separator: " ")]) }
         }
         if box == nil { back = false } else if fix == "live", !back { back = true; take("makekey") }   // 상자가 뜰 때마다 한 번만 되찾는다
         let step = store.string(forKey: "step") ?? ""; if step != last { last = step; take(step) }
@@ -87,7 +95,7 @@ struct Fields: View {
             if fix == "default" || fix == "all" { Button("로그인") { send("button") }.keyboardShortcut(.defaultAction) } else { Button("로그인") { send("button") } }
         }.textFieldStyle(.plain).padding(20).frame(width: 300)
             .onChange(of: focus) { _, new in Keys.typing = new == 2 }
-            .onChange(of: password) { _, new in write(["글자 수": new.count]); Keys.relisten() }
+            .onChange(of: password) { _, new in Keys.length = new.count; write(["글자 수": new.count]); Keys.relisten() }
     }
 }
 struct Root: View {

@@ -312,9 +312,9 @@ I
     BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; printf wrong-password | pbcopy; open -a "$APP"; sleep 4; act "gatekeeper;ladder $([ "$VAR" = app2 ] && echo instant || echo paste),key,$([ "$VAR" = app2 ] && echo key,button || echo esc)" || true; told "출시 앱 맨 처음"
   elif [ "$VAR" = signup ]; then
     BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4; act "gatekeeper;signup" || true; told "출시 앱 가입이 맨 처음"
-  else BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; open Bare.app; sleep 4; S=key,listen,makekey,focus,order,hide,esc; case "$VAR" in fast-*) printf wrong-password | pbcopy; S="instant,key,down";; esac; act "ladder $S" || true; told "빈 앱 맨 처음"; fi
+  else BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; open Bare.app; sleep 4; S=key,listen,makekey,focus,order,hide,esc; printf wrong-password | pbcopy; case "$VAR" in fast-*) S=instant,key,pad,hold,double,away;; slow-*) S=slow,key,double,empty;; pick-*) S=blank,key,down;; esac; act "ladder $S" || true; told "빈 앱 맨 처음"; fi
   pkill -x Bare
-  grep -aE '"key"|"from"|"창"|"글자 수"|"상자"' "$LOG" | cut -c1-400 > "$OUT/bare-keys.txt"
+  grep -aE '"key"|"from"|"창"|"글자 수"|"상자"|안 보냄' "$LOG" | cut -c1-400 > "$OUT/bare-keys.txt"
   pkill -x Bare; BUNDLE="$REAL_BUNDLE"; kill "$KEYS"
 fi
 

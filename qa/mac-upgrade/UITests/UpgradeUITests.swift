@@ -212,7 +212,7 @@ final class Run {
             for _ in 0..<4 where !secret.waitForExistence(timeout: 4) { app.statusItems.firstMatch.click(); pause(1.5) }
             guard secret.exists else { log("LADDER|칸 없음"); snap("칸 없음"); return }
             func length() -> Int { ((secret.value as? String) ?? "").count }
-            email.click(); pause(2); app.typeText("qa@example.com"); let typed = ["paste": "48,c9", "instant": "48,c9,36"]; real(typed[String(rest.prefix { $0 != "," })] ?? "48,18,19,20"); pause(2); log("LADDER|다 친 뒤|상자 \(box.exists)|글자 \(length())개|요청 \(count("/auth/v1/token"))개")
+            email.click(); pause(2); app.typeText("qa@example.com"); let typed = ["paste": "48,c9", "instant": "48,c9,36", "slow": "48,w,18,w,19,w,20,w", "blank": "48,w"], first = String(rest.prefix { $0 != "," }); real(typed[first] ?? "48,18,19,20"); pause(first == "slow" ? 8 : 3); log("LADDER|다 친 뒤|상자 \(box.exists)|글자 \(length())개|요청 \(count("/auth/v1/token"))개")
             for how in rest.split(separator: ",").map(String.init) where typed[how] == nil {
                 let up = box.exists, n = count("/auth/v1/token"); snap("\(how) 앞")
                 switch how {
@@ -222,6 +222,11 @@ final class Run {
                 case "button": let b = app.buttons.matching(NSPredicate(format: "label == '로그인' OR title == '로그인'")).firstMatch.frame; real("m\(Int(b.midX))x\(Int(b.midY))")
                 case "esc": real("53"); real("36")
                 case "down": real("125,36")   // 아래 화살표 뒤 ↩
+                case "pad": real("76")
+                case "hold": real("h36")
+                case "double": real("36,36")
+                case "empty": real("c0,51,w,36"); pause(1.5)
+                case "away": real("m300x500,w,36"); pause(1.5)   // 바탕을 눌러 창을 떠난 뒤 ↩
                 default: log("SET \(UUID().uuidString.prefix(8)) \(how)"); pause(1.5); real("36")
                 }
                 let ok = reached("/auth/v1/token", after: n, 3); pause(1); snap("\(how) 뒤")

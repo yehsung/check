@@ -18,9 +18,10 @@ jobs:
       matrix:
         include:
           - { mode: login-fast-poll, os: macos-15 }
-          - { mode: login-first-none, os: macos-15 }
-          - { mode: login-app, os: macos-15 }
+          - { mode: login-pick-poll, os: macos-15 }
           - { mode: login-fast-poll, os: macos-26 }
+          - { mode: login-app, os: macos-15 }
+          - { mode: login-slow-poll, os: macos-15 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:

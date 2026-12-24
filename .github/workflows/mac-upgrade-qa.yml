@@ -17,19 +17,17 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { mode: login-cmd-none, os: macos-15, n: 1 }
+          - { mode: login-key-own, os: macos-15, n: 1 }
+          - { mode: login-key-own, os: macos-26, n: 1 }
           - { mode: login-app, os: macos-15, n: 1 }
-          - { mode: login-app3, os: macos-15, n: 1 }
           - { mode: login-app, os: macos-26, n: 1 }
-          - { mode: login-app3, os: macos-26, n: 1 }
-          - { mode: login-app2, os: macos-15, n: 1 }
-          - { mode: login-app2, os: macos-26, n: 1 }
-          - { mode: login-app, os: macos-15, n: 2 }
-          - { mode: login-app3, os: macos-15, n: 2 }
-          - { mode: login-app, os: macos-26, n: 2 }
+          - { mode: login-cmd-none, os: macos-15, n: 1 }
           - { mode: login-app3, os: macos-26, n: 2 }
-          - { mode: login-app2, os: macos-15, n: 2 }
-          - { mode: login-app2, os: macos-26, n: 2 }
+          - { mode: login-key-own, os: macos-15, n: 2 }
+          - { mode: login-key-own, os: macos-26, n: 2 }
+          - { mode: login-app, os: macos-15, n: 2 }
+          - { mode: login-app, os: macos-26, n: 2 }
+          - { mode: login-pick-own, os: macos-15, n: 1 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:

@@ -9,6 +9,13 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; T="$RUNNER_TEMP/up"; mkdir -p "$T/old" "$
 info() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null; }
 xcodebuild build-for-testing -project "$HERE/MacUpgrade.xcodeproj" -scheme UITests -destination 'platform=macOS' -derivedDataPath "$T/dd" > "$OUT/build.log" 2>&1 || { tail -n 40 "$OUT/build.log"; exit 1; }
 cd "$T"
+unseal() {   # 앱을 먼저 끄고, 다 꺼진 것을 본 뒤에만 막은 것을 푼다. 안 꺼지면 막은 채로 둔다
+  local n left=1; for n in 1 2 3 4 5; do pkill -9 -x check; pkill -9 -f 'aing-check.app/Contents/MacOS/'; sleep 1; pgrep -x check > /dev/null || pgrep -f 'aing-check.app/Contents/MacOS/' > /dev/null || { left=; break; }; done
+  [ -z "$left" ] || { echo "::error::앱이 안 꺼져 막은 채로 둔다"; return; }
+  for service in $(networksetup -listallnetworkservices | tail -n +2 | grep -v '^\*' | tr ' ' '~'); do sudo networksetup -setsecurewebproxystate "${service//\~/ }" off; sudo networksetup -setwebproxystate "${service//\~/ }" off; done
+  sudo pfctl -q -d 2>/dev/null
+}
+trap unseal EXIT
 
 # ── 바깥 길 막기 ──
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout key.pem -out cert.pem -subj "/CN=$HOST" -addext "subjectAltName=DNS:$HOST" -addext "extendedKeyUsage=serverAuth" 2>/dev/null || exit 1
@@ -384,7 +391,7 @@ rows = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8") if l.strip()]
 print("앱이 낸 요청 중 가짜 서버가 받은 것", sum(1 for r in rows if "path" in r and not r["path"].startswith("/qa/")), "· 프록시가 돌려보낸 다른 주소", dict(collections.Counter(r["refused"] for r in rows if "refused" in r)))
 P
 wait "$REC"
-for service in $(networksetup -listallnetworkservices | tail -n +2 | grep -v '^\*' | tr ' ' '~'); do sudo networksetup -setsecurewebproxystate "${service//\~/ }" off; sudo networksetup -setwebproxystate "${service//\~/ }" off; done; sudo pfctl -q -d 2>/dev/null
+unseal; trap - EXIT
 mkdir -p "$OUT/crash"; cp ~/Library/Logs/DiagnosticReports/*.ips "$OUT/crash/" 2>/dev/null
 # 앱 안의 열쇠나 머리말이 결과에 섞였으면 그 파일을 뺀다
 grep -rlaE 'eyJ[A-Za-z0-9_-]{16}|sb_(publishable|secret)_|[Aa]pikey[=:]|Bearer ' "$OUT" --exclude=screen.mov 2>/dev/null | while read -r f; do echo "::error::열쇠 꼴 글자가 있어 뺌: $(basename "$f")"; mv "$f" "$T/old/"; done

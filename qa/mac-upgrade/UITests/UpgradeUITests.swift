@@ -241,8 +241,13 @@ final class Run {
         case "dragapp":   // Finder 창에서 앱 아이콘을 응용 프로그램 폴더로 진짜로 끌어다 놓는다. 자리는 이름표 글로 찾는다(아이콘 128pt 는 이름표 위)
             let menu = XCUIApplication(bundleIdentifier: "com.apple.finder").menuBars.firstMatch.coordinate(withNormalizedOffset: .zero), end = Date().addingTimeInterval(20)
             func spot(_ f: CGRect) -> XCUICoordinate { let at = menu.screenPoint; return menu.withOffset(CGVector(dx: f.midX - at.x, dy: f.minY - 70 - at.y)) }
+            var cleared = false
             repeat {
                 let lines = ScreenText.read()
+                // 앱 메뉴 창이 놓을 자리를 가렸다 — 사람처럼 Finder 창의 빈 곳을 한 번 눌러 닫는다
+                if !cleared, ScreenText.find("Applications", in: lines) == nil, let icon = lines.first(where: { ScreenText.find("aing-check", in: [$0]) != nil && $0.frame.midY > 200 && $0.frame.maxX < 450 })?.frame {
+                    let at = menu.screenPoint; cleared = true; snap("메뉴 창이 가림"); menu.withOffset(CGVector(dx: icon.minX - 60 - at.x, dy: icon.midY - at.y)).click(); log("Finder 창의 빈 곳을 눌러 메뉴 창을 닫음"); pause(2); continue
+                }
                 if let to = lines.filter({ ScreenText.find("Applications", in: [$0]) != nil }).max(by: { $0.frame.midY < $1.frame.midY })?.frame,
                    let from = lines.first(where: { ScreenText.find("aing-check", in: [$0]) != nil && abs($0.frame.midY - to.midY) < 14 && $0.frame.maxX < to.minX })?.frame {
                     snap("끌기 전"); spot(from).click(forDuration: 0.8, thenDragTo: spot(to), withVelocity: .slow, thenHoldForDuration: 1); pause(2); snap("끈 뒤"); log("Finder 로 끌어다 놓음"); pause(5); return

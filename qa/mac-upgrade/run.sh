@@ -51,7 +51,7 @@ ver() { [ -d "$APP" ] && echo "$(info "$APP" CFBundleShortVersionString)($(info 
 N=0
 act() {   # 사람처럼 누르기 한 묶음. 한 걸음이라도 안 되면 1
   N=$((N + 1)); local r="$OUT/r$N.xcresult" rc
-  TEST_RUNNER_UP_BOOT="${BOOT:-}" TEST_RUNNER_UP_APP="${BOOT_APP:-$APP}" TEST_RUNNER_UP_BUNDLE="$BUNDLE" TEST_RUNNER_UP_SERVER_LOG="$LOG" TEST_RUNNER_UP_ACTIONS="$1" xcodebuild test-without-building -project "$HERE/MacUpgrade.xcodeproj" -scheme UITests \
+  TEST_RUNNER_UP_BOOT="${BOOT:-}" TEST_RUNNER_UP_APP="${BOOT_APP:-$APP}" TEST_RUNNER_UP_BUNDLE="$BUNDLE" TEST_RUNNER_UP_SERVER_LOG="$LOG" TEST_RUNNER_UP_ACTIONS="$1" perl -e 'alarm shift; exec @ARGV' 480 xcodebuild test-without-building -project "$HERE/MacUpgrade.xcodeproj" -scheme UITests \
     -destination 'platform=macOS' -derivedDataPath "$T/dd" -resultBundlePath "$r" > "$OUT/act$N.log" 2>&1; rc=$?
   grep -a '^PLAY' "$OUT/act$N.log" | sed "s/^/  $N /" | tee -a "$OUT/story.txt"
   xcrun xcresulttool export attachments --path "$r" --output-path "$OUT/shots/$N" > /dev/null 2>&1; mv "$r" "$T/old/"; return $rc
@@ -327,8 +327,8 @@ if [ "$MODE" = over ]; then
     P0="$(pid)"; open "$f"; sleep 9; act "dragapp;dialog"; grep -aE '^PLAY.*(FINDER|끌어다)' "$OUT/act$N.log" | sed -E 's/^PLAY [0-9.]+ *//' | while IFS= read -r l; do result "$name|$l"; done
     result "$name|끌어다 놓은 뒤|$(ver)|서명 $(codesign --verify --deep --strict "$APP" 2>/dev/null && echo 맞음 || echo 틀림)|표시 $(mark "$APP")|앱 pid ${P0:-없음} → $(pid)"
     for v in /Volumes/aing-check*; do [ -d "$v" ] && hdiutil detach "$v" > /dev/null 2>&1; done
-    open "$APP"; act "gatekeeper;see 근무 시작;look $name 새로 연 뒤" && l=남음 || l="첫 화면 안 보임"; result "$name|새로 연 뒤|$(ver)|앱 pid $(pid)|로그인 $l|켜진 자리 $(ps -ax -o comm= | grep 'aing-check.app/Contents/MacOS' | sed 's#^/private/var/folders/.*AppTranslocation/[^/]*#임시 자리#' | paste -sd, -)"
-    if [ $st = on ] && [ "$l" != 남음 ]; then act "quit" || true; gone 15 || { result "$name|앱 종료 단추로 안 꺼짐"; kill -KILL "$(pid)"; }; open "$APP"; act "gatekeeper;see 근무 시작;look $name 껐다 연 뒤" && l=남음 || l="첫 화면 안 보임"; result "$name|껐다 연 뒤|$(ver)|로그인 $l"; fi
+    open "$APP" & sleep 3; act "gatekeeper;see 근무 시작;look $name 새로 연 뒤" && l=남음 || l="첫 화면 안 보임"; result "$name|새로 연 뒤|$(ver)|앱 pid $(pid)|로그인 $l|켜진 자리 $(ps -ax -o comm= | grep 'aing-check.app/Contents/MacOS' | sed 's#^/private/var/folders/.*AppTranslocation/[^/]*#임시 자리#' | paste -sd, -)"
+    if [ $st = on ] && [ "$l" != 남음 ]; then act "quit" || true; gone 15 || { result "$name|앱 종료 단추로 안 꺼짐"; kill -KILL "$(pid)"; }; open "$APP" & sleep 3; act "gatekeeper;see 근무 시작;look $name 껐다 연 뒤" && l=남음 || l="첫 화면 안 보임"; result "$name|껐다 연 뒤|$(ver)|로그인 $l"; fi
   done; done; qa gate_off > /dev/null
 fi
 

@@ -14,8 +14,9 @@ jobs:
     name: play-${{ matrix.mode }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        mode: ['login-app', 'login-app2']
+        mode: ['login-app', 'login-first-none', 'login-app2']
     runs-on: macos-26
     timeout-minutes: 75
     steps:

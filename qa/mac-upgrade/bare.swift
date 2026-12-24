@@ -49,6 +49,7 @@ func write(_ d: [String: Any]) {
     static func take(_ how: String) {
         guard let panel, !how.isEmpty else { return }
         switch how {
+        case "listen": relisten()
         case "makekey": panel.makeKey()
         case "order": NSApp.activate(ignoringOtherApps: true); panel.makeKeyAndOrderFront(nil)
         case "focus": let r = (panel.firstResponder as? NSText)?.delegate as? NSView; panel.makeFirstResponder(nil); panel.makeFirstResponder(r)

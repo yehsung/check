@@ -27,27 +27,29 @@ func write(_ d: [String: Any]) {
     }
     /// ↩ 가 왔다는 것을 적고, 고치는 갈래면 0.2초 안에 보내기가 안 불렸을 때 대신 보낸다. ↑↓ 로 고르는 중이면 그대로 둔다. 같은 사건은 한 번만.
     static func saw(_ e: NSEvent, _ who: String, acts: Bool) {
-        let enter = e.keyCode == 36 || e.keyCode == 76; if enter { came = Date() }
+        let enter = e.keyCode == 36 || e.keyCode == 76
         if e.keyCode == 125 || e.keyCode == 126 { picking = true } else if !enter { picking = false }
         write(["key": Int(e.keyCode), "who": who, "active": NSApp.isActive, "first": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "없음", "keyWindow": NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "없음"])
         guard enter, acts, !picking, done != e.timestamp else { return }
         done = e.timestamp; let before = sent
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if sent == before { send(who) } }
     }
-    static var windows = "", held = false, came = Date.distantPast, typing = false, length = 0, busy = false
+    static var windows = "", length = 0, busy = false
     /// 창에 딸린 창 가운데 켜진 것(공개된 값만 본다).
     static var drop: NSWindow? { panel?.childWindows?.first { $0.isVisible && $0.isKeyWindow } }
-    /// ↩ 와 숫자판 ↩ 두 글쇠가 눌려 있는지만 기계에 묻는다(읽기만). 비밀번호 칸을 쓰고 이 창이 켜져 있을 때만 묻는다.
-    static func watchReturn() {
-        guard typing, let panel, panel.isKeyWindow else { held = false; return }
-        let down = [36, 76].contains { CGEventSource.keyState(.hidSystemState, key: $0) }
-        guard down != held else { return }
-        held = down; write(["key": down ? "↩ 눌림" : "↩ 뗌", "상자": drop != nil, "허락": CGPreflightListenEventAccess()])
-        guard down, fix == "poll", length > 0, !busy else { return }
-        let at = Date(), had = drop, before = length
+    /// own 갈래: 비밀번호 칸을 쓰는 동안에만 이 앱의 이 창에 온 ↩(숫자판 포함)를 보고, 0.3초 안에 보내기가 안 불렸으면 부른다. 사건은 그대로 흘려보낸다.
+    static var ear: Any?
+    static func listen(_ on: Bool) {
+        if let ear { NSEvent.removeMonitor(ear) }; ear = nil
+        guard on, fix == "own" else { return }
+        ear = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in MainActor.assumeIsolated { own(e) }; return e }
+    }
+    static func own(_ e: NSEvent) {
+        guard e.keyCode == 36 || e.keyCode == 76, !e.isARepeat, let panel, e.window === panel, panel.isKeyWindow, length > 0, !busy else { return }
+        let had = drop, before = length, count = sent
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            guard came < at.addingTimeInterval(-0.1), typing, panel.isKeyWindow, length == before, had == nil || drop === had else { return write(["poll": "안 보냄"]) }
-            send("poll")
+            guard sent == count, ear != nil, panel.isKeyWindow, length == before, had == nil || drop === had else { return write(["안 보냄": "own"]) }
+            send("own")
         }
     }
     static func watchWindows() {   // 창 · 글쇠를 받는 창이 바뀔 때마다 적는다
@@ -94,14 +96,14 @@ struct Fields: View {
                 .textContentType(fix == "newpw" ? .newPassword : fix == "named" ? .password : nil)
             if fix == "default" || fix == "all" { Button("로그인") { send("button") }.keyboardShortcut(.defaultAction) } else { Button("로그인") { send("button") } }
         }.textFieldStyle(.plain).padding(20).frame(width: 300)
-            .onChange(of: focus) { _, new in Keys.typing = new == 2 }
+            .onChange(of: focus) { _, new in Keys.listen(new == 2) }
             .onChange(of: password) { _, new in Keys.length = new.count; write(["글자 수": new.count]); Keys.relisten() }
     }
 }
 struct Root: View {
     @State private var fix = Keys.fix
     let tick = Timer.publish(every: 0.02, on: .main, in: .common).autoconnect()
-    var body: some View { Fields(fix: fix).id(fix).onReceive(tick) { _ in Keys.watchReturn(); Keys.watchWindows(); if fix != Keys.fix { fix = Keys.fix } } }
+    var body: some View { Fields(fix: fix).id(fix).onReceive(tick) { _ in Keys.watchWindows(); if fix != Keys.fix { fix = Keys.fix } } }
 }
 @main struct MenuApp: App {
     init() { Keys.start() }

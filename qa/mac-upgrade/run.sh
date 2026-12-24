@@ -50,7 +50,7 @@ ver() { [ -d "$APP" ] && echo "$(info "$APP" CFBundleShortVersionString)($(info 
 N=0
 act() {   # 사람처럼 누르기 한 묶음. 한 걸음이라도 안 되면 1
   N=$((N + 1)); local r="$OUT/r$N.xcresult" rc
-  TEST_RUNNER_UP_BUNDLE="$BUNDLE" TEST_RUNNER_UP_SERVER_LOG="$LOG" TEST_RUNNER_UP_ACTIONS="$1" xcodebuild test-without-building -project "$HERE/MacUpgrade.xcodeproj" -scheme UITests \
+  TEST_RUNNER_UP_BOOT="${BOOT:-}" TEST_RUNNER_UP_APP="${BOOT_APP:-$APP}" TEST_RUNNER_UP_BUNDLE="$BUNDLE" TEST_RUNNER_UP_SERVER_LOG="$LOG" TEST_RUNNER_UP_ACTIONS="$1" xcodebuild test-without-building -project "$HERE/MacUpgrade.xcodeproj" -scheme UITests \
     -destination 'platform=macOS' -derivedDataPath "$T/dd" -resultBundlePath "$r" > "$OUT/act$N.log" 2>&1; rc=$?
   grep -a '^PLAY' "$OUT/act$N.log" | sed "s/^/  $N /" | tee -a "$OUT/story.txt"
   xcrun xcresulttool export attachments --path "$r" --output-path "$OUT/shots/$N" > /dev/null 2>&1; mv "$r" "$T/old/"; return $rc
@@ -281,21 +281,24 @@ if let s = all.first(where: { name($0) == want }) { TISSelectInputSource(s) }
 print("입력기", name(TISCopyCurrentKeyboardInputSource().takeRetainedValue()))
 I
   xcrun swiftc -o ime ime.swift; IME=com.apple.keylayout.ABC; WHO=; REAL_BUNDLE="$BUNDLE"
-  try() {   # try <방법> — 앱을 새로 켜고 한 번
-    if [ "$BUNDLE" = "$REAL_BUNDLE" ]; then [ -z "$(pid)" ] || kill -KILL "$(pid)"; sleep 1; defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false; ./ime "$IME" >> "$OUT/ime.txt"; open -a "$APP"
-    else pkill -x Bare; sleep 1; ./ime "$IME" >> "$OUT/ime.txt"; open Bare.app; fi
-    sleep 4; act "signin $1" || true; result "$WHO|${IME##*.}|$(grep -a '^PLAY.*SIGNIN' "$OUT/act$N.log" | sed 's/.*SIGNIN|//')"
+  # try <켜기> <방법> — 앱을 새로 켜고 한 번. 켜기: open = 맥의 보통 열기 · openko = 한국어로 지정해 열기 · tool = 시험 도구가 켜기 · toolko = 둘 다
+  try() {
+    local how="$1" bare=; [ "$BUNDLE" = "$REAL_BUNDLE" ] || bare=1
+    if [ -z "$bare" ]; then [ -z "$(pid)" ] || kill -KILL "$(pid)"; sleep 1; defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false; else pkill -x Bare; sleep 1; fi
+    ./ime "$IME" >> "$OUT/ime.txt"; BOOT=; BOOT_APP="$APP"; [ -z "$bare" ] || BOOT_APP="$PWD/Bare.app"
+    case "$how" in open) open -a "$BOOT_APP"; sleep 4;; openko) open -a "$BOOT_APP" --args -AppleLanguages '(ko)' -AppleLocale ko_KR; sleep 4;; *) BOOT="$how";; esac
+    act "signin $2" || true; BOOT=; result "$WHO|$how|$(grep -a '^PLAY.*SIGNIN' "$OUT/act$N.log" | sed 's/.*SIGNIN|//')"
   }
-  BASE=go=tab,gap=2,into=app,join=0,esc=0,by=enter; TWO=com.apple.inputmethod.Korean.2SetKorean
-  for v in "$NEW" "$OLD"; do
-    [ -z "$(pid)" ] || kill -KILL "$(pid)"; from_dmg "$v" "https://github.com/$REPO/releases/download/v$v/aing-check.dmg" plain; WHO="$v"; open -a "$APP"; sleep 3; act "gatekeeper" || true
-    IME=com.apple.keylayout.ABC; try "$BASE"; IME=$TWO; try "$BASE"; try "${BASE/gap=2/gap=0}"
-    [ "$v" = "$NEW" ] || continue
-    try "${BASE/into=app/into=field}"; try "${BASE/join=0/join=1}"; try "${BASE/go=tab/go=mouse}"; try "${BASE/esc=0/esc=1}"; try "${BASE/by=enter/by=button}"; try "${BASE/by=enter/by=key}"; X="${BASE/by=enter/by=key}"; try "${X/go=tab/go=tabkey}"
-    try go=tab,gap=0,into=field,join=1,esc=0,by=enter; try "$BASE"
+  BASE=go=tab,gap=2,into=app,join=0,esc=0,by=enter; IME=com.apple.inputmethod.Korean.2SetKorean
+  osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' > /dev/null 2>&1
+  from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 3; act "gatekeeper" || true
+  for WHO in "공개 서명" "임시 서명"; do
+    if [ "$WHO" = "임시 서명" ]; then [ -z "$(pid)" ] || kill -KILL "$(pid)"; codesign --force --deep --sign - "$APP" 2>/dev/null; codesign -dv "$APP" 2>&1 | grep '^Signature' | tee -a "$OUT/gatekeeper.txt"; fi
+    for how in open openko tool toolko; do try $how "$BASE"; done
+    for o in "${BASE/by=enter/by=button}" "${BASE/esc=0/esc=1}" "${BASE/go=tab/go=mouse}" "${BASE/gap=2/gap=0}" "${BASE/into=app/into=field}" "${BASE/by=enter/by=key}" "$BASE"; do try toolko "$o"; done
   done
-  [ -z "$(pid)" ] || kill -KILL "$(pid)"; BUNDLE=com.aingcheck.qa.bare
-  for st in menu window; do defaults write com.aingcheck.qa.bare style $st; WHO="빈 앱 $st"; try "$BASE"; try "${BASE/gap=2/gap=0}"; try "${BASE/go=tab/go=mouse}"; done
+  [ -z "$(pid)" ] || kill -KILL "$(pid)"; BUNDLE=com.aingcheck.qa.bare; WHO="빈 앱"; defaults write com.aingcheck.qa.bare style menu
+  for how in open tool toolko; do try $how "$BASE"; done; try toolko "${BASE/by=enter/by=button}"; try toolko "${BASE/go=tab/go=mouse}"
   pkill -x Bare; BUNDLE="$REAL_BUNDLE"; kill "$KEYS"
 fi
 

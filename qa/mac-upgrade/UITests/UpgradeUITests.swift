@@ -11,7 +11,9 @@ final class UpgradeUITests: XCTestCase {
 
     @MainActor func testActions() throws {
         let env = ProcessInfo.processInfo.environment
-        let app = XCUIApplication(bundleIdentifier: try XCTUnwrap(env["UP_BUNDLE"]))
+        let boot = env["UP_BOOT"] ?? "", app = boot.isEmpty ? XCUIApplication(bundleIdentifier: try XCTUnwrap(env["UP_BUNDLE"])) : XCUIApplication(url: URL(fileURLWithPath: try XCTUnwrap(env["UP_APP"])))
+        if boot == "toolko" { app.launchArguments = ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"] }
+        if !boot.isEmpty { app.launch() }   // 시험 도구가 켜기. 비어 있으면 run.sh 가 켜 둔 앱
         let run = Run(app: app, test: self, server: env["UP_SERVER_LOG"])
         for action in try XCTUnwrap(env["UP_ACTIONS"]).split(separator: ";").map(String.init) { run.act(action) }
         run.report()

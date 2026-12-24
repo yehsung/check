@@ -17,13 +17,13 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { mode: login-fast-own, os: macos-26 }
           - { mode: login-late-own, os: macos-15 }
-          - { mode: login-pick-own, os: macos-15 }
-          - { mode: login-stall-own, os: macos-15 }
-          - { mode: login-late-own, os: macos-26 }
           - { mode: login-pick-own, os: macos-26 }
-          - { mode: login-slow-own, os: macos-15 }
+          - { mode: login-pick-own, os: macos-15 }
+          - { mode: login-type-none, os: macos-26 }
+          - { mode: login-late-own, os: macos-26 }
+          - { mode: login-app, os: macos-26 }
+          - { mode: login-stall-own, os: macos-15 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:

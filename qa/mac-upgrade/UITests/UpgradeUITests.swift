@@ -223,6 +223,9 @@ final class Run {
                 case "esc": real("53"); real("36")
                 case "down": real("125,36")   // 아래 화살표 뒤 ↩
                 case "pad": real("76")
+                case "back": real("51")
+                case "all": real("c0,18")   // 전체 선택 뒤 숫자
+                case "field": let f = secret.frame; real("m\(Int(f.midX))x\(Int(f.midY)),18")   // 칸을 마우스로 누른 뒤 숫자
                 case "hold": real("h36")
                 case "double": real("36,36")
                 case "empty": real("c0,51,w,36"); pause(1.5)

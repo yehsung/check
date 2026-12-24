@@ -310,6 +310,8 @@ I
   FIX="${VAR#*-}"; 
   if [ "${VAR%2}" = app ]; then   # 출시된 앱이 맨 먼저: 이어서 다섯 가지, 그다음 가입 화면
     BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; printf wrong-password | pbcopy; open -a "$APP"; sleep 4; act "gatekeeper;ladder $([ "$VAR" = app2 ] && echo instant || echo paste),$([ "$VAR" = app2 ] && echo key,key,button || echo letter,letter,button)" || true; told "출시 앱 맨 처음"
+  elif [ "$VAR" = retype ]; then   # 출시된 앱: 붙여 넣은 뒤 고쳐 치기
+    BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; printf wrong-password | pbcopy; open -a "$APP"; sleep 4; act "gatekeeper;ladder paste,letter,back,field,letter,all,button,letter" || true; told "출시 앱 고쳐 치기"
   elif [ "$VAR" = signup ]; then
     BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4; act "gatekeeper;signup" || true; told "출시 앱 가입이 맨 처음"
   else BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; open Bare.app; sleep 4; S=key,listen,makekey,focus,order,hide,esc; printf wrong-password | pbcopy; case "$VAR" in late-*|stall-*) defaults write $BUNDLE lag "${VAR%%-*}"; S=slow,key,double,letter,key;; type-*) S=paste,letter,letter,key;; fast-*) S=instant,key,pad,hold,double,away;; slow-*) S=slow,key,esc,key,double,empty;; pick-*) S=paste,down;; esac; act "ladder $S" || true; told "빈 앱 맨 처음"; fi

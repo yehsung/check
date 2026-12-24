@@ -218,7 +218,7 @@ final class Run {
                 switch how {
                 case "tool": app.typeKey(.return, modifierFlags: [])
                 case "key": real("36")
-                case "letter": real("7")
+                case "letter": real("18")   // 숫자 하나(한글 자판에서도 들어간다)
                 case "button": let b = app.buttons.matching(NSPredicate(format: "label == '로그인' OR title == '로그인'")).firstMatch.frame; real("m\(Int(b.midX))x\(Int(b.midY))")
                 case "esc": real("53"); real("36")
                 case "down": real("125,36")   // 아래 화살표 뒤 ↩

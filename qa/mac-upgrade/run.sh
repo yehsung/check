@@ -317,7 +317,9 @@ if [ "$MODE" = over ]; then
   qa gate_on > /dev/null; f="$T/latest.dmg"; curl -fsSL --retry 3 -o "$f" "https://github.com/$REPO/releases/latest/download/aing-check.dmg" || exit 1
   xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$f"
   mark() { xattr -p com.apple.quarantine "$1" 2>/dev/null | cut -d';' -f1,3 || true; }
-  for way in dmg brew; do for st in on off; do
+  defaults write com.apple.WindowManager EnableStandardClickToShowDesktop -bool false   # 바탕을 눌러도 창이 밀려나지 않게
+  for pair in 'dmg off' 'brew off' 'brew on'; do way="${pair% *}"; st="${pair#* }"
+    killall Finder; sleep 4   # 앞 경우의 창을 남기지 않는다
     [ -z "$(pid)" ] || kill -KILL "$(pid)"; sleep 1; new_mac > "$OUT/over-$way-$st.txt" 2>&1 < /dev/null; for _ in 1 2 3 4 5 6; do security delete-generic-password -s "$BUNDLE" > /dev/null 2>&1 || break; done
     defaults delete "$BUNDLE" 2>/dev/null; defaults write "$BUNDLE" check.work.autoStartEnabled -bool false
     if [ "$way" = brew ]; then name="홈브루로 깐 $OLD"; brew_at "$OLD" >> "$OUT/over-$way-$st.txt" 2>&1 < /dev/null; else name="설치 파일로 깐 $OLD"; from_dmg "$OLD" "https://github.com/$REPO/releases/download/v$OLD/aing-check.dmg" plain; fi
@@ -329,7 +331,7 @@ if [ "$MODE" = over ]; then
     for v in /Volumes/aing-check*; do [ -d "$v" ] && hdiutil detach "$v" > /dev/null 2>&1; done
     open "$APP" & sleep 3; act "gatekeeper;see 근무 시작;look $name 새로 연 뒤" && l=남음 || l="첫 화면 안 보임"; result "$name|새로 연 뒤|$(ver)|앱 pid $(pid)|로그인 $l|켜진 자리 $(ps -ax -o comm= | grep 'aing-check.app/Contents/MacOS' | sed 's#^/private/var/folders/.*AppTranslocation/[^/]*#임시 자리#' | paste -sd, -)"
     if [ $st = on ] && [ "$l" != 남음 ]; then act "quit" || true; gone 15 || { result "$name|앱 종료 단추로 안 꺼짐"; kill -KILL "$(pid)"; }; open "$APP" & sleep 3; act "gatekeeper;see 근무 시작;look $name 껐다 연 뒤" && l=남음 || l="첫 화면 안 보임"; result "$name|껐다 연 뒤|$(ver)|로그인 $l"; fi
-  done; done; qa gate_off > /dev/null
+  done; qa gate_off > /dev/null
 fi
 
 # ── 9. 로그인 칸을 여러 방법으로(login) ── 출시된 앱과 빈 앱. 한 번에 하나씩만 바꾼다. 경우마다 앱을 새로 켠다

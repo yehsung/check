@@ -17,16 +17,25 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { mode: login-one-sweep, os: macos-15, n: 1 }
-          - { mode: login-one-sweep, os: macos-26, n: 1 }
-          - { mode: login-open-sweep, os: macos-15, n: 1 }
-          - { mode: login-open-sweep, os: macos-26, n: 1 }
-          - { mode: login-one-sweep, os: macos-15, n: 2 }
-          - { mode: login-one-sweep, os: macos-26, n: 2 }
-          - { mode: login-slow-sweep, os: macos-15, n: 1 }
-          - { mode: login-one-poll, os: macos-26, n: 1 }
-          - { mode: login-open-lazy, os: macos-15, n: 1 }
-          - { mode: login-one-seal, os: macos-15, n: 1 }
+          - { mode: login-real-one, os: macos-15, n: 1 }
+          - { mode: login-real-one, os: macos-26, n: 1 }
+          - { mode: login-real-now, os: macos-15, n: 1 }
+          - { mode: login-real-now, os: macos-26, n: 1 }
+          - { mode: login-real-paste, os: macos-15, n: 1 }
+          - { mode: login-real-paste, os: macos-26, n: 1 }
+          - { mode: login-real-flow, os: macos-15, n: 1 }
+          - { mode: login-real-more, os: macos-26, n: 1 }
+          - { mode: login-open-none, os: macos-15, n: 1 }
+          - { mode: login-real-one, os: macos-15, n: 2 }
+          - { mode: login-real-one, os: macos-26, n: 2 }
+          - { mode: login-real-signup, os: macos-15, n: 1 }
+          - { mode: login-real-signup, os: macos-26, n: 1 }
+          - { mode: login-real-reset, os: macos-15, n: 1 }
+          - { mode: login-real-pick, os: macos-15, n: 1 }
+          - { mode: login-real-paste, os: macos-15, n: 2 }
+          - { mode: login-real-paste, os: macos-26, n: 2 }
+          - { mode: login-real-now, os: macos-15, n: 2 }
+          - { mode: login-real-now, os: macos-26, n: 2 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
@@ -47,7 +56,7 @@ jobs:
             cp "$RUNNER_TEMP"/on/*.swift Sources/check/
             bash scripts/build-local.sh > "$OUT/build-on.log" 2>&1 || { tail -30 "$OUT/build-on.log"; exit 1; }; ditto dist/aing-check.app "$APPS/on.app"
           fi
-          if [ "${{ matrix.mode }}" = fixed ]; then
+          if [ "${{ matrix.mode }}" = fixed ] || [[ "${{ matrix.mode }}" = login-real-* ]]; then
             export APPS="$RUNNER_TEMP/apps" CHECK_SUPABASE_ANON_KEY=qa-not-a-key; mkdir -p "$APPS"
             /usr/bin/sed -i '' 's/^\( *\)if look.rim > 0 { c += (albedo \* 1.8 + look.tint \* 0.15) \* (\(.*\)) }$/\1if look.rim > 0 { let rimLight: Double = \2; let rimColor: SIMD3<Double> = albedo * 1.8 + look.tint * 0.15; c += rimColor * rimLight }/' Sources/CheckCore/CharacterKit/ReindeerAing.swift; grep -q rimLight Sources/CheckCore/CharacterKit/ReindeerAing.swift   # 느린 러너의 컴파일러가 시간 안에 못 푸는 식 하나를 나눈다(값은 같다)
             bash scripts/build-local.sh > "$OUT/build-on.log" 2>&1 || { tail -30 "$OUT/build-on.log"; exit 1; }; ditto dist/aing-check.app "$APPS/on.app"

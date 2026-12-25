@@ -48,7 +48,7 @@ curl -sS -m 5 -x http://127.0.0.1:444 "https://$HOST/through-proxy" | grep -q fa
 sudo automationmodetool enable-automationmode-without-authentication > "$OUT/perm.txt" 2>&1 || true
 defaults write com.apple.dock autohide -bool true; killall Dock 2>/dev/null
 defaults write "$BUNDLE" check.work.autoStartEnabled -bool false
-screencapture -v -k -V $([ "$MODE" = login ] && echo 240 || echo 900) "$OUT/screen.mov" > "$OUT/screencapture.log" 2>&1 < /dev/null & REC=$!
+screencapture -v -k -V $([ "$MODE" = login ] && echo 300 || echo 900) "$OUT/screen.mov" > "$OUT/screencapture.log" 2>&1 < /dev/null & REC=$!
 T0=$(date +%s); say() { echo "[$(( $(date +%s) - T0 ))초] $*" | tee -a "$OUT/story.txt"; }
 result() { echo "RESULT|$*" | tee -a "$OUT/result.txt" "$OUT/story.txt"; }
 
@@ -317,11 +317,14 @@ I
   told() { grep -aE '^PLAY.*(SIGNIN|SIGNUP|FIX|BOXED|LADDER)' "$OUT/act$N.log" | sed -E 's/^PLAY [0-9.]+ *//' | while IFS= read -r l; do result "$1|$l"; done; }
   # 상자는 맥 한 대에서 맨 처음 한 번만 뜬다 — 그 한 번을 무엇에 쓰는지가 VAR 다. first-<고침> = 빈 앱이 맨 먼저
   FIX="${VAR#*-}"; 
-  if [[ "$VAR" = app* ]]; then   # 출시된 앱이 맨 먼저: app 붙여 넣기 · app2 붙여 넣고 바로 ↩ · app3 빠르게 치기
-    BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; printf wrong-password | pbcopy; open -a "$APP"; sleep 4; S=key,key,esc,key,letter,key,button; [ "$VAR" != app2 ] || S="instant,$S"; [ "$VAR" != app ] || S="paste,$S"; act "gatekeeper;ladder $S" || true; told "출시 앱 맨 처음"
+  if [ "${VAR%2}" = app ]; then   # 출시된 앱이 맨 먼저: 이어서 다섯 가지, 그다음 가입 화면
+    BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; printf wrong-password | pbcopy; open -a "$APP"; sleep 4; act "gatekeeper;ladder $([ "$VAR" = app2 ] && echo instant || echo paste),$([ "$VAR" = app2 ] && echo key,key,button || echo letter,letter,button)" || true; told "출시 앱 맨 처음"
+  elif [ "${VAR%%-*}" = real ]; then   # 이 가지의 소스로 지은 앱: real-token 빠르게 치기 · real-paste 붙여 넣기 · real-pick 상자에서 고르기 · real-signup · real-reset (끝에 2 가 붙으면 천천히)
+    BUNDLE="$REAL_BUNDLE"; ditto "$APPS/on.app" "$APP"; printf wrong-password | pbcopy; w="${VAR#real-}"; case "$w" in token) S=key,pad,hold,double,away;; one) S=one,key,pad,hold,double,away;; now) S=instant,key,pad,hold,double,away;; flow) S=flow,key,double;; more) S=one,burst,key,clear,letter,key;; paste) S=paste,key,pad,double,away;; pick) S=paste,down;; *2) S=slow,key,double,letter,key;; *) S=instant,key,pad,hold,double,away;; esac
+    w="${w%2}"; case "$w" in token|one|now|flow|more|paste|pick) ;; *) S="at=$w,$S";; esac; open -a "$APP"; sleep 4; act "gatekeeper;ladder $S" || true; told "지은 앱 맨 처음 $w"
   elif [ "$VAR" = signup ]; then
     BUNDLE="$REAL_BUNDLE"; from_dmg "$NEW" "https://github.com/$REPO/releases/download/v$NEW/aing-check.dmg" plain; open -a "$APP"; sleep 4; act "gatekeeper;signup" || true; told "출시 앱 가입이 맨 처음"
-  else BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; open Bare.app; sleep 4; S=key,listen,makekey,focus,order,hide,esc; printf wrong-password | pbcopy; case "$VAR" in one-*) S=one,key,pad,hold,double,away;; open-*) S=blank,burst,key,clear,letter,key;; step-*) S=one,key,makekey,offfocus,order,hide,key;; key-*) S=key,pad,hold,double,away;; late-*|stall-*) defaults write $BUNDLE lag "${VAR%%-*}"; S=slow,key,double,letter,key;; type-*) S=paste,letter,letter,key;; fast-*) S=instant,key,pad,hold,double,away;; slow-*) S=slow,key,esc,key,double,empty;; pick-*) S=paste,down;; cmd-*) S=newv,oldv;; esac; act "ladder $S" || true; told "빈 앱 맨 처음"; fi
+  else BUNDLE=com.aingcheck.qa.bare; defaults write $BUNDLE fix "$FIX"; open Bare.app; sleep 4; S=key,listen,makekey,focus,order,hide,esc; printf wrong-password | pbcopy; case "$VAR" in late-*|stall-*) defaults write $BUNDLE lag "${VAR%%-*}"; S=slow,key,double,letter,key;; open-*) S=blank,burst,key,clear,letter,key;; type-*) S=paste,letter,letter,key;; fast-*) S=instant,key,pad,hold,double,away;; slow-*) S=slow,key,esc,key,double,empty;; pick-*) S=paste,down;; esac; act "ladder $S" || true; told "빈 앱 맨 처음"; fi
   pkill -x Bare
   grep -aE '"key"|"from"|"창"|"글자 수"|"상자"|안 보냄|글쇠 듣기|"own"' "$LOG" | cut -c1-400 > "$OUT/bare-keys.txt"
   pkill -x Bare; BUNDLE="$REAL_BUNDLE"; kill "$KEYS"

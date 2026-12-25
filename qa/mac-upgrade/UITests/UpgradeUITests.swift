@@ -208,13 +208,28 @@ final class Run {
                 snap("\(what) 뒤"); log("BOXED|\(rest)|\(what)|보냄 \(ok) \(count("/auth/v1/token") - n)번|상자 \(up) → \(mid) → \(box.exists)")
             }
         case "ladder":   // 비밀번호를 다 친 뒤 상자가 뜬 채로 차례대로. tool = 시험 도구가 흉내 낸 글쇠 · key = 진짜 키보드 신호 · esc = 진짜 Esc 뒤 진짜 ↩ · 나머지 = 글쇠를 되찾게 한 뒤 진짜 ↩
-            let secret = app.secureTextFields.firstMatch, box = app.windows["SafariPlatformSupportAutoCompleteWindow"], email = app.textFields.firstMatch
+            // at=signup · at=reset 이면 그 화면의 비밀번호 칸까지 간 뒤 같은 순서로 누른다
+            let place = ["at=signup", "at=reset"].first { rest.hasPrefix($0) } ?? "", steps = String(rest.dropFirst(place.isEmpty ? 0 : place.count + 1))
+            let path = place == "at=signup" ? "/auth/v1/signup" : place == "at=reset" ? "/auth/v1/user" : "/auth/v1/token"
+            let secret = app.secureTextFields.firstMatch, box = app.windows["SafariPlatformSupportAutoCompleteWindow"], email = place == "at=signup" ? app.textFields.matching(NSPredicate(format: "label CONTAINS '이메일' OR placeholderValue CONTAINS '이메일'")).firstMatch : app.textFields.firstMatch
             for _ in 0..<4 where !secret.waitForExistence(timeout: 4) { app.statusItems.firstMatch.click(); pause(1.5) }
             guard secret.exists else { log("LADDER|칸 없음"); snap("칸 없음"); return }
+            if place == "at=signup" {
+                click("가입하기", contains: true); pause(2)
+                let name = app.textFields.matching(NSPredicate(format: "label CONTAINS '별명' OR placeholderValue CONTAINS '별명'")).firstMatch
+                guard name.waitForExistence(timeout: 6), email.exists else { log("LADDER|가입 칸 없음"); snap("가입 칸 없음"); return }
+                name.click(); pause(1); app.typeText("qa1"); pause(1.5)
+                for t in ["만 14세 이상이에요", "이용약관과 개인정보 처리방침에 동의해요"] { find(t, .button).click(); pause(0.6) }
+            }
+            if place == "at=reset" {
+                email.click(); pause(2); app.typeText("qa@example.com"); click("비밀번호를 잊으셨나요?"); pause(1.5); click("코드 받기"); pause(3)
+                app.textFields.firstMatch.click(); pause(0.5); app.typeText("123456"); click("코드 확인"); pause(3)
+                guard secret.waitForExistence(timeout: 6) else { log("LADDER|새 비밀번호 칸 없음"); snap("새 비밀번호 칸 없음"); return }
+            }
             func length() -> Int { ((secret.value as? String) ?? "").count }
-            email.click(); pause(2); app.typeText("qa@example.com"); let typed = ["paste": "48,c9", "instant": "48,c9,36", "slow": "48,w,18,w,19,w,20,w", "blank": "48,w,w", "one": "48,18"], first = String(rest.prefix { $0 != "," }); real(typed[first] ?? "48,18,19,20"); pause(first == "slow" ? 8 : 3); log("LADDER|다 친 뒤|상자 \(box.exists)|글자 \(length())개|요청 \(count("/auth/v1/token"))개")
-            for how in rest.split(separator: ",").map(String.init) where typed[how] == nil {
-                let up = box.exists, n = count("/auth/v1/token"); snap("\(how) 앞")
+            if place != "at=reset" { email.click(); pause(2); app.typeText("qa@example.com") }; let typed = ["paste": "48,c9", "instant": "48,c9,36", "slow": "48,w,18,w,19,w,20,w", "blank": "48,w,w", "one": "48,18", "flow": "48,s18,s19,s20,s21,s23,s22,s26,s28,s25,s29"], first = String(steps.prefix { $0 != "," }); let line = typed[first] ?? "48,18,19,20"; real(place == "at=reset" ? String(line.dropFirst(3)) : line); pause(first == "slow" || first == "flow" ? 8 : 3); log("LADDER|다 친 뒤|상자 \(box.exists)|글자 \(length())개|요청 \(count(path))개")
+            for how in steps.split(separator: ",").map(String.init) where typed[how] == nil {
+                let up = box.exists, n = count(path); snap("\(how) 앞")
                 switch how {
                 case "tool": app.typeKey(.return, modifierFlags: [])
                 case "key": real("36")
@@ -223,19 +238,16 @@ final class Run {
                 case "esc": real("53"); real("36")
                 case "down": real("125,36")   // 아래 화살표 뒤 ↩
                 case "pad": real("76")
-                case "back": real("51")
-                case "burst": real("18,19,20,21"); pause(1.5)   // 상자가 뜬 빈 칸에 네 자를 이어서
+                case "burst": real("18,19,20,21"); pause(1.5)   // 네 자를 이어서
                 case "clear": real("c0,51"); pause(2.5)   // 다 지우고 상자가 다시 뜨는지
-                case "oldv": real("o9,18,36")   // 예전 도구처럼: ⌘ 를 떼지 않은 뒤의 글쇠 둘
-                case "newv": real("c9,18,36")
                 case "hold": real("h36")
                 case "double": real("36,36")
                 case "empty": real("c0,51,w,36"); pause(1.5)
                 case "away": real("m300x500,w,36"); pause(1.5)   // 바탕을 눌러 창을 떠난 뒤 ↩
                 default: log("SET \(UUID().uuidString.prefix(8)) \(how)"); pause(1.5); real("36")
                 }
-                let ok = reached("/auth/v1/token", after: n, 3); pause(1); snap("\(how) 뒤")
-                log("LADDER|\(how)|보냄 \(ok) \(count("/auth/v1/token") - n)번|상자 \(up) → \(box.exists)|글자 \(length())개")
+                let ok = reached(path, after: n, 3); pause(1); snap("\(how) 뒤")
+                log("LADDER|\(how)|보냄 \(ok) \(count(path) - n)번|상자 \(up) → \(box.exists)|글자 \(length())개")
             }
         case "fix":   // 켜 둔 빈 앱의 화면을 바꾼다
             let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults"); p.arguments = ["write", "com.aingcheck.qa.bare", "fix", rest]; try? p.run(); p.waitUntilExit(); pause(1.5); log("FIX \(rest)")

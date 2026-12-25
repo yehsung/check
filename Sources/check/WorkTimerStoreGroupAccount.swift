@@ -536,12 +536,16 @@ extension WorkTimerStore {
         let code = groupAccount.signupInviteCode
         let terms = currentTermsVersion
         let password = password
+        guard beginAuthRequest() else { return nil }
         return Task { @MainActor in
             syncMessage = "계정 생성 중"
             let generation = sessionGeneration
+            let ticket = authRequest
             do {
-                guard let created = try await service.signUp(email: trimmedEmail, password: password, displayName: trimmedName,
-                                                             termsVersion: terms) else {
+                let answer = try await service.signUp(email: trimmedEmail, password: password, displayName: trimmedName,
+                                                      termsVersion: terms)
+                endAuthRequest(ticket)
+                guard let created = answer else {
                     guard generation == sessionGeneration else { return }
                     self.password = ""
                     syncMessage = "확인 메일 필요"
@@ -557,6 +561,7 @@ extension WorkTimerStore {
                 signupTeamCode = GroupInviteInput.code(from: code)
                 await completeSignUp(created, email: trimmedEmail, displayName: trimmedName, center: nil)
             } catch {
+                endAuthRequest(ticket)
                 guard generation == sessionGeneration else { return }
                 syncMessage = authMessage(for: error, fallback: "계정 생성 실패")
             }

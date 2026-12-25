@@ -312,6 +312,8 @@ final class WorkTimerStore {
     /// 팝오버(MenuBarExtra 창) 표시 여부. 표시 감지(onAppear/창 노티)가 setMenuPresented 로 알린다.
     /// 관찰 대상이 아니다 — 티커/폴링 게이팅 판정에만 쓴다.
     @ObservationIgnored var isMenuPresented = false
+    /// 지금 답을 기다리는 로그인 · 가입 요청(없으면 nil). 한 번에 하나만 보낸다(`beginAuthRequest`).
+    @ObservationIgnored var authRequest: AuthRequestTicket?
     /// 팝오버를 마지막으로 닫은 시각(맥 셋째 판 §3 h2 pop-3 — 5분 지나 다시 열면 홈으로). `WorkTimerStorePopoverReturn.swift`.
     @ObservationIgnored var menuClosedAt: Date?
     /// 실행당 1회 전체 활성화(토큰 회전+멤버십 확정) 플래그. signOut/clearPersistedSession 에서 리셋.
@@ -3304,6 +3306,7 @@ final class WorkTimerStore {
             syncMessage = "이메일과 비밀번호 필요"
             return nil
         }
+        guard beginAuthRequest() else { return nil }
 
         let task = Task {
             await signIn(email: trimmedEmail, password: password)
@@ -3338,6 +3341,7 @@ final class WorkTimerStore {
             syncMessage = "소속 센터를 골라 주세요"
             return nil
         }
+        guard beginAuthRequest() else { return nil }
 
         let task = Task {
             await signUp(

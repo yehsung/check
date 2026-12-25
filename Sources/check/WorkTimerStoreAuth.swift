@@ -88,11 +88,14 @@ extension WorkTimerStore {
     func signIn(email: String, password: String) async {
         syncMessage = "로그인 중"
         let generation = sessionGeneration
+        let ticket = authRequest
         do {
             let signedInSession = try await service.signIn(email: email, password: password)
+            endAuthRequest(ticket)
             guard generation == sessionGeneration else { return }
             await completeSignIn(signedInSession, email: email)
         } catch {
+            endAuthRequest(ticket)
             guard generation == sessionGeneration else { return }
             syncMessage = authMessage(for: error, fallback: "로그인 실패")
         }
@@ -136,10 +139,11 @@ extension WorkTimerStore {
     func signUp(email: String, password: String, displayName: String, center: String? = nil) async {
         syncMessage = "계정 생성 중"
         let generation = sessionGeneration
+        let ticket = authRequest
         do {
-            if let createdSession = try await service.signUp(
-                email: email, password: password, displayName: displayName, center: center
-            ) {
+            let created = try await service.signUp(email: email, password: password, displayName: displayName, center: center)
+            endAuthRequest(ticket)
+            if let createdSession = created {
                 // 지금 서버(가입 즉시 확인): 예전과 완전히 같다 — 코드 화면 없이 곧장 팀 합류/만들기로 간다.
                 guard generation == sessionGeneration else { return }
                 await completeSignUp(createdSession, email: email, displayName: displayName, center: center)
@@ -153,6 +157,7 @@ extension WorkTimerStore {
                 enterSignUpConfirmation(email: email, displayName: displayName, center: center)
             }
         } catch {
+            endAuthRequest(ticket)
             guard generation == sessionGeneration else { return }
             syncMessage = authMessage(for: error, fallback: "계정 생성 실패")
         }

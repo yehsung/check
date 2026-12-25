@@ -283,6 +283,10 @@ def answer(method, url, raw):
             if q.get("grant_type") == ["password"] and body.get("password") != "aing-test-1234":
                 return 400, {"error": "invalid_grant", "error_code": "invalid_credentials", "msg": "Invalid login credentials"}
             return 200, {"access_token": "fake-access", "refresh_token": "fake-refresh", "token_type": "bearer", "expires_in": 3600, "user": user}
+        if path == "/auth/v1/verify": return 200, {"access_token": "fake-access", "refresh_token": "fake-refresh", "token_type": "bearer", "expires_in": 3600, "user": user}
+        if path == "/auth/v1/recover": return 200, {}
+        if path == "/auth/v1/signup": return 422, {"code": 422, "error_code": "user_already_exists", "msg": "User already registered"}
+        if path == "/auth/v1/user" and method == "PUT": return 422, {"code": 422, "error_code": "same_password", "msg": "New password should be different from the old password."}
         return (200, user) if path == "/auth/v1/user" else (204, None)
     if path.startswith("/qa/"):   # 시험이 부른다: 근무 줄 비우기 · 근무 줄 보기
         what = path[4:]
@@ -306,6 +310,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def any(self):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)); path = self.path.split("?")[0]
         try:
+            if path in ("/auth/v1/token", "/auth/v1/signup", "/auth/v1/user"): time.sleep(0.5)   # 진짜 서버처럼 답이 조금 걸린다
             with lock: status, out = answer(self.command, self.path, raw)
             work = path == "/rest/v1/work_sessions" and self.command != "GET"
             made = len(out) if work and isinstance(out, list) else None

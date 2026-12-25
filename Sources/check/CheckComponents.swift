@@ -1319,6 +1319,8 @@ struct CredentialField: View {
     @FocusState private var isFocused: Bool
     @State private var showWarning: Bool
     @State private var warningTask: Task<Void, Never>?
+    /// 비밀번호를 쓰는 동안 뜨는 암호 상자를 치운다. 비밀번호가 아닌 칸에서는 아무 일도 하지 않는다.
+    @State private var suggestionBox = PasswordSuggestionBox()
 
     init(
         title: String,
@@ -1423,7 +1425,10 @@ struct CredentialField: View {
         }
         .onDisappear {
             warningTask?.cancel()
+            suggestionBox.isTyping = false
         }
+        .onChange(of: isTypingSecret, initial: true) { _, typing in suggestionBox.isTyping = typing }
+        .onChange(of: text, initial: true) { _, new in if isSecure { suggestionBox.length = new.count } }
     }
 
     // 안내 캡션을 띄우고 약 2.5초 뒤 자동으로 감춘다. 연속 트리거 시 이전 타이머를 리셋한다.
@@ -1453,7 +1458,10 @@ struct CredentialField: View {
             .submitLabel(submitLabel)
             // Enter 도 **조합을 먼저 확정**하고 넘긴다(`FeedbackReplySend` — 제보 답장 칸과 같은 문). 별명 칸에서
             // Enter 로 다음 칸으로 넘어가거나 제출할 때 조합 중이던 마지막 음절이 바인딩에 없는 채로 읽히지 않게.
-            .onSubmit { FeedbackReplySend.commitThenSend(slot: .authForm) { onSubmit?() } }
+            .onSubmit {
+                if isSecure, NSApp.currentEvent.map({ $0.type == .keyDown && $0.isARepeat }) == true { return }   // 누른 채로 두어도 한 번만
+                FeedbackReplySend.commitThenSend(slot: .authForm) { onSubmit?() }
+            }
         if let focus, let fieldIdentifier {
             base.focused(focus, equals: fieldIdentifier)
         } else {
@@ -1461,11 +1469,19 @@ struct CredentialField: View {
         }
     }
 
+    /// 비밀번호 칸에 커서가 있는가(바깥 포커스를 쓰는 칸 · 혼자 서는 칸).
+    private var isTypingSecret: Bool {
+        guard isSecure else { return false }
+        guard let focus, let fieldIdentifier else { return isFocused }
+        return focus.wrappedValue == fieldIdentifier
+    }
+
     @ViewBuilder
     private var field: some View {
         // 플레이스홀더는 위 Text 오버레이가 담당하므로 라벨은 비운다.
         if isSecure {
             SecureField("", text: $text)
+                .background(PasswordSuggestionAnchor(box: suggestionBox).frame(width: 0, height: 0))
         } else {
             // 이 칸이 선 창을 조합 확정 문에 알려 준다. 별명·팀 이름은 한글이라, 조합 중인 마지막 음절이
             // 바인딩에 올라오기 전에 [가입]·[팀 만들고 시작하기]가 눌리면 그 음절이 빠진다(v0.3.14 답장 칸과

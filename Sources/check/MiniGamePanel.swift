@@ -420,6 +420,9 @@ enum MiniGameSpaceKey {
     /// 모니터가 걸려 있는가(헤드리스 검증 지점).
     static var isInstalled: Bool { token != nil }
 
+    /// 마지막 스페이스가 **눌린 때**(켜진 뒤 흐른 초). 모니터 안에서는 `NSApp.currentEvent` 가 이 사건이라는 보장이 없어 따로 적는다.
+    @MainActor private(set) static var pressedAt: TimeInterval = 0
+
     /// 건다(멱등). shouldConsume 이 거짓이면 이벤트를 그대로 흘린다.
     /// 모니터를 건다. **이미 걸려 있으면 갈아 끼운다** — 예전에는 `guard token == nil` 로 첫 설치만 살렸는데,
     /// 창을 닫을 때 `onDisappear` 가 오지 않는 경우(AppKit 창은 orderOut 뒤에도 뷰가 살아 있다 — 할 일 보드에서
@@ -489,6 +492,7 @@ enum MiniGameSpaceKey {
             let isRepeat = isUp ? false : event.isARepeat
             // 창은 번호로 넘긴다 — NSEvent 를 메인 액터 클로저로 보내면 Swift 6 가 데이터 경쟁으로 막는다.
             let windowNumber = event.windowNumber
+            let pressTime = event.timestamp
             let hop = hopDirection(forKeyCode: keyCode)
             let pedal = pedal(forKeyCode: keyCode)
             let tankBit = tankMoveBit(forKeyCode: keyCode)
@@ -590,6 +594,7 @@ enum MiniGameSpaceKey {
                 // **키가 향한 창을 함께 넘긴다**(v0.3.62) — 여기까지 온 ESC 는 스페이스의 관대한 게이트만
                 // 지난 것이라 "남의 창으로 간 ESC" 가 섞여 있다. 그것을 가리는 것은 화면 몫이다(소유권 게이트).
                 if isEscape { return onEscape(target) }
+                pressedAt = pressTime
                 action()
                 return true
             }
@@ -1265,6 +1270,8 @@ struct CheckMiniGameWindowView: View {
                     guard !pressLatched else { return }
                     pressLatched = true
                     guard !pauseState.isFrozen else { return }
+                    // 누른 사건이 아니면(보조 기능이 누름을 흉내 낸 것) 0 — 그린 자리로 판정한다.
+                    input.actionAt = NSApp.currentEvent.flatMap { $0.type == .leftMouseDown ? $0.timestamp : nil } ?? 0
                     input.actionCount += 1
                 }
                 .onEnded { _ in pressLatched = false }
@@ -1348,6 +1355,7 @@ struct CheckMiniGameWindowView: View {
                     guard TankRankSheetGate.spaceReachesBoard(showsSheet: showsTankRanks) else { return }
                     input.tankMineCount &+= 1
                 } else {
+                    input.actionAt = MiniGameSpaceKey.pressedAt
                     input.actionCount += 1
                 }
             },

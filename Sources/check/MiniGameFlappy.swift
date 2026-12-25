@@ -188,6 +188,7 @@ struct FlappyGameView: View {
                 .onChange(of: context.date) { _, now in tick(now) }
         }
         .onChange(of: input.actionCount) { _, _ in act() }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { SmoothProbe.place($0) }
         .onChange(of: host.interruptToken) { _, _ in
             game.interrupt()
         }
@@ -204,6 +205,7 @@ struct FlappyGameView: View {
     }
 
     private func act() {
+        SmoothProbe.press(at: input.actionAt)
         let wasPlaying = game.isPlaying
         game.flap()
         // 새 판 첫 프레임은 정지해 있던 동안의 시간을 물려받지 않는다.
@@ -219,6 +221,7 @@ struct FlappyGameView: View {
         defer { lastTick = now }
         guard let last = lastTick else { return }
         game.step(dt: now.timeIntervalSince(last))
+        SmoothProbe.tick(now, value: Double(game.scrolled))
     }
 
     // MARK: 그림
@@ -229,6 +232,7 @@ struct FlappyGameView: View {
         ZStack {
             Canvas(rendersAsynchronously: false) { context, size in
                 draw(&context, size: size)
+                SmoothProbe.draw(game)
             }
             spriteAndScore
             scorePop

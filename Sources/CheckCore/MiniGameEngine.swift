@@ -357,6 +357,8 @@ package enum MiniGameFrameRate {
     /// 이른 프레임이 늦은 프레임보다 눈에 덜 띄므로(늦은 쪽이 곧 두 배로 늘어진 그 장이다) 이쪽을 고른다.
     /// 물리는 실 dt 를 쓰므로 어느 쪽이든 판의 속도는 변하지 않는다.
     package static let vsyncHeadroom = 0.01
+    /// 시험 가지에만 있다: 재는 문이 켤 때 한 번 적는 간격(없으면 앱 그대로).
+    nonisolated(unsafe) package static var paceOverride: Double?
 
     /// 이 주사율에서 쓸 목표 fps. 위 머리 주석의 규칙 ①~④ 그대로다.
     package static func targetFPS(forRefreshRate hz: Int) -> Int {
@@ -388,6 +390,7 @@ package enum MiniGameFrameRate {
     /// 같다(k=4 에서 주기의 1% 를 빼면 vsync 4%가 되어 여유가 k 에 끌려다닌다). 폴백(저더를 감수하는 60)은
     /// 나눠떨어지지 않으니 뺄 vsync 도 없다 — 정확히 1/60 을 요구한다.
     package static func minimumInterval(forRefreshRate hz: Int) -> Double {
+        if let paceOverride { return paceOverride }
         let fps = targetFPS(forRefreshRate: hz)
         guard hz >= minPlausibleHz, hz % fps == 0 else { return 1.0 / Double(fps) }
         let vsyncsPerFrame = Double(hz / fps)
@@ -459,6 +462,8 @@ package struct MiniGameInput: Equatable, Sendable {
     /// 클릭·스페이스가 올 때마다 1 증가. 게임은 onChange 로 감지해 점프/정지/시작을 처리한다.
     /// 테트리스에서는 이 카운터가 **하드드롭**(과 시작·다시)이다 — 셋 다 "한 번의 결정"이라 같은 자리에 접힌다.
     package var actionCount: Int = 0
+    /// 마지막 누름이 **일어난 때**(켜진 뒤 흐른 초 — `NSEvent.timestamp` 의 축). 0 이면 모른다. 타이밍 바만 읽는다(누른 때의 자리로 판정).
+    package var actionAt: TimeInterval = 0
 
     // ── 테트리스(v0.3.38)만 읽는 칸들 ───────────────────────────────────────────────
     // **더하는 방향으로만** 넓혔다: 기존 두 게임의 잎 뷰는 `actionCount` 만 보므로 한 줄도 안 바뀐다.

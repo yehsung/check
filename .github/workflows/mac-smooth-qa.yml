@@ -1,0 +1,28 @@
+# 플래피 · 타이밍 바가 고르게 그려지는지 클라우드 맥에서 재고, 진짜 키보드 · 마우스 사건으로 한 판씩 둔다. 비밀값 0개 · 운영 서버로 못 나간다(qa/mac-smooth/run.sh).
+name: mac-smooth-qa
+on:
+  push:
+    branches: ['qa/mac-play-smooth-**']
+permissions:
+  contents: read
+concurrency:
+  group: mac-smooth-qa-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  play:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 앱 만들기(출시와 같은 스크립트 · 열쇠 없음)
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
+          ./scripts/build-local.sh > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E 'error' "$RUNNER_TEMP/build.log" | head -n 40; tail -n 30 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: 재고 한 판씩 두기
+        run: bash qa/mac-smooth/run.sh "$GITHUB_WORKSPACE/dist/aing-check.app" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: mac-smooth, path: '${{ runner.temp }}/out', retention-days: 7 }

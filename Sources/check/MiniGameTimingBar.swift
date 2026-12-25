@@ -69,6 +69,7 @@ struct TimingBarGameView: View {
                 .onChange(of: context.date) { _, now in tick(now) }
         }
         .onChange(of: input.actionCount) { _, count in handleAction(count) }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { SmoothProbe.place($0) }
         .onChange(of: host.interruptToken) { _, _ in interrupt() }
     }
 
@@ -83,6 +84,7 @@ struct TimingBarGameView: View {
         defer { lastTick = now }
         guard let last = lastTick else { return }          // 시작 뒤 첫 프레임은 기준만 잡는다.
         game.step(dt: min(now.timeIntervalSince(last), TimingBarGame.maxStep))
+        if let value = SmoothProbe.timing(game) { SmoothProbe.tick(now, value: value) }
         if case .finished(let total) = game.phase, !reportedFinish {
             reportedFinish = true
             host.onFinished(total)
@@ -95,8 +97,15 @@ struct TimingBarGameView: View {
         lastAction = count
         // 정지 중 스페이스·클릭은 판을 건드리지 않는다 — 재개는 허브가 쥐고 있다(정지 화면 뒤에서 라운드가 끝나면 안 된다).
         guard !host.isPaused else { return }
+        SmoothProbe.press(at: input.actionAt)
         let wasPlaying = game.isPlaying
-        game.tap()
+        // 판정은 처리한 때가 아니라 **누른 때**의 자리로(글쇠 · 마우스 사건이 들고 온 시각 — `MiniGameInput.actionAt`).
+        var offset: TimeInterval = 0
+        if let lastTick, input.actionAt > 0 {
+            let touchedAt = Date(timeIntervalSinceNow: input.actionAt - ProcessInfo.processInfo.systemUptime)
+            offset = TimingBarGame.judgeOffset(touchedAt: touchedAt, lastTick: lastTick)
+        }
+        game.tap(offset: offset)
         if game.isPlaying, !wasPlaying {
             reportedFinish = false
             lastTick = nil
@@ -185,6 +194,7 @@ private struct TimingBarFrame: View {
         ZStack {
             Canvas(rendersAsynchronously: false) { context, size in
                 draw(&context, size: size, stage: stage)
+                SmoothProbe.draw(game)
             }
             TimingBarOverlay(game: game, stage: stage, bestScore: bestScore,
                              reduceMotion: reduceMotion, container: container)

@@ -66,6 +66,8 @@ package struct TimingBarGame: Equatable, Sendable {
     package static let resultHold: TimeInterval = 0.6
     /// 한 걸음의 상한. 앱 정지·팝오버 재표시 뒤 첫 프레임이 몇 초를 한꺼번에 흘리지 않게.
     package static let maxStep: TimeInterval = 1.0 / 30.0
+    /// 누른 때를 되짚는 폭의 상한. 이보다 멀면(앱이 잠깐 멈췄다 돌아온 뒤 · 시계가 다름) 버리고 그린 자리로 판정한다.
+    package static let maxTapOffset: TimeInterval = 0.1
 
     package private(set) var phase: Phase = .ready
     package private(set) var roundScores: [Int] = []
@@ -170,6 +172,12 @@ package struct TimingBarGame: Equatable, Sendable {
         return .miss
     }
 
+    /// `tap(offset:)` 에 넣을 값: 누른 때 − 마지막 장의 시각 − **반 장**. 반 장을 빼는 것은 평균 판정 자리를 예전과 같게 두려는 것이다
+    /// (예전에는 마지막 장의 자리라 누른 때보다 평균 반 장 앞이었다) — 장에 걸리느냐로 갈리던 흔들림만 없앤다.
+    package static func judgeOffset(touchedAt: Date, lastTick: Date) -> TimeInterval {
+        touchedAt.timeIntervalSince(lastTick) - 0.5 / Double(MiniGameFrameRate.baselineFPS)
+    }
+
     // MARK: 전이
 
     package mutating func step(dt: TimeInterval) {
@@ -192,14 +200,20 @@ package struct TimingBarGame: Equatable, Sendable {
     }
 
     /// 클릭. 시작 전/끝난 뒤엔 새 판, 진행 중엔 정지. 결과 표시 중엔 무시(두 번 눌러 다음 라운드를 잃지 않게).
-    package mutating func tap() {
+    ///
+    /// - offset: **누른 때 − 마지막으로 그린 때**(초). 판정을 '처리한 때'가 아니라 '누른 때'의 마커 자리로 한다.
+    ///   10라운드는 마커가 한 장(1/60초)에 목표 구간 폭보다 더 움직인다 — 장 단위로 판정하면 제때 눌러도 갈린다.
+    ///   0 이면 예전 그대로다. 이 라운드가 시작하기 **전에** 누른 것(결과 표시 중에 누른 것이 늦게 온 것)은 무시한다.
+    package mutating func tap(offset: TimeInterval = 0) {
         switch phase {
         case .ready, .finished:
             roundScores = []
             lastHit = nil
             stoppedPosition = nil
             startRound(1)
-        case .running(let round, let t):
+        case .running(let round, let drawn):
+            let t = drawn + (abs(offset) <= Self.maxTapOffset ? offset : 0)
+            guard t >= 0 else { return }
             let p = Self.markerPosition(t: t, period: Self.period(round: round))
             let d = abs(p - targetCenter) / (targetWidthValue / 2)
             let score = Self.roundScore(distance: d)

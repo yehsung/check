@@ -235,8 +235,21 @@ package struct FlappyGame: Equatable, Sendable {
     package static let shiftDelayRange: ClosedRange<TimeInterval> = 0.45...1.10
     /// 튀는 데 걸리는 시간(초). 순간이동처럼 보이되 프레임 사이가 이어진다.
     package static let shiftDuration: TimeInterval = 0.12
+    /// 튀기를 **마친 뒤 아잉이에게 닿기까지** 남기는 최소 시간(초). 기둥이 빨리 와도 아잉이가 틈에 들어가기 전에 튀기를 마친다.
+    package static let shiftClearance: TimeInterval = 0.20
     /// 튀기를 마친 뒤 붉은 예고가 빠지는 시간(초). 바로 끄면 "깜빡"으로 읽히고, 길면 다음 기둥 예고와 섞인다.
     package static let warningFade: TimeInterval = 0.35
+
+    /// 화면에 들어온 기둥이 실제로 튀기까지의 지연. 뽑은 값(`raw`)을 **닿기 전에 마칠 수 있는 범위**로 비례해 옮긴다 — 끝에 몰아 자르면
+    /// 모두 닿기 직전에 튀어 오히려 피하기 어렵다. 빠르기는 닿을 때까지 더 오를 수 있는 만큼(앞 기둥 둘) 앞당겨 본다.
+    /// 여유가 있으면(낮은 점수) 뽑은 값 그대로다. 튀는 비율 · 폭 · 빠르기 · 난수 순서는 안 바뀐다.
+    package static func shiftDelay(_ raw: TimeInterval, pipeX: CGFloat, score: Int) -> TimeInterval {
+        let earliest = shiftDelayRange.lowerBound, latest = shiftDelayRange.upperBound
+        let arrival = TimeInterval((pipeX - (birdX + hitboxSize / 2)) / speed(forScore: score + pipeCount - 1))
+        let limit = max(earliest, arrival - shiftDuration - shiftClearance)
+        guard limit < latest else { return raw }
+        return earliest + (raw - earliest) / (latest - earliest) * (limit - earliest)
+    }
 
     // MARK: 순수 규칙 — 물리·충돌
 
@@ -340,7 +353,7 @@ package struct FlappyGame: Equatable, Sendable {
             pipes[i].x -= speed * CGFloat(dt)
             // 화면 오른쪽 끝에 들어온 순간 '튈 시각'을 확정한다(화면 밖에서 미리 튀면 서프라이즈가 아니다).
             if let delay = pipes[i].shiftDelay, pipes[i].shiftAt == nil, pipes[i].x <= Self.width {
-                pipes[i].shiftAt = elapsed + delay
+                pipes[i].shiftAt = elapsed + Self.shiftDelay(delay, pipeX: pipes[i].x, score: score)
             }
             if !pipes[i].passed, bird.x > pipes[i].x + Self.pipeWidth {
                 pipes[i].passed = true

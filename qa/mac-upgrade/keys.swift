@@ -1,7 +1,19 @@
-// 진짜 키보드 신호(시험 도구). 사용: keys <글쇠 번호,번호,…>   36 = ↩ · 48 = ⇥ · 53 = Esc · c9 = ⌘V · h36 = 누른 채 1.8초(0.4초 뒤부터 되풀이 신호) · 숫자 앞 s = 0.25초 쉬고 · w = 1.2초 쉬기 · m700x315 = 그 자리를 마우스로 누르기. 사람이 치는 빠르기로 하나씩 보낸다
+// 진짜 키보드 신호(시험 도구). 사용: keys <글쇠 번호,번호,…>   36 = ↩ · 48 = ⇥ · 53 = Esc · c9 = ⌘V · h36 = 누른 채 1.8초(0.4초 뒤부터 되풀이 신호) · 숫자 앞 s = 0.25초 쉬고 · w = 1.2초 쉬기 · m700x315 = 그 자리를 마우스로 누르기 · b36 = 앱에 작은 창(암호 상자)이 새로 뜨는 순간 누르기(8초까지 기다리고, 안 뜨면 안 누른다). 사람이 치는 빠르기로 하나씩 보낸다
+import AppKit
 import CoreGraphics
 import Foundation
 let source = CGEventSource(stateID: .hidSystemState)
+/// 시험 앱이 화면에 띄운 창 가운데 암호 상자만 한 크기인 것
+let owner = NSRunningApplication.runningApplications(withBundleIdentifier: ProcessInfo.processInfo.environment["REAL_BUNDLE"] ?? "").first?.processIdentifier
+func smallWindows() -> Set<Int> {
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    return Set(list.compactMap { w in
+        guard let pid = w[kCGWindowOwnerPID as String] as? Int32, pid == owner, let id = w[kCGWindowNumber as String] as? Int,
+              let box = w[kCGWindowBounds as String] as? [String: Double], let width = box["Width"], let height = box["Height"] else { return nil }
+        return (60...320).contains(width) && (18...90).contains(height) ? id : nil
+    })
+}
+let before = smallWindows()
 func hold(_ down: Bool) {
     let e = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: down); e?.type = .flagsChanged; e?.flags = down ? .maskCommand : []
     e?.post(tap: .cghidEventTap); usleep(35_000)
@@ -13,7 +25,13 @@ for word in CommandLine.arguments[1].split(separator: ",") {
         continue
     }
     if word == "w" { usleep(1_200_000); continue }   // 쉬기
-    guard let code = CGKeyCode(word.drop { "chs".contains($0) }) else { continue }
+    guard let code = CGKeyCode(word.drop { "chsb".contains($0) }) else { continue }
+    if word.hasPrefix("b") {
+        let start = Date(); var seen = false
+        while !seen, Date().timeIntervalSince(start) < 8 { seen = !smallWindows().subtracting(before).isEmpty; if !seen { usleep(2_000) } }
+        print("상자", seen ? "뜸" : "안 뜸", String(format: "%.3f초", Date().timeIntervalSince(start)), "앱", owner ?? 0)
+        guard seen else { continue }
+    }
     let command = word.hasPrefix("c")
     if word.hasPrefix("s") { usleep(250_000) }
     if command { hold(true) }   // ⌘ 는 사람처럼 따로 누르고 따로 뗀다

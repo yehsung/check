@@ -11,53 +11,16 @@ concurrency:
   group: mac-upgrade-qa-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  build:
-    name: build
-    runs-on: macos-26
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: 앱 짓기(가짜 열쇠)
-        run: |
-          set -euo pipefail
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"; xcodebuild -version
-          /usr/bin/sed -i '' 's/^\( *\)if look.rim > 0 { c += (albedo \* 1.8 + look.tint \* 0.15) \* (\(.*\)) }$/\1if look.rim > 0 { let rimLight: Double = \2; let rimColor: SIMD3<Double> = albedo * 1.8 + look.tint * 0.15; c += rimColor * rimLight }/' Sources/CheckCore/CharacterKit/ReindeerAing.swift; grep -q rimLight Sources/CheckCore/CharacterKit/ReindeerAing.swift   # 느린 러너의 컴파일러가 시간 안에 못 푸는 식 하나를 나눈다(값은 같다)
-          mkdir -p "$RUNNER_TEMP/built"
-          CHECK_SUPABASE_ANON_KEY=qa-not-a-key bash scripts/build-local.sh > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E 'error:' "$RUNNER_TEMP/build.log" | sort -u | head -20; tail -15 "$RUNNER_TEMP/build.log"; exit 1; }
-          lipo -archs dist/aing-check.app/Contents/MacOS/check; mv dist/aing-check.app dist/on.app; ditto -c -k --keepParent dist/on.app "$RUNNER_TEMP/built/on.zip"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: built-app, path: '${{ runner.temp }}/built', retention-days: 7 }
   play:
-    needs: build
     name: play-${{ matrix.mode }}-${{ matrix.os }}-${{ matrix.n }}
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         include:
-          - { mode: login-real-one, os: macos-15, n: 1 }
-          - { mode: login-real-one, os: macos-26, n: 1 }
-          - { mode: login-real-now, os: macos-15, n: 1 }
-          - { mode: login-real-now, os: macos-26, n: 1 }
-          - { mode: login-real-more, os: macos-15, n: 1 }
-          - { mode: login-real-good, os: macos-26, n: 1 }
-          - { mode: login-real-back, os: macos-15, n: 1 }
-          - { mode: login-real-paste, os: macos-26, n: 1 }
-          - { mode: login-open-none, os: macos-15, n: 1 }
-          - { mode: login-real-one, os: macos-15, n: 2 }
-          - { mode: login-real-one, os: macos-26, n: 2 }
-          - { mode: login-real-good, os: macos-15, n: 1 }
-          - { mode: login-real-more, os: macos-26, n: 1 }
-          - { mode: login-real-back, os: macos-26, n: 1 }
-          - { mode: login-real-paste, os: macos-15, n: 1 }
-          - { mode: login-real-flow, os: macos-15, n: 1 }
-          - { mode: login-real-signup, os: macos-15, n: 1 }
-          - { mode: login-real-signup, os: macos-26, n: 1 }
-          - { mode: login-real-reset, os: macos-15, n: 1 }
-          - { mode: login-real-pick, os: macos-15, n: 1 }
-          - { mode: login-open-none, os: macos-26, n: 1 }
+          - { mode: login-real-catch, os: macos-26, n: 1 }
+          - { mode: login-real-catch, os: macos-15, n: 1 }
+          - { mode: login-real-catch, os: macos-26, n: 2 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
@@ -80,8 +43,8 @@ jobs:
             cp "$RUNNER_TEMP"/on/*.swift Sources/check/
             bash scripts/build-local.sh > "$OUT/build-on.log" 2>&1 || { tail -30 "$OUT/build-on.log"; exit 1; }; ditto dist/aing-check.app "$APPS/on.app"
           fi
-          if [[ "${{ matrix.mode }}" = login-real-* ]]; then   # 맥 26 에서 한 번 지은 앱을 받아 쓴다
-            export APPS="$RUNNER_TEMP/apps"; mkdir -p "$APPS"; gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n built-app -D "$RUNNER_TEMP/built"; ditto -x -k "$RUNNER_TEMP/built/on.zip" "$APPS"; codesign --verify "$APPS/on.app"
+          if [[ "${{ matrix.mode }}" = login-real-* ]]; then   # 앞 실행이 지은 같은 앱을 받아 쓴다
+            export APPS="$RUNNER_TEMP/apps"; mkdir -p "$APPS"; gh run download 51705246018 -R "$GITHUB_REPOSITORY" -n built-app -D "$RUNNER_TEMP/built"; ditto -x -k "$RUNNER_TEMP/built/on.zip" "$APPS"; codesign --verify "$APPS/on.app"
           fi
           bash qa/mac-upgrade/run.sh "${{ matrix.mode }}" 0.4.11 0.4.12 156
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

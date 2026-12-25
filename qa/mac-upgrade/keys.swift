@@ -1,4 +1,4 @@
-// 진짜 키보드 신호(시험 도구). 사용: keys <글쇠 번호,번호,…>   36 = ↩ · 48 = ⇥ · 53 = Esc · c9 = ⌘V · h36 = 누른 채 1.8초(0.4초 뒤부터 되풀이 신호) · 숫자 앞 s = 0.25초 쉬고 · w = 1.2초 쉬기 · m700x315 = 그 자리를 마우스로 누르기 · b36 = 앱에 작은 창(암호 상자)이 새로 뜨는 순간 누르기(8초까지 기다리고, 안 뜨면 안 누른다). 사람이 치는 빠르기로 하나씩 보낸다
+// 진짜 키보드 신호(시험 도구). 사용: keys <글쇠 번호,번호,…>   36 = ↩ · 48 = ⇥ · 53 = Esc · c9 = ⌘V · h36 = 누른 채 1.8초(0.4초 뒤부터 되풀이 신호) · 숫자 앞 s = 0.25초 쉬고 · w = 1.2초 쉬기 · m700x315 = 그 자리를 마우스로 누르기 · b36 = 앱에 작은 창(암호 상자)이 새로 뜨는 순간 누르기(8초까지 기다리고, 안 뜨면 안 누른다) · b0 = 작은 창이 뜰 때까지 기다리기만(6초, 안 뜨면 뒤의 것도 안 누른다). 사람이 치는 빠르기로 하나씩 보낸다
 import AppKit
 import CoreGraphics
 import Foundation
@@ -14,6 +14,7 @@ func smallWindows() -> Set<Int> {
     })
 }
 let before = smallWindows()
+var waited = false
 func hold(_ down: Bool) {
     let e = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: down); e?.type = .flagsChanged; e?.flags = down ? .maskCommand : []
     e?.post(tap: .cghidEventTap); usleep(35_000)
@@ -25,6 +26,11 @@ for word in CommandLine.arguments[1].split(separator: ",") {
         continue
     }
     if word == "w" { usleep(1_200_000); continue }   // 쉬기
+    if word == "b0" {   // 상자가 떠 있게 한 뒤에 이어서 누른다
+        let start = Date(); while smallWindows().subtracting(before).isEmpty, Date().timeIntervalSince(start) < 6 { usleep(2_000) }
+        waited = !smallWindows().subtracting(before).isEmpty; print("상자", waited ? "뜸" : "안 뜸", String(format: "%.3f초", Date().timeIntervalSince(start)), "앱", owner ?? 0)
+        if waited { continue } else { break }
+    }
     guard let code = CGKeyCode(word.drop { "chsb".contains($0) }) else { continue }
     if word.hasPrefix("b") {
         let start = Date(); var seen = false
@@ -34,6 +40,7 @@ for word in CommandLine.arguments[1].split(separator: ",") {
     }
     let command = word.hasPrefix("c")
     if word.hasPrefix("s") { usleep(250_000) }
+    if waited, code == 36 { print("Enter 앞 상자", smallWindows().subtracting(before).isEmpty ? "없음" : "있음") }
     if command { hold(true) }   // ⌘ 는 사람처럼 따로 누르고 따로 뗀다
     for down in [true, false] {
         let e = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)

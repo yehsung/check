@@ -1,0 +1,41 @@
+# 옛 맥 판에서 밀린 근무가 새 판으로 바꾼 뒤 올라가는지 실제 앱으로 보기. 비밀값 0개 — 앱은 공개 릴리스를 받고 가짜 서버가 답한다.
+# 운영 서버로 못 나가는 것을 확인한 뒤에만 앱을 켠다(qa/mac-upgrade/run.sh). 기록의 이름과 숫자는 모두 시험용이다.
+name: mac-upgrade-qa
+on:
+  push:
+    branches: ['qa/mac-upgrade-**']
+permissions:
+  contents: read
+concurrency:
+  group: mac-upgrade-qa-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  play:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        old: ['0.3.71', '0.3.88', '0.3.59']
+        new: ['0.4.12']
+    runs-on: macos-26
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 갈아타 보기
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
+          export OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          for v in "${{ matrix.old }}" "${{ matrix.new }}"; do
+            mkdir -p "$RUNNER_TEMP/dl/$v"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/dl/$v.zip" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$v/aing-check.zip"
+            shasum -a 256 "$RUNNER_TEMP/dl/$v.zip" | cut -c1-64 | sed "s/^/$v /" | tee -a "$OUT/sha256.txt"
+            ditto -x -k "$RUNNER_TEMP/dl/$v.zip" "$RUNNER_TEMP/dl/$v"
+          done
+          app() { find "$RUNNER_TEMP/dl/$1" -maxdepth 2 -name '*.app' | head -1; }
+          bash qa/mac-upgrade/run.sh "$(app "${{ matrix.old }}")" "$(app "${{ matrix.new }}")"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'mac-upgrade-${{ matrix.old }}', path: '${{ runner.temp }}/out', retention-days: 7 }

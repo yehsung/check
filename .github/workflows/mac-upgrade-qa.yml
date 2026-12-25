@@ -21,21 +21,23 @@ jobs:
           - { mode: login-real-one, os: macos-26, n: 1 }
           - { mode: login-real-now, os: macos-15, n: 1 }
           - { mode: login-real-now, os: macos-26, n: 1 }
-          - { mode: login-real-paste, os: macos-15, n: 1 }
+          - { mode: login-real-more, os: macos-15, n: 1 }
+          - { mode: login-real-good, os: macos-26, n: 1 }
+          - { mode: login-real-back, os: macos-15, n: 1 }
           - { mode: login-real-paste, os: macos-26, n: 1 }
-          - { mode: login-real-flow, os: macos-15, n: 1 }
-          - { mode: login-real-more, os: macos-26, n: 1 }
           - { mode: login-open-none, os: macos-15, n: 1 }
           - { mode: login-real-one, os: macos-15, n: 2 }
           - { mode: login-real-one, os: macos-26, n: 2 }
+          - { mode: login-real-good, os: macos-15, n: 1 }
+          - { mode: login-real-more, os: macos-26, n: 1 }
+          - { mode: login-real-back, os: macos-26, n: 1 }
+          - { mode: login-real-paste, os: macos-15, n: 1 }
+          - { mode: login-real-flow, os: macos-15, n: 1 }
           - { mode: login-real-signup, os: macos-15, n: 1 }
           - { mode: login-real-signup, os: macos-26, n: 1 }
           - { mode: login-real-reset, os: macos-15, n: 1 }
           - { mode: login-real-pick, os: macos-15, n: 1 }
-          - { mode: login-real-paste, os: macos-15, n: 2 }
-          - { mode: login-real-paste, os: macos-26, n: 2 }
-          - { mode: login-real-now, os: macos-15, n: 2 }
-          - { mode: login-real-now, os: macos-26, n: 2 }
+          - { mode: login-open-none, os: macos-26, n: 1 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:

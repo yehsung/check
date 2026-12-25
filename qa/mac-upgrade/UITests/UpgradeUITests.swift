@@ -226,8 +226,8 @@ final class Run {
                 app.textFields.firstMatch.click(); pause(0.5); app.typeText("123456"); click("코드 확인"); pause(3)
                 guard secret.waitForExistence(timeout: 6) else { log("LADDER|새 비밀번호 칸 없음"); snap("새 비밀번호 칸 없음"); return }
             }
-            func length() -> Int { ((secret.value as? String) ?? "").count }
-            if place != "at=reset" { email.click(); pause(2); app.typeText("qa@example.com") }; let typed = ["paste": "48,c9", "instant": "48,c9,36", "slow": "48,w,18,w,19,w,20,w", "blank": "48,w,w", "one": "48,18", "flow": "48,s18,s19,s20,s21,s23,s22,s26,s28,s25,s29"], first = String(steps.prefix { $0 != "," }); let line = typed[first] ?? "48,18,19,20"; real(place == "at=reset" ? String(line.dropFirst(3)) : line); pause(first == "slow" || first == "flow" ? 8 : 3); log("LADDER|다 친 뒤|상자 \(box.exists)|글자 \(length())개|요청 \(count(path))개")
+            func length() -> Int { secret.exists ? ((secret.value as? String) ?? "").count : 0 }
+            if place != "at=reset" { email.click(); pause(2); app.typeText("qa@example.com") }; let typed = ["paste": "48,c9", "instant": "48,c9,36", "slow": "48,w,18,w,19,w,20,w", "blank": "48,w,w", "one": "48,18", "back": "48,18,m300x500", "good": "48,s0,s34,s45,s5,s27,s17,s14,s1,s17,s27,s18,s19,s20,s21", "flow": "48,s18,s19,s20,s21,s23,s22,s26,s28,s25,s29"], first = String(steps.prefix { $0 != "," }); let line = typed[first] ?? "48,18,19,20"; real(place == "at=reset" ? String(line.dropFirst(3)) : line); pause(["slow", "flow", "good"].contains(first) ? 8 : 3); log("LADDER|다 친 뒤|상자 \(box.exists)|글자 \(length())개|요청 \(count(path))개")
             for how in steps.split(separator: ",").map(String.init) where typed[how] == nil {
                 let up = box.exists, n = count(path); snap("\(how) 앞")
                 switch how {
@@ -238,6 +238,8 @@ final class Run {
                 case "esc": real("53"); real("36")
                 case "down": real("125,36")   // 아래 화살표 뒤 ↩
                 case "pad": real("76")
+                case "quick": real("19,36")   // 한 글자를 더 치고 바로 ↩
+                case "reopen": app.statusItems.firstMatch.click(); pause(1.5); real("19"); pause(1); if length() == 0 { secret.click(); pause(1); real("19") }; pause(3)   // 닫은 창을 다시 열어 이어 친다
                 case "burst": real("18,19,20,21"); pause(1.5)   // 네 자를 이어서
                 case "clear": real("c0,51"); pause(2.5)   // 다 지우고 상자가 다시 뜨는지
                 case "hold": real("h36")
@@ -247,7 +249,7 @@ final class Run {
                 default: log("SET \(UUID().uuidString.prefix(8)) \(how)"); pause(1.5); real("36")
                 }
                 let ok = reached(path, after: n, 3); pause(1); snap("\(how) 뒤")
-                log("LADDER|\(how)|보냄 \(ok) \(count(path) - n)번|상자 \(up) → \(box.exists)|글자 \(length())개")
+                log("LADDER|\(how)|보냄 \(ok) \(count(path) - n)번|상자 \(up) → \(box.exists)|글자 \(length())개|칸 \(secret.exists)")
             }
         case "fix":   // 켜 둔 빈 앱의 화면을 바꾼다
             let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults"); p.arguments = ["write", "com.aingcheck.qa.bare", "fix", rest]; try? p.run(); p.waitUntilExit(); pause(1.5); log("FIX \(rest)")

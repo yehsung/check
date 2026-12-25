@@ -11,7 +11,7 @@ final class PasswordSuggestionBox {
     /// 칸에 커서가 있는가.
     var isTyping = false { didSet { if isTyping != oldValue { update() } } }
     /// 칸의 글자 수.
-    var length = 0 { didSet { if (length > 0) != (oldValue > 0) { update() } } }
+    var length = 0 { didSet { update() } }
     private var timer: Timer?
     var isWatching: Bool { timer != nil }
 
@@ -32,7 +32,7 @@ final class PasswordSuggestionBox {
         timer = clock
     }
 
-    private func look() {
+    func look() {
         // 팝오버가 닫혔으면 멈춘다. 다시 열리면 `PasswordSuggestionAnchor` 가 `update()` 를 부른다.
         guard let window, window.isVisible else { return update() }
         guard let box = window.childWindows?.first(where: Self.isSuggestion) else { return }

@@ -554,6 +554,7 @@ extension WorkTimerStore {
                 }
                 guard generation == sessionGeneration else { return }
                 session = created
+                self.password = ""   // 이어지는 준비를 기다리는 동안 같은 가입이 다시 나갈 틈을 없앤다
                 await ensureBootstrapForFreshSession()
                 guard generation == sessionGeneration else { return }
                 // 초대 코드는 선택 — 가입 마무리의 '코드로 들어가기' 갈래가 group 길로 처리한다(없으면 개인).

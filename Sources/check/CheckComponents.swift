@@ -1427,6 +1427,7 @@ struct CredentialField: View {
             warningTask?.cancel()
             suggestionBox.isTyping = false
         }
+        .onAppear { suggestionBox.isTyping = isTypingSecret }   // 닫았다 다시 열면 값이 그대로라 아래 줄이 안 불릴 수 있다
         .onChange(of: isTypingSecret, initial: true) { _, typing in suggestionBox.isTyping = typing }
         .onChange(of: text, initial: true) { _, new in if isSecure { suggestionBox.length = new.count } }
     }

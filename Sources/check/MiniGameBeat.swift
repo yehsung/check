@@ -20,13 +20,14 @@ struct MiniGameBeat<Content: View>: View {
 
     var body: some View {
         content(clock.date)
-            .onChange(of: Setting(refreshHz: refreshHz, paused: paused, display: MiniGameFrameRateMonitor.shared.display), initial: true) { _, now in
+            .onChange(of: Setting(refreshHz: refreshHz, paused: paused, display: MiniGameFrameRateMonitor.shared.display,
+                                  screens: MiniGameFrameRateMonitor.shared.screens), initial: true) { _, now in
                 now.paused ? clock.stop() : clock.start(refreshHz: now.refreshHz, display: now.display)
             }
             .onDisappear { clock.stop() }
     }
 
-    private struct Setting: Equatable { let refreshHz: Int; let paused: Bool; let display: CGDirectDisplayID? }
+    private struct Setting: Equatable { let refreshHz: Int; let paused: Bool; let display: CGDirectDisplayID?; let screens: Int }
 }
 
 /// 화면의 신호(`CADisplayLink`)를 듣는 시계. 멈추면 신호를 아예 끊는다(유휴 0%).
@@ -36,14 +37,14 @@ final class MiniGameBeatClock {
     private(set) var date = Date()
     @ObservationIgnored private var link: CADisplayLink?
     @ObservationIgnored private var lastTarget = 0.0
-    @ObservationIgnored private var wanted = 1.0 / 60
+    @ObservationIgnored private var hz = 60
 
     /// 창이 화면 뒤에 가려도 판이 멈추지 않게 창이 아니라 **화면**에서 신호를 받는다. 화면을 옮기면 `display` 가 바뀌어 다시 불린다.
     func start(refreshHz: Int, display: CGDirectDisplayID?) {
         stop()
         guard let screen = NSScreen.screens.first(where: { $0.displayID == display }) ?? NSScreen.main ?? NSScreen.screens.first else { return }
         let fps = Double(MiniGameFrameRate.targetFPS(forRefreshRate: refreshHz))
-        wanted = 1 / fps
+        hz = refreshHz
         let link = screen.displayLink(target: Ear(self), selector: #selector(Ear.beat(_:)))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: Float(fps), maximum: Float(fps), preferred: Float(fps))
         link.add(to: .main, forMode: .common)
@@ -56,10 +57,20 @@ final class MiniGameBeatClock {
         lastTarget = 0
     }
 
+    /// 이 신호에 새 장을 그리는가. 화면이 요구한 박자(120Hz 에서 60)를 안 지켜 주고 매번 부르면 걸러 듣는다.
+    /// 문턱은 요구한 간격에서 **반 신호**를 뺀 자리 — 그래야 240Hz 처럼 여러 신호에 한 장인 화면도 늘 같은 수를 거른다.
+    nonisolated static func takes(target: Double, last: Double, refreshHz: Int) -> Bool {
+        let fps = MiniGameFrameRate.targetFPS(forRefreshRate: refreshHz)
+        return target - last > 1 / Double(fps) - 0.5 / Double(max(refreshHz, fps))
+    }
+
+    /// 지금 신호를 듣고 있는가(멈춘 동안 배터리를 안 쓰는지 시험이 본다).
+    var isListening: Bool { link != nil }
+
     fileprivate func beat(_ link: CADisplayLink) {
         guard link === self.link else { return }
-        // 120Hz 화면이 요구한 60 을 안 지켜 주면 한 박자 걸러 듣는다.
-        guard link.targetTimestamp - lastTarget > wanted * 0.75 else { return }
+        SmoothProbe.heard()
+        guard Self.takes(target: link.targetTimestamp, last: lastTarget, refreshHz: hz) else { return }
         lastTarget = link.targetTimestamp
         date = Date(timeIntervalSinceNow: link.targetTimestamp - CACurrentMediaTime())
     }

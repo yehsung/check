@@ -1,6 +1,6 @@
 // 플래피 · 타이밍 바를 진짜 키보드 · 마우스 사건으로 두는 도구(GitHub 클라우드 맥에서만 쓴다).
 //   player <state.txt> <flappy|timing_bar> <measure|idle|full> <초> <일지>
-// 앱의 재는 문(SmoothProbe)이 적는 판을 읽고 누를 때를 정한다. measure = 판을 이어 가며 재기 · idle = 시작만 하고 안 누름 · full = 모든 조작으로 한 판.
+// 앱의 재는 문(SmoothProbe)이 적는 판을 읽고 누를 때를 정한다. measure = 판을 이어 가며 재기 · idle = 시작만 하고 안 누름 · full = 모든 조작으로 한 판 · close = 두다가 빨간 단추로 창을 닫는다 · switch = 멈추고 옆 메뉴의 테트리스로 옮긴다.
 import CoreGraphics
 import Foundation
 import QuartzCore
@@ -89,6 +89,20 @@ while CACurrentMediaTime() - start < limit, !over {
     resultAt = 0
     if t - n.at > 5 { note("판이 5초 멈춰 있음 — 이어하기"); bad += 1; escape(); usleep(3_500_000); continue }
     if mode == "idle" { usleep(5000); continue }
+    if mode == "switch", t - start > 6 {
+        note("닫기 누름 \(CACurrentMediaTime()) 단계 \(n.phase)"); escape(); usleep(600_000)
+        let p = CGPoint(x: n.board.minX - 152, y: n.board.minY + 48), before = read()!.presses   // 1024 x 768 화면의 창 배치에서 읽은 자리
+        mouse(.mouseMoved, p); usleep(200_000); mouse(.leftMouseDown, p); usleep(40_000); mouse(.leftMouseUp, p)
+        usleep(3_000_000); note("옮긴 동안 게임이 들은 누름 \(read()!.presses - before)"); over = true; continue
+    }
+    if mode == "close", t - start > 6 {
+        let at = ((try? String(contentsOfFile: (a[1] as NSString).deletingLastPathComponent + "/close.txt", encoding: .utf8)) ?? "").split(separator: " ").compactMap { Double($0) }
+        guard at.count == 2 else { note("빨간 단추 자리를 못 읽음"); exit(1) }
+        let p = CGPoint(x: at[0], y: at[1])
+        mouse(.mouseMoved, p); usleep(200_000)
+        note("닫기 누름 \(CACurrentMediaTime()) 단계 \(read()?.phase ?? -1)"); mouse(.leftMouseDown, p); usleep(40_000); mouse(.leftMouseUp, p)
+        usleep(4_000_000); over = true; continue
+    }
     if game == "flappy" {
         if mode == "full", !paused, n.score >= 3 { paused = true; pauseCheck(n); usleep(2_800_000); continue }
         if mode == "full", n.score >= 14 { usleep(2000); continue }   // 여기서부터 안 눌러 부딪혀 끝낸다

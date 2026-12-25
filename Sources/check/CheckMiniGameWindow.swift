@@ -132,7 +132,7 @@ final class CheckMiniGameWindowController: NSObject, NSWindowDelegate {
     /// (다음 `show()` 가 읽는다).
     @objc private func screenParametersDidChange(_ notification: Notification) {
         guard windowStorage != nil else { return }
-        frameRateMonitor.update(for: windowStorage)
+        frameRateMonitor.screensChanged(for: windowStorage)
     }
 
     // MARK: - 배선

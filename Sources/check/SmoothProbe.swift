@@ -6,7 +6,8 @@ import SwiftUI
 /// 클라우드 맥에서 플래피 · 타이밍 바가 고르게 그려지는지 재는 문. **시험 가지에만 있다** — 출시 판에 넣지 않는다.
 /// `--smooth-probe flappy|timing_bar --smooth-out <폴더> [--smooth-pace now|each|sixty|beat]` 가 없으면 아무 일도 하지 않는다.
 ///  · frames.bin — 배정밀도 넷(종류 · 켜진 뒤 흐른 초 · 값 둘)씩. 종류: 1 틱(그 장의 시각 · 판 값) 2 그림(판 값 · 0) 3 화면 박자(보일 때 · 주기)
-///    4 누름(사건이 난 때 · 몇 번째) 5 단계가 바뀜(단계 번호 · 점수)
+///    4 누름(사건이 난 때 · 몇 번째) 5 단계가 바뀜(단계 번호 · 점수) 6 박자를 들음(MiniGameBeat 가 신호를 받은 때)
+///  · close.txt — 창의 빨간 단추 자리(닫은 뒤 6 이 끊기는지 본다)
 ///  · state.txt — 누르는 도구가 읽는 지금 판(한 줄을 제자리에 덮어쓴다)
 ///  · pace: now = 앱 그대로 · each = 화면 박자마다 · sixty = 정확히 1/60초 · beat = 화면 신호(MiniGameBeat · 고친 것)
 enum SmoothProbe {
@@ -82,6 +83,8 @@ enum SmoothProbe {
         tickUptime = now + date.timeIntervalSinceNow
         buffer.add(1, now, tickUptime, value)
     }
+
+    @MainActor static func heard() { if isOn { buffer.add(6, CACurrentMediaTime(), 0, 0) } }
 
     @MainActor static func press(at eventTime: TimeInterval) {
         guard isOn else { return }
@@ -160,6 +163,10 @@ enum SmoothProbe {
             : CGRect(x: local.minX, y: content.bounds.height - local.maxY, width: local.width, height: local.height)
         let screen = window.convertToScreen(content.convert(inside, to: nil))
         board = CGRect(x: screen.minX, y: primary.frame.maxY - screen.maxY, width: screen.width, height: screen.height)
+        if let red = window.standardWindowButton(.closeButton), let out = value("--smooth-out") {
+            let spot = window.convertToScreen(red.convert(red.bounds, to: nil))
+            try? "\(spot.midX) \(primary.frame.maxY - spot.midY)".write(toFile: out + "/close.txt", atomically: true, encoding: .utf8)
+        }
         writeState()
     }
 

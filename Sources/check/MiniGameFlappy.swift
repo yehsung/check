@@ -191,6 +191,7 @@ struct FlappyGameView: View {
         .onChange(of: host.interruptToken) { _, _ in
             game.interrupt()
         }
+        .onChange(of: host.isPaused) { _, _ in lastTick = nil }
         .onChange(of: game.isPlaying) { _, playing in
             host.onPlayingChanged(playing)
         }

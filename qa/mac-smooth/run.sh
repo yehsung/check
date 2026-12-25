@@ -34,10 +34,13 @@ for r in 1 2 3; do
   for pace in $order; do for g in flappy timing_bar; do play "m$r-$g-$pace" $g $pace measure 40; done; done
 done
 play idle-timing_bar-now timing_bar now idle 40; play idle-timing_bar-beat timing_bar beat idle 40
+# 두다가 빨간 단추로 닫으면 화면 신호가 끊겨야 한다(배터리).
+play close-flappy flappy beat close 20; play close-timing_bar timing_bar beat close 20; play close-switch flappy beat switch 20 25
+for g in flappy timing_bar switch; do /usr/bin/python3 -I "$HERE/closed.py" "$OUT/close-$g" || FAIL=1; done
 # 게임 창은 밝은 모드에서도 늘 어둡다(CheckMiniGameWindow) — 한 판씩이면 된다. 플래피가 3점 전에 죽으면 멈춤을 못 해 보니 세 번까지.
 for try in 1 2 3; do play "full-flappy-$try" flappy beat full 110 60 && break; [ $try = 3 ] && FAIL=1; done
 for try in 1 2; do play "full-timing_bar-$try" timing_bar beat full 90 50 && break; [ $try = 2 ] && FAIL=1; done
-sudo pfctl -v -s rules > "$OUT/seal-count.txt" 2>/dev/null; sudo pfctl -q -d 2>/dev/null
+cat "$OUT"/close-*/closed.txt; sudo pfctl -v -s rules > "$OUT/seal-count.txt" 2>/dev/null; sudo pfctl -q -d 2>/dev/null
 cp ~/Library/Logs/DiagnosticReports/check-*.ips "$OUT/" 2>/dev/null
 /usr/bin/python3 -I "$HERE/analyze.py" "$OUT"/m?-* "$OUT"/idle-* "$OUT"/full-* | tee "$OUT/result.txt"
 exit $FAIL

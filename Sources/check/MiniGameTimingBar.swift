@@ -70,6 +70,7 @@ struct TimingBarGameView: View {
         .onChange(of: input.actionCount) { _, count in handleAction(count) }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { SmoothProbe.place($0) }
         .onChange(of: host.interruptToken) { _, _ in interrupt() }
+        .onChange(of: host.isPaused) { _, _ in lastTick = nil }
     }
 
     // MARK: 전이

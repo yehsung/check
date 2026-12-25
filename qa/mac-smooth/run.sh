@@ -30,13 +30,13 @@ play() {   # 이름 게임 박자 방식 초 [녹화 초]
 # 한 번 켜 두고 데운다(첫 켜기의 준비가 값에 안 섞이게). 그 뒤 차례를 돌려 가며 잰다. 재는 동안에는 녹화하지 않는다.
 play warm flappy now measure 15
 for r in 1 2 3; do
-  case $r in 1) order="now each sixty";; 2) order="each sixty now";; *) order="sixty now each";; esac
+  case $r in 2) order="beat now";; *) order="now beat";; esac
   for pace in $order; do for g in flappy timing_bar; do play "m$r-$g-$pace" $g $pace measure 40; done; done
 done
-play idle-timing_bar-now timing_bar now idle 40; play idle-timing_bar-each timing_bar each idle 40
+play idle-timing_bar-now timing_bar now idle 40; play idle-timing_bar-beat timing_bar beat idle 40
 # 게임 창은 밝은 모드에서도 늘 어둡다(CheckMiniGameWindow) — 한 판씩이면 된다. 플래피가 3점 전에 죽으면 멈춤을 못 해 보니 세 번까지.
-for try in 1 2 3; do play "full-flappy-$try" flappy now full 110 100 && break; [ $try = 3 ] && FAIL=1; done
-for try in 1 2; do play "full-timing_bar-$try" timing_bar now full 90 80 && break; [ $try = 2 ] && FAIL=1; done
+for try in 1 2 3; do play "full-flappy-$try" flappy beat full 110 60 && break; [ $try = 3 ] && FAIL=1; done
+for try in 1 2; do play "full-timing_bar-$try" timing_bar beat full 90 50 && break; [ $try = 2 ] && FAIL=1; done
 sudo pfctl -v -s rules > "$OUT/seal-count.txt" 2>/dev/null; sudo pfctl -q -d 2>/dev/null
 cp ~/Library/Logs/DiagnosticReports/check-*.ips "$OUT/" 2>/dev/null
 /usr/bin/python3 -I "$HERE/analyze.py" "$OUT"/m?-* "$OUT"/idle-* "$OUT"/full-* | tee "$OUT/result.txt"

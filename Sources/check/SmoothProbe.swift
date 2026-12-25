@@ -4,14 +4,15 @@ import CoreVideo
 import SwiftUI
 
 /// 클라우드 맥에서 플래피 · 타이밍 바가 고르게 그려지는지 재는 문. **시험 가지에만 있다** — 출시 판에 넣지 않는다.
-/// `--smooth-probe flappy|timing_bar --smooth-out <폴더> [--smooth-pace now|each|sixty]` 가 없으면 아무 일도 하지 않는다.
+/// `--smooth-probe flappy|timing_bar --smooth-out <폴더> [--smooth-pace now|each|sixty|beat]` 가 없으면 아무 일도 하지 않는다.
 ///  · frames.bin — 배정밀도 넷(종류 · 켜진 뒤 흐른 초 · 값 둘)씩. 종류: 1 틱(그 장의 시각 · 판 값) 2 그림(판 값 · 0) 3 화면 박자(보일 때 · 주기)
 ///    4 누름(사건이 난 때 · 몇 번째) 5 단계가 바뀜(단계 번호 · 점수)
 ///  · state.txt — 누르는 도구가 읽는 지금 판(한 줄을 제자리에 덮어쓴다)
-///  · pace: now = 앱 그대로 · each = 화면 박자마다 · sixty = 정확히 1/60초
+///  · pace: now = 앱 그대로 · each = 화면 박자마다 · sixty = 정확히 1/60초 · beat = 화면 신호(MiniGameBeat · 고친 것)
 enum SmoothProbe {
     static let game: MiniGameKind? = value("--smooth-probe").flatMap(MiniGameKind.init(rawValue:))
     static var isOn: Bool { game != nil }
+    static let usesBeat = value("--smooth-pace") == "beat"
 
     private static func value(_ name: String) -> String? {
         let all = ProcessInfo.processInfo.arguments
@@ -175,6 +176,22 @@ enum SmoothProbe {
             queue.async { [self] in
                 lock.lock(); let out = values; values.removeAll(keepingCapacity: true); lock.unlock()
                 _ = out.withUnsafeBytes { write(file, $0.baseAddress, $0.count) }
+            }
+        }
+    }
+}
+
+/// 재기용 갈림: `beat` 일 때만 고친 틀, 아니면 지금 나간 앱의 틀 그대로.
+struct SmoothLoop<Content: View>: View {
+    let refreshHz: Int
+    let paused: Bool
+    @ViewBuilder let content: (Date) -> Content
+    var body: some View {
+        if SmoothProbe.usesBeat {
+            MiniGameBeat(refreshHz: refreshHz, paused: paused, content: content)
+        } else {
+            TimelineView(.animation(minimumInterval: MiniGameFrameRate.minimumInterval(forRefreshRate: refreshHz), paused: paused)) { context in
+                content(context.date)
             }
         }
     }

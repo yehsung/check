@@ -30,6 +30,8 @@ final class MiniGameFrameRateMonitor {
 
     /// 지금 화면의 주사율(Hz). 시작값은 폴백 — 창이 서기 전에는 아무도 모른다.
     private(set) var refreshHz: Int = MiniGameFrameRate.baselineFPS
+    /// 창이 선 화면의 번호 — 게임의 박자(`MiniGameBeat`)가 그 화면의 신호를 듣는다. 창이 서기 전에는 없다.
+    private(set) var display: CGDirectDisplayID?
 
     init(refreshHz: Int = MiniGameFrameRate.baselineFPS) {
         self.refreshHz = refreshHz
@@ -41,6 +43,7 @@ final class MiniGameFrameRateMonitor {
     func update(for window: NSWindow?) -> Int {
         let hz = MiniGameFrameRate.refreshRate(of: window)
         if hz != refreshHz { refreshHz = hz }
+        if let id = window?.screen?.displayID, id != display { display = id }
         return hz
     }
 

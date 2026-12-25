@@ -182,10 +182,9 @@ struct FlappyGameView: View {
         // 프레임 상한은 **화면 주사율에서 온다**(v0.2.50). 여기 숫자를 적지 마라 — 1/60 을 박아 두면
         // 75Hz·144Hz 처럼 60 으로 나눠떨어지지 않는 화면에서 네 프레임에 한 장이 두 배로 늘어진다
         // (근거·표는 `MiniGameFrameRate`). 값이 바뀌면 이 뷰가 다시 만들어지며 스케줄도 다시 잡힌다.
-        TimelineView(.animation(minimumInterval: MiniGameFrameRate.minimumInterval(forRefreshRate: host.refreshHz),
-                                paused: !game.isPlaying || host.isPaused)) { context in
+        SmoothLoop(refreshHz: host.refreshHz, paused: !game.isPlaying || host.isPaused) { date in
             canvas
-                .onChange(of: context.date) { _, now in tick(now) }
+                .onChange(of: date) { _, now in tick(now) }
         }
         .onChange(of: input.actionCount) { _, _ in act() }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { SmoothProbe.place($0) }

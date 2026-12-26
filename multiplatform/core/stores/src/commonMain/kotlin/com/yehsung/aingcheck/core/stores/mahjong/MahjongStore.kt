@@ -359,6 +359,8 @@ class MahjongStore(
 
     internal var lobbyInFlight = false
     internal var lobbyAgain = false
+    /** 합쳐진 부름 가운데 사람 목록을 원한 것이 있다 — 다음 한 바퀴가 전체 로비다(읽으면 내린다). */
+    internal var lobbyWantsUsers = false
     internal var stateInFlight = false
     internal var stateAgain = false
     internal var stateInFlightID: String? = null
@@ -587,6 +589,7 @@ class MahjongStore(
         pollToken += 1
         lobbyInFlight = false
         lobbyAgain = false
+        lobbyWantsUsers = false
         stateInFlight = false
         stateAgain = false
         stateInFlightID = null
@@ -779,7 +782,7 @@ class MahjongStore(
     /** 신호 한 번의 조회: 서버 `match`(방 포함)가 끝나지 않았으면 그 판, 아니면 로비. */
     internal suspend fun syncOnce() {
         val current = match?.match
-        if (current != null && !current.matchStatus.isTerminal) refreshMatch(current.id) else refreshLobby()
+        if (current != null && !current.matchStatus.isTerminal) refreshMatch(current.id) else refreshLobby(users = isWindowVisible)
     }
 
     // MARK: 폴링

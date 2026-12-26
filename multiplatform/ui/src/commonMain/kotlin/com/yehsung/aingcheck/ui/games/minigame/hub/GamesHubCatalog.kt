@@ -6,6 +6,7 @@
 // 입구 · 스토어 · 화면은 기기마다(칸 id 로 잇는다). 이 파일은 Compose 를 쓰지 않는다.
 package com.yehsung.aingcheck.ui.games.minigame.hub
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
 import kotlin.math.floor
 
 /** 무리(GAMES-HUB §2-1 `group`). 차례 = 화면 차례(혼자 → 1:1 대결 → 여럿이). */
@@ -55,7 +56,10 @@ data class GamesHubEntry(
 
 object GamesHubCatalog {
     /** 19칸(서로 다른 게임 15 — 〔12-18〕 아잉 탱크 1:1 `tank.duel` 을 더했다(아이폰과 같은 줄 · since 는 출시 날로 맞춘다). 혼자 `tank` 칸은 `GamesTakedown.hiddenSolo` 가 숨긴다). 배열 차례가 곧 무리 안 기본 차례(출시 순 — 1:1 앞 여섯은 시안 차례). */
-    val entries: List<GamesHubEntry> = listOf(
+    val entries: List<GamesHubEntry> = makeEntries()
+
+    /** 목록 한 벌(시험은 내는 앱의 모양에서 다시 불러 잰다). 이 앱에 없는 게임은 목록에도 없다. */
+    internal fun makeEntries(): List<GamesHubEntry> = listOfNotNull(
         GamesHubEntry(id = "timing_bar", group = GamesHubGroup.solo, tileName = "타이밍 바", fullName = "타이밍 바", variantBadge = false, artKey = "timing", backdrop = 0x18294B, blockKey = "timing_bar", players = null, since = null),
         GamesHubEntry(id = "flappy", group = GamesHubGroup.solo, tileName = "플래피 아잉", fullName = "플래피 아잉", variantBadge = false, artKey = "flappy", backdrop = 0x2C7077, blockKey = "flappy", players = null, since = null),
         GamesHubEntry(id = "tetris", group = GamesHubGroup.solo, tileName = "테트리스", fullName = "테트리스", variantBadge = false, artKey = "tetris", backdrop = 0x282F68, blockKey = "tetris", players = null, since = null),
@@ -71,7 +75,7 @@ object GamesHubCatalog {
         GamesHubEntry(id = "yut", group = GamesHubGroup.duel, tileName = "아잉 윷놀이", fullName = "아잉 윷놀이", variantBadge = false, artKey = "yut", backdrop = 0x524420, blockKey = "yut", players = null, since = "2026-12-11"),
         GamesHubEntry(id = "tug", group = GamesHubGroup.duel, tileName = "아잉 줄다리기", fullName = "아잉 줄다리기", variantBadge = false, artKey = "tug", backdrop = 0x224D49, blockKey = "tug", players = null, since = "2026-12-11"),
         GamesHubEntry(id = "hill.duel", group = GamesHubGroup.duel, tileName = "언덕 드라이브", fullName = "1:1 언덕 드라이브", variantBadge = true, artKey = "hill", backdrop = 0x3F4B1E, blockKey = "hill", players = null, since = "2026-12-11"),
-        GamesHubEntry(id = "bump_soccer", group = GamesHubGroup.duel, tileName = "박치기 축구", fullName = "아잉 박치기 축구", variantBadge = false, artKey = "bump_soccer", backdrop = 0x234D28, blockKey = "bump_soccer", players = null, since = "2026-12-11"),
+        if (shipsBumpSoccer()) GamesHubEntry(id = "bump_soccer", group = GamesHubGroup.duel, tileName = "박치기 축구", fullName = "아잉 박치기 축구", variantBadge = false, artKey = "bump_soccer", backdrop = 0x234D28, blockKey = "bump_soccer", players = null, since = "2026-12-11") else null,
         GamesHubEntry(id = "tank.duel", group = GamesHubGroup.duel, tileName = "아잉 탱크", fullName = "아잉 탱크", variantBadge = true, artKey = "tank", backdrop = 0x5B4027, blockKey = "tank", players = null, since = "2026-12-18"),
         GamesHubEntry(id = "rummy", group = GamesHubGroup.multi, tileName = "아잉 큐브", fullName = "아잉 큐브", variantBadge = false, artKey = "rummy", backdrop = 0x50244F, blockKey = "rummy", players = "2~4명", since = null),
         GamesHubEntry(id = "mahjong", group = GamesHubGroup.multi, tileName = "아잉 마작", fullName = "아잉 마작", variantBadge = false, artKey = "mahjong", backdrop = 0x216563, blockKey = "mahjong", players = "4명", since = null),

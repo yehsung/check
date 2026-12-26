@@ -51,6 +51,7 @@ import com.yehsung.aingcheck.core.wire.games.BumpSoccerDuelRankingRow
 import com.yehsung.aingcheck.core.wire.games.BumpSoccerDuelSlowLink
 import com.yehsung.aingcheck.core.wire.games.BumpSoccerDuelStatus
 import com.yehsung.aingcheck.core.wire.games.BumpSoccerDuelUserRow
+import com.yehsung.aingcheck.ui.games.duel.DuelCover
 import com.yehsung.aingcheck.ui.components.DesktopSnapshots
 import com.yehsung.aingcheck.ui.components.PixelImage
 import com.yehsung.aingcheck.ui.components.SnapshotCompare
@@ -173,7 +174,7 @@ class BumpSoccerDuelScreenDesktopTest {
         ),
         controls = BumpSoccerDuelView.Controls.Buttons(true),
         footer = BumpSoccerDuelPhoneText.stakeFooter(5),
-        cover = BumpSoccerDuelView.Cover.None,
+        cover = DuelCover.None,
     )
 
     @Composable
@@ -201,7 +202,7 @@ class BumpSoccerDuelScreenDesktopTest {
     fun restartedAppWaitingForResignAnswerSaysResultChecking() {
         val f = facts(Shot.restartWait)
         val view = assertNotNull(BumpSoccerDuelView.of(f.store, 0.0))
-        assertEquals(BumpSoccerDuelView.Cover.Waiting(BumpSoccerDuelText.resultChecking, BumpSoccerDuelText.resultSoon), view.cover)
+        assertEquals(DuelCover.Waiting(BumpSoccerDuelText.resultChecking, BumpSoccerDuelText.resultSoon), view.cover)
         assertTrue(view.scene.scoreUnknown, "기권 답을 기다리는 동안 점수판 · 시계가 '—' 가 아니다")
         // 〔12-08 세 기기 같은 규칙〕 '판이 끝났어요 · 결과가 곧 나와요'인데 [기권]이 켜져 있으면 글과 어긋난다 — 답을 기다리는 동안은 끈다.
         assertFalse(f.store.canResign, "기권 답을 기다리는 동안 [기권]이 켜져 있다")
@@ -209,7 +210,7 @@ class BumpSoccerDuelScreenDesktopTest {
         baseline.stagePreview(resignedLostState = false)
         assertTrue(baseline.canResign, "기준선: 시작된 판(기권 안 냄)은 [기권]이 켜진다")
         val before = assertNotNull(BumpSoccerDuelView.of(baseline, 0.0))
-        assertEquals(BumpSoccerDuelView.Cover.Waiting(BumpSoccerDuelText.getReady, BumpSoccerDuelText.matchStarted("받는사람")), before.cover)
+        assertEquals(DuelCover.Waiting(BumpSoccerDuelText.getReady, BumpSoccerDuelText.matchStarted("받는사람")), before.cover)
     }
 
     /** stagePreview 는 시험 전용(오류 수준 opt-in) — main 소스가 부르거나 동의를 열지 않는다(정의 파일 하나만). */
@@ -236,7 +237,7 @@ class BumpSoccerDuelScreenDesktopTest {
     fun viewModelCoversEachStage() {
         val now = 0.0
         val waiting = assertNotNull(BumpSoccerDuelView.of(facts(Shot.waiting).store, now))
-        assertEquals(BumpSoccerDuelView.Cover.Waiting(BumpSoccerDuelText.waitingReady, BumpSoccerDuelText.matchStarted("받는사람")), waiting.cover)
+        assertEquals(DuelCover.Waiting(BumpSoccerDuelText.waitingReady, BumpSoccerDuelText.matchStarted("받는사람")), waiting.cover)
         assertEquals(BumpSoccerDuelView.Controls.Buttons(false), waiting.controls, "준비 중에는 단추가 흐리다")
         assertEquals("나 · 안드로이드", waiting.left.name)
         assertEquals("받는사람 · 맥", waiting.right.name)
@@ -244,10 +245,10 @@ class BumpSoccerDuelScreenDesktopTest {
 
         val slowFacts = facts(Shot.slow)
         val slow = assertNotNull(BumpSoccerDuelView.of(slowFacts.store, now))
-        assertEquals(BumpSoccerDuelView.Cover.Slow("왕복 666ms", BumpSoccerDuelText.slowOpponentPicking, null, 15), slow.cover)
+        assertEquals(DuelCover.Slow("왕복 666ms", BumpSoccerDuelText.slowOpponentPicking, null, 15), slow.cover)
         assertEquals(BumpSoccerDuelPhoneText.slow, slow.left.trouble)
         slowFacts.store.stagePreview(slowAnswer = true)
-        val answered = assertIs<BumpSoccerDuelView.Cover.Slow>(BumpSoccerDuelView.of(slowFacts.store, now)!!.cover)
+        val answered = assertIs<DuelCover.Slow>(BumpSoccerDuelView.of(slowFacts.store, now)!!.cover)
         assertEquals(BumpSoccerDuelText.slowMineContinued, answered.answered, "[계속] 뒤에는 두 단추 대신 기다림 줄")
 
         val result = assertNotNull(BumpSoccerDuelView.of(facts(Shot.result).store, now))
@@ -257,7 +258,7 @@ class BumpSoccerDuelScreenDesktopTest {
         assertEquals(BumpSoccerDuelText.opponentShort, card.theirsCaption)
         assertEquals(BumpSoccerDuelView.Controls.Result("같은 판돈으로 다시 신청", BumpSoccerDuelText.backToLobby, false, true), result.controls)
         assertEquals("판돈 5 · 이기면 +5", result.footer)
-        assertEquals(BumpSoccerDuelView.Cover.None, result.cover)
+        assertEquals(DuelCover.None, result.cover)
 
         val noShow = assertNotNull(BumpSoccerDuelView.of(facts(Shot.noShow).store, now))
         assertTrue(assertNotNull(noShow.scene.result).hidesScore, "준비 안 함 결과는 점수 줄이 없다(0:0 은 둔 적 없는 판의 점수)")
@@ -275,7 +276,7 @@ class BumpSoccerDuelScreenDesktopTest {
         val u = BumpSoccerDuelView.of(unknown.store, now)!!
         assertTrue(u.scene.scoreUnknown)
         assertEquals(BumpSoccerDuelText.unknownScore, u.scene.clockText)
-        assertEquals(BumpSoccerDuelText.resultChecking, (u.cover as BumpSoccerDuelView.Cover.Waiting).line)
+        assertEquals(BumpSoccerDuelText.resultChecking, (u.cover as DuelCover.Waiting).line)
     }
 
     // MARK: ② 결과 카드 그림

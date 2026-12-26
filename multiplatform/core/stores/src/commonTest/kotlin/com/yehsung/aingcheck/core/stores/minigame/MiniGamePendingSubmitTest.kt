@@ -206,6 +206,84 @@ class MiniGamePendingSubmitTest {
         assertNull(prefs.getString(key))
     }
 
+    /** 오래 끊겨 [failures] 번 실패한 인편 하나(21번이면 다섯 분 간격, 12번이면 두 분 간격). */
+    private suspend fun TestScope.longOutage(stub: Stub, failures: Int = 21): Pair<StoreHarness, GamesStore> {
+        repeat(failures) { stub.submits += Reply.Offline }
+        val h = StoreHarness(this, route = stub::route)
+        h.signIn()
+        val store = GamesStore(h.context)
+        store.miniGames.openScreen(MiniGameKind.flappy)
+        runCurrent()
+        store.miniGames.recordScore(MiniGameKind.flappy, 11)
+        runCurrent()
+        while (stub.submits.isNotEmpty()) { advanceTimeBy(1_000L); runCurrent() }
+        assertEquals(failures, store.miniGames.pendingSubmit?.attempts, "전제: 간격이 늘었다")
+        return h to store
+    }
+
+    /** 오래 끊겨 백오프가 5분이어도, 망이 돌아오거나 앱으로 돌아오면 **그 자리에서** 같은 토큰으로 한 번만 올라간다. */
+    @Test
+    fun aReconnectReleasesTheLongBackoffAndSubmitsOnce() = runTest {
+        for (signal in listOf<(GamesStore) -> Unit>({ it.networkDidReturn() }, { it.appDidBecomeActive() })) {
+            val stub = Stub()
+            val (h, store) = longOutage(stub)
+            store.miniGames.retryPendingSubmitIfAny()
+            runCurrent()
+            assertEquals(21, h.server.count("minigame_submit_score"), "기준선: 다른 방아쇠는 백오프를 풀지 않는다")
+            // 망 돌아옴 · 실시간 재연결 · 앱 복귀가 한꺼번에 와도 한 번이다.
+            signal(store)
+            store.networkDidReturn()
+            store.networkDidReturn()
+            runCurrent()
+            assertEquals(22, h.server.count("minigame_submit_score"), "바로 안 올라갔거나 두 번 나갔다")
+            assertEquals(setOf("t1"), h.submitTokens().toSet(), "다른 토큰으로 나갔다 — 같은 토큰이어야 두 번 올라가지 않는다")
+            assertEquals(emptyList(), store.miniGames.pendingSubmits)
+            store.networkDidReturn()
+            advanceTimeBy(600_000L)
+            runCurrent()
+            assertEquals(22, h.server.count("minigame_submit_score"), "이미 올린 점수를 또 보냈다")
+            store.miniGames.reset()
+        }
+    }
+
+    /** 끊겼다 붙기를 1초마다 거듭해도 10초에 한 번만 두드리고, 그 사이의 신호를 잃지 않는다. */
+    @Test
+    fun aFlappingConnectionIsNotHammered() = runTest {
+        val stub = Stub()
+        val (h, store) = longOutage(stub)
+        repeat(10) { stub.submits += Reply.Offline }
+        val before = h.server.count("minigame_submit_score")
+        repeat(30) { store.networkDidReturn(); runCurrent(); advanceTimeBy(1_000L); runCurrent() }
+        val pushed = h.server.count("minigame_submit_score") - before
+        assertTrue(pushed in 3..4, "30초에 $pushed 번 — 10초에 한 번이어야 한다")
+        // 마지막 신호 뒤 망이 정말 이어졌다: 다섯 분이 아니라 간격이 끝나는 때 올라간다.
+        stub.submits.clear()
+        store.networkDidReturn()
+        advanceTimeBy(10_100L)
+        runCurrent()
+        assertEquals(emptyList(), store.miniGames.pendingSubmits, "간격 안에 온 신호를 버렸다")
+        store.miniGames.reset()
+    }
+
+    /** 끊긴 연결에 매달린 요청이 떠 있는 동안 망이 돌아왔다 — 그 요청이 실패해도 긴 간격을 또 기다리지 않는다. */
+    @Test
+    fun aRequestStuckAcrossTheReconnectDoesNotWaitOutTheLongBackoff() = runTest {
+        val stub = Stub()
+        val (h, store) = longOutage(stub, failures = 12)
+        val gate = CompletableDeferred<Unit>()
+        stub.submits += Reply.Gate(gate, Reply.Offline)
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertTrue(store.miniGames.isSubmitting, "전제: 요청이 떠 있다")
+        store.networkDidReturn()
+        gate.complete(Unit)
+        advanceTimeBy(31_000L)
+        runCurrent()
+        assertEquals(emptyList(), store.miniGames.pendingSubmits, "다시 이어졌는데 긴 간격을 기다린다")
+        assertEquals(setOf("t1"), h.submitTokens().toSet())
+        store.miniGames.reset()
+    }
+
     /** 〔12-18〕 끊김이 길면 두드리는 간격을 늘린다 — 앞 세 번은 그대로(2 · 8 · 30초), 열 번을 넘기면 2분, 스무 번을 넘기면 5분. */
     @Test
     fun aLongOutageSlowsTheRetries() {

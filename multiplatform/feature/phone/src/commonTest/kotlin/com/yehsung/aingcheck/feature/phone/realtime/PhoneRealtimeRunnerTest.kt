@@ -33,8 +33,14 @@ class PhoneRealtimeRunnerTest {
         "message_history_with_pokes", "message_history_with_reads", "message_history" -> Reply.missingFunction
         "app_user_directory" -> Reply.Json("[]")
         "message_blocks", "my_blocked_users", "blocked_users" -> Reply.Json("[]")
+        // 가벼운 로비(판 23)는 아는 서버로 답한다 — 모르는 서버로 답하면 옛 본문으로 한 번 더 물어(duelLobbyRPC) 「조인 한 번에 한 번」을 잴 수 없다.
+        "tetris_lobby" -> if (r.bodyText.contains("p_users")) {
+            Reply.Json("""{"status":"ok","server_now_ms":0,"me":{"ruby_balance":0,"active_match_id":null,"incoming":[],"outgoing":null}}""")
+        } else {
+            Reply.missingFunction
+        }
         // 판 7: 아잉 뒤집기도 조인 따라잡기에서 로비를 한 번 읽는다 — 다른 게임 로비와 같은 대접.
-        "gomoku_lobby", "gomoku_inbox", "tetris_lobby", "chess_lobby", "rummy_lobby", "reversi_lobby", "crossy_duel_lobby", "alkkagi_lobby", "mahjong_lobby", "mahjong_ranking", "tug_lobby", "yut_lobby" -> Reply.missingFunction
+        "gomoku_lobby", "gomoku_inbox", "chess_lobby", "rummy_lobby", "reversi_lobby", "crossy_duel_lobby", "alkkagi_lobby", "mahjong_lobby", "mahjong_ranking", "tug_lobby", "yut_lobby" -> Reply.missingFunction
         // 언덕 드라이브 1:1(12-06): 실시간 조인마다 문(`hill_duel_android_min_build`)을 묻는다 — 없는 서버로 답하면 문이 닫힌 채 로비는 안 나간다.
         "hill_duel_android_min_build", "hill_duel_lobby" -> Reply.missingFunction
         // 박치기 축구 1:1(12-08): 실시간 조인마다 문(`bump_soccer_android_min_build`)을 묻는다 — 없는 서버로 답하면 문이 닫힌 채 로비는 안 나간다.
@@ -123,7 +129,7 @@ class PhoneRealtimeRunnerTest {
         val flushes = h.app.realtime.activityFlushCount
         transport.emit(RealtimeTransportEvent.Broadcast(RealtimeLinkConstants.chessBroadcastEvent))
         advanceUntilIdle()
-        assertEquals(emptyList(), h.rpcNames(), "체스 화면이 안 떠 있으면 초인종은 아무 조회도 내지 않는다 — 떠 있을 때는 PhoneChessSignalTest 가 잰다")
+        assertEquals(emptyList(), h.rpcNames(), "체스 화면도 보낸 신청도 두던 판도 없으면 초인종은 아무 조회도 내지 않는다 — 있을 때는 PhoneChessSignalTest 가 잰다")
         transport.emit(RealtimeTransportEvent.Broadcast(RealtimeLinkConstants.rummyBroadcastEvent))
         advanceUntilIdle()
         assertEquals(emptyList(), h.rpcNames(), "잠긴 빌드(기본)의 아잉 큐브 초인종은 조회를 내지 않고 메시지 조회로도 새지 않는다 — 켠 빌드는 PhoneRummyWiringTest 가 잰다")

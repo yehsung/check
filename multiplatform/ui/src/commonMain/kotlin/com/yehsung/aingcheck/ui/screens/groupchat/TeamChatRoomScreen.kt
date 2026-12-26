@@ -173,6 +173,7 @@ import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoViewer
 import com.yehsung.aingcheck.ui.screens.messages.rememberFieldStoreSync
 import com.yehsung.aingcheck.ui.screens.messages.StickerButton
 import com.yehsung.aingcheck.ui.screens.messages.StickerCell
+import com.yehsung.aingcheck.ui.screens.messages.RequestPhotoWhileShown
 import com.yehsung.aingcheck.ui.screens.messages.rememberPhotoBitmap
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonKind
@@ -224,7 +225,7 @@ object TeamChatRowMetrics {
     val indent: Dp get() = avatar + avatarGap
     /** 같은 묶음 안 줄 사이(목록 간격). */
     val lineGap: Dp = 4.dp
-    /** 묶음이 바뀌는 줄 위에 더하는 여백. */
+    /** 묶음이 바뀌는 줄 · 시각이 보이는 말 바로 아랫줄 위에 더하는 여백. */
     val runGap: Dp = 8.dp
     /** 말풍선과 시각 사이. */
     val timeGap: Dp = 4.dp
@@ -859,7 +860,7 @@ private fun MessageRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = if (row.startsRun) TeamChatRowMetrics.runGap else 0.dp)
+            .padding(top = if (row.opensGap) TeamChatRowMetrics.runGap else 0.dp)
             .padding(start = if (row.isMine && !row.sendFailed) opposite else 0.dp, end = if (row.isMine) 0.dp else opposite)
             .chatReplyHighlight(highlighted)
             .testTag(TeamChatTags.bubble(row.messageID)),
@@ -1210,10 +1211,12 @@ private fun PhotoBubble(
         PhotoRefusedBox(row.messageID)
         return
     }
-    LaunchedEffect(photo.path) { store.requestPhoto(photo.path) }
-    val bitmap = rememberPhotoBitmap(store.photoImage(photo.path))
+    RequestPhotoWhileShown(photo.path, missing = state == null, store::requestPhoto)
+    val bytes = store.photoImage(photo.path)
+    val bitmap = rememberPhotoBitmap(bytes)
     val shape = RoundedCornerShape(14.dp)
-    val failed = state == TeamChatPhotoState.failed && bitmap == null
+    // 받았는데 그림으로 못 읽은 것도 못 보인 칸이다(도는 표시로 남지 않게).
+    val failed = bitmap == null && (state == TeamChatPhotoState.failed || bytes != null)
     Box(
         Modifier
             .size(w.dp, h.dp)
@@ -1223,7 +1226,7 @@ private fun PhotoBubble(
             .border(1.dp, colors.stroke, shape)
             .combinedClickable(
                 role = Role.Button,
-                onClick = { if (state == TeamChatPhotoState.failed) store.retryPhoto(photo.path) else if (bitmap != null) onOpen(photo) },
+                onClick = { if (failed) store.retryPhoto(photo.path) else if (bitmap != null) onOpen(photo) },
                 onLongClick = onLongPress,
             )
             .semantics { contentDescription = MessagePhotoText.openLabel }
@@ -1232,7 +1235,7 @@ private fun PhotoBubble(
     ) {
         when {
             bitmap != null -> Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            state == TeamChatPhotoState.failed -> MessagesPhotoUnavailableLabel(AppIcon.Refresh, TeamChatText.photoFailed)
+            failed -> MessagesPhotoUnavailableLabel(AppIcon.Refresh, TeamChatText.photoFailed)
             else -> CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = TeamChatText.photoLoading }, strokeWidth = 2.dp)
         }
     }

@@ -2,6 +2,7 @@
 // 〔판 14 · 그룹 게임 잠그기〕 그룹 설정 '막은 게임': 누가 보고 누가 바꾸나 · team_update(p_patch.game_blocks) 모양 · 덮개 · 되돌림 글.
 package com.yehsung.aingcheck.core.stores.groups
 
+import com.yehsung.aingcheck.core.foundation.ship.likeTheShippedApp
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.session.app.ServerGate
 import com.yehsung.aingcheck.core.stores.messages.Reply
@@ -128,5 +129,30 @@ class GroupGameBlocksSettingsTest {
         assertEquals(GroupManageText.forbidden, store.notice, "권한 거절은 그룹 설정 다른 칸과 같은 글")
         assertEquals(before + 1, h.count(ServerModeFixtures.TEAM_MINE), "역할이 바뀌었을 수 있다 — 다시 읽기")
         assertFalse(store.isSaving(GroupSettingField.GameBlocks))
+    }
+
+    /** 축구가 막힌 목록을 읽고 → 다른 게임 하나를 바꿔 저장하고 → 새로 읽는다. 저장에 실린 글과 다시 읽은 막힘을 준다. */
+    private suspend fun TestScope.changesAnotherGame(): Pair<List<String>, List<String>> {
+        var blocks = """["chess","bump_soccer"]"""
+        val (h, store) = make(teamMine = { mine(row("owner", blocks)) }) { r ->
+            if (r.rpcName == "team_update") {
+                blocks = Regex("\"game_blocks\":(\\[[^]]*])").find(r.bodyText)!!.groupValues[1]
+                Reply.Json("""{"status":"ok","team":{"team_id":"g-1","game_blocks":$blocks}}""")
+            } else null
+        }
+        assertEquals(listOf("chess", "bump_soccer"), store.gameBlocks, "읽은 값에서 축구가 빠졌다")
+        store.saveGameBlocks(store.gameBlocks + "gomoku" - "chess")
+        advanceUntilIdle()
+        assertEquals(GameBlockText.saved, store.notice)
+        val (_, again) = make(teamMine = { mine(row("owner", blocks)) })
+        return h.patches() to again.gameBlocks
+    }
+
+    // 없으면: 축구를 안 싣는 앱에서 그룹장이 다른 게임 하나만 바꿔도 맥 · 아이폰에서 막아 둔 축구가 조용히 풀린다.
+    @Test
+    fun soccerStaysBlockedWhenAnotherGameChanges() = runTest {
+        val expected = listOf("""{"game_blocks":["gomoku","bump_soccer"]}""") to listOf("gomoku", "bump_soccer")
+        assertEquals(expected, changesAnotherGame(), "개발판")
+        likeTheShippedApp { assertEquals(expected, changesAnotherGame(), "내는 앱의 모양") }
     }
 }

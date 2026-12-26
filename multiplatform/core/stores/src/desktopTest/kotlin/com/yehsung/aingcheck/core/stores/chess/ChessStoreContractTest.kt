@@ -275,6 +275,50 @@ class ChessStoreContractTest {
         assertEquals(0L, mine.spectatorCount, "내 판의 음수 관전자 수를 그대로 그렸다")
     }
 
+    /** 시간이 다 돼 끝난 판: 서버는 시간이 떨어진 쪽에도 마지막 수 때 값(1,000ms)을 남긴다 — 화면 시계는 0 이다. 다른 쪽은 서버 값 그대로. */
+    @Test
+    fun theFlaggedSideShowsZeroWhenTimeRunsOut() = runTest {
+        fun finished(name: String, me: String): ChessServerClock {
+            val (store, _, _) = rig(me)
+            store.applyState(decodeJson(JsonObject(fixtureJSON(CHESS_FIXTURES, name) - "state"), ChessStatePayload.serializer()))
+            assertEquals(true, store.match?.isFinished, "$name 준비: 끝난 판이 아니다")
+            return assertNotNull(store.match).clock
+        }
+        val lost = finished("chess_state__end_timeout", playerB)
+        assertEquals(301_783L to 0L, lost.whiteMsLeft to lost.blackMsLeft, "시간이 다 돼 진 쪽(흑) 시계에 시간이 남아 보인다")
+        val drawn = finished("chess_state__end_timeout_insufficient", playerA)
+        assertEquals(0L to 274_000L, drawn.whiteMsLeft to drawn.blackMsLeft, "시간이 떨어진 쪽(백) 시계에 시간이 남아 보인다")
+        // 기권으로 끝난 판은 서버 값 그대로다.
+        val resigned = fixtureJSON(CHESS_FIXTURES, "chess_resign__ok").let { it.obj("state") ?: it }
+        val (store, _, _) = rig(playerA)
+        store.applyState(decodeJson(JsonObject(resigned - "state"), ChessStatePayload.serializer()))
+        val match = resigned.obj("match")!!
+        assertEquals(match.long("white_ms_left") to match.long("black_ms_left"), store.match?.clock?.whiteMsLeft to store.match?.clock?.blackMsLeft)
+    }
+
+    /** 관전하던 판도 같다. */
+    @Test
+    fun aWatchedGameThatEndsOnTimeShowsZeroForTheFlaggedSide() = runTest {
+        val live = fixtureJSON(CHESS_FIXTURES, "chess_watch__ok_active")
+        val row = live.obj("match")!!
+        fun ended(reason: String) = StubReply.Json(
+            JsonObject(live + ("match" to JsonObject(row + mapOf(
+                "status" to JsonPrimitive("finished"), "result" to JsonPrimitive("black_win"), "end_reason" to JsonPrimitive(reason),
+            )))).toString(),
+        )
+        for ((reason, white) in listOf("timeout" to 0L, "resign" to row.long("white_ms_left")!!)) {
+            val (store, _, _) = rig(users.str("C")!!) { queue("chess_watch_live", StubReply.Json(live.toString()), ended(reason)) }
+            store.spectatorFeaturesEnabled = true
+            store.startWatching(m1)
+            store.refreshWatch()
+            assertEquals(row.long("white_ms_left"), store.spectating?.clock?.whiteMsLeft, "준비: 두는 중에는 서버 값")
+            store.refreshWatch()
+            assertEquals(true, store.spectating?.isFinished, "준비: 끝난 판이 아니다($reason)")
+            assertEquals(white, store.spectating?.clock?.whiteMsLeft, "차례이던 백의 시계($reason)")
+            assertEquals(row.long("black_ms_left"), store.spectating?.clock?.blackMsLeft)
+        }
+    }
+
     /** 서버 시계 재측정 문턱은 **0.25초**(손으로 적은 수 — 검증 V05). 0.2초 흔들림은 무시하고 0.3초 어긋남은 다시 잰다. */
     @Test
     fun serverClockIsRemeasuredOnlyBeyondAQuarterSecond() = runTest {

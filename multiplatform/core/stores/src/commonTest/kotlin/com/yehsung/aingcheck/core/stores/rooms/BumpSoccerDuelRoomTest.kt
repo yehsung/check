@@ -2,9 +2,11 @@
 //   @ ios-soccer-1206 c8f9640c — Android 12-08(1:1 대기방에 박치기 축구 · 한 사람 한 판 막기 글)
 package com.yehsung.aingcheck.core.stores.rooms
 
+import com.yehsung.aingcheck.core.foundation.ship.likeTheShippedApp
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText
 import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
 import com.yehsung.aingcheck.core.stores.games.GamesBusyText
+import com.yehsung.aingcheck.core.stores.tankduel.TankDuelText
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoomBody
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoomCall
@@ -88,6 +90,19 @@ class BumpSoccerDuelRoomTest {
         assertEquals(com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback, bare.notice)
     }
 
+    /** 탱크 방의 몫 거절은 탱크 글로 말한다 — 없으면 문이 닫힌 탱크 방에 다른 게임 이름이 뜬다. 다른 까닭 글은 두 게임이 같다(기준선). */
+    @Test
+    fun tankRoomRefusalSpeaksOfTheTank() = runTest {
+        for ((reason, line) in listOf("unsupported_client" to TankDuelText.updateRequired, "server_busy" to TankDuelText.serverBusy)) {
+            val s = store(SoccerRoomScript("""{"status":"room_gone","reason":"$reason"}""", roomsJson("tank_duel")))
+            s.refresh(DuelRoomGame.tankDuel)
+            s.join(s.rooms(DuelRoomGame.tankDuel).first())
+            assertEquals(line, s.notice)
+            assertEquals(1, s.rooms(DuelRoomGame.tankDuel).size, "열린 방 줄을 지웠다")
+        }
+        assertEquals(BumpSoccerDuelText.serverBusy, TankDuelText.serverBusy)
+    }
+
     @Test
     fun soccerRoomGoneWithReasonKeepsTheRoomOpen() = runTest {
         val busy = """{"status":"room_gone","reason":"server_busy"}"""
@@ -125,5 +140,28 @@ class BumpSoccerDuelRoomTest {
         assertEquals("아잉 박치기 축구 대결 중이에요", GamesBusyText.busyTitle(GamesBusyGame.bumpSoccer))
         assertEquals("아잉 박치기 축구 대결이 끝나면 오목을 신청할 수 있어요", GamesBusyText.busyHint(GamesBusyGame.bumpSoccer, GamesBusyGame.gomoku))
         assertTrue(GamesBusyGame.entries.contains(GamesBusyGame.bumpSoccer))
+    }
+
+    // 없으면: 축구를 안 싣는 앱에 옛 축구 방이 오면 목록을 못 읽거나(모르는 게임) 참가 거절에서 꺼진다. 막힘 문 · 다시 읽기는 그대로다.
+    @Test
+    fun theShippedAppReadsOldSoccerRooms() = runTest {
+        likeTheShippedApp {
+            val script = SoccerRoomScript("""{"status":"room_gone","reason":"server_busy"}""", roomsJson("bump_soccer"))
+            val s = store(script)
+            s.refresh(DuelRoomGame.bumpSoccer)
+            assertEquals(1, s.rooms(DuelRoomGame.bumpSoccer).size)
+            s.join(s.rooms(DuelRoomGame.bumpSoccer).first())
+            assertEquals(DuelRoomText.notice(DuelRoomStatus.invalid, 0L), s.notice, "축구 글이 없으니 공용 글로 말한다")
+            assertTrue(script.count("duel_rooms_list") <= 2, "목록을 거듭 읽는다: ${script.calls.map { it.rpcName }}")
+
+            // 1:1 탱크 방의 몫 거절은 그대로다(기준선 — 축구만 빠진다).
+            val tank = store(SoccerRoomScript("""{"status":"room_gone","reason":"server_busy"}""", roomsJson("tank_duel")))
+            tank.refresh(DuelRoomGame.tankDuel)
+            tank.join(tank.rooms(DuelRoomGame.tankDuel).first())
+            assertEquals(TankDuelText.serverBusy, tank.notice)
+
+            assertEquals(GamesBusyGame.bumpSoccer.rawValue, GamesBusyGame.bumpSoccer.gameName, "축구 글 대신 열쇠말만 남는다")
+            assertEquals("bumpSoccer", GamesBusyGame.bumpSoccer.rawValue)
+        }
     }
 }

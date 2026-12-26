@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asSkiaBitmap
@@ -27,8 +28,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.core.rules.yut.YutEvent
 import com.yehsung.aingcheck.core.rules.yut.YutGameState
 import com.yehsung.aingcheck.core.rules.yut.YutPhase
@@ -38,6 +41,7 @@ import com.yehsung.aingcheck.core.stores.yut.YutNoticeText
 import com.yehsung.aingcheck.core.stores.yut.YutStore
 import com.yehsung.aingcheck.core.stores.yut.YutTable
 import com.yehsung.aingcheck.core.wire.games.YutWire
+import com.yehsung.aingcheck.ui.components.kit.FitOneLineText
 import com.yehsung.aingcheck.ui.games.gomoku.BoardGameRig
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import java.io.File
@@ -157,6 +161,57 @@ class GamesYutSmallScreenDesktopTest {
                 assertWhole(YutNoticeText.seatCounts(4, 0, 0), 2, "폭 $w · 글자 $scale")
             }
         }
+    }
+
+    /** 큰 글자에서 상대가 자리를 비우고 차례여도 이름이 끝까지 보인다(2배에서 이름이 '.'만 남던 것). 카드의 다른 글도 잘리지 않는다. */
+    @Test
+    fun theOpponentNameStaysWholeWithBigTextAwayAndTurn() {
+        for (scale in listOf(1.3f, 2f)) for (w in listOf(320, 360, 412)) for (turn in 0..1) runDesktopComposeUiTest(w, 900) {
+            val rig = BoardGameRig(me = "00000000-0000-4000-8000-0000000000e1")
+            val yut = YutStore(rig.host, rig.scope, rig.clock)
+            val base = table(practice = false)
+            mainClock.autoAdvance = false
+            scaled(scale) {
+                GamesYutMatchView(yut, base.copy(game = base.game.copy(turnSeat = turn), seatAway = listOf(false, true)), Modifier.fillMaxSize(), frozen = YutFrozenScene(null, 0.0))
+            }
+            repeat(4) { mainClock.advanceTimeByFrame() }
+            val at = "폭 $w · 글자 $scale · 차례 $turn"
+            assertWhole("달토끼", 1, at)
+            assertWhole("자리 비움", 1, at)
+            assertWhole(if (turn == 0) YutNoticeText.myTurnTag else YutNoticeText.turnTag, 1, at)
+        }
+    }
+
+    /** 보통 글자에서는 예전 그대로 한 줄이다 — '자리 비움'이 이름 옆에 선다. */
+    @Test
+    fun normalTextKeepsTheAwayTagBesideTheName() = runDesktopComposeUiTest(360, 900) {
+        val rig = BoardGameRig(me = "00000000-0000-4000-8000-0000000000e1")
+        val yut = YutStore(rig.host, rig.scope, rig.clock)
+        val base = table(practice = false)
+        mainClock.autoAdvance = false
+        scaled(1f) {
+            GamesYutMatchView(yut, base.copy(game = base.game.copy(turnSeat = 1), seatAway = listOf(false, true)), Modifier.fillMaxSize(), frozen = YutFrozenScene(null, 0.0))
+        }
+        repeat(4) { mainClock.advanceTimeByFrame() }
+        val name = onNodeWithText("달토끼", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val away = onNodeWithText("자리 비움", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(away.left >= name.right && away.top < name.bottom && name.top < away.bottom, "이름 옆이 아니다 — $name · $away")
+    }
+
+    /** 화면을 연 채 글자 크기를 바꿔도 새 크기로 다시 잰다(앞 크기를 그대로 써서 잘렸다). */
+    @Test
+    fun changingTheTextSizeWhileOpenMeasuresAgain() = runDesktopComposeUiTest(200, 80) {
+        val scale = mutableFloatStateOf(1f)
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, scale.floatValue)) {
+                AingTheme(dark = true) { Box(Modifier.size(120.dp, 60.dp)) { FitOneLineText("기다림 4 · 판 위 0", TextStyle(fontSize = 12.sp), minScale = 0.5f) } }
+            }
+        }
+        waitForIdle()
+        assertWhole("기다림 4 · 판 위 0", 1, "1배")
+        scale.floatValue = 2f
+        waitForIdle()
+        assertWhole("기다림 4 · 판 위 0", 1, "연 채로 2배")
     }
 
     private fun DesktopComposeUiTest.scaled(scale: Float, content: @Composable () -> Unit) = setContent {

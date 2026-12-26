@@ -272,39 +272,6 @@ class BumpSoccerFNV {
     }
 }
 
-/** 1초 사슬: 120걸음마다(걸음 > 0) 확정 상태 지문을 걸음 순서로 FNV-1a 에 이어 넣는다. */
-class BumpSoccerChain {
-    var value: ULong = BumpSoccerFNV.offset
-        private set
-    var count: Int = 0
-        private set
-
-    fun add(checkpoint: ULong) {
-        var x = checkpoint
-        repeat(8) {
-            value = value xor (x and 0xFFuL)
-            value *= BumpSoccerFNV.prime
-            x = x shr 8
-        }
-        count += 1
-    }
-
-    fun copy(): BumpSoccerChain = BumpSoccerChain().also { it.value = value; it.count = count }
-
-    override fun equals(other: Any?): Boolean = other is BumpSoccerChain && value == other.value && count == other.count
-    override fun hashCode(): Int = value.hashCode() * 31 + count
-
-    companion object {
-        fun isCheckpoint(tick: Long): Boolean = tick > 0 && tick % BumpSoccerConst.checkpointEvery == 0L
-
-        fun of(checkpoints: List<ULong>): ULong {
-            val c = BumpSoccerChain()
-            for (v in checkpoints) c.add(v)
-            return c.value
-        }
-    }
-}
-
 /**
  * 아잉 박치기 축구 한 판. 1:1 = 두 자리 모두 사람. 연습 = 한쪽(또는 둘 다 — 골든 · 거울 시험)을 컴퓨터가 채운다.
  * 칸 이름 · 순서 · 지문은 [stateFields] 표가 정본(골든 `bump-soccer/state-fields`).

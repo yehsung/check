@@ -26,6 +26,11 @@ object ShellTouchLauncher {
         val s = ActivityScenario.launch(ComponentActivity::class.java)
         s.onActivity { act ->
             onActivity(act)
+            // 막대 글자색은 앱에서 MainActivity 가 칠한다 — 이 시험 Activity 는 그 길을 안 지나 밝은 모드에서도 흰 글자로 남았다(12-25 실측: 진짜 앱은 네 가지 모두 맞음).
+            androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView).run {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
             act.setContent {
                 AingTheme(dark = dark) {
                     CompositionLocalProvider(LocalScreenTicking provides false) {

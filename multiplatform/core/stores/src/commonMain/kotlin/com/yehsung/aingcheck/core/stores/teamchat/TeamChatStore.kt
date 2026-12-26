@@ -319,6 +319,9 @@ class TeamChatStore(
     private val photoBytes = LinkedHashMap<String, ByteArray>(16, 0.75f, true)
     private var photoToken = 0
 
+    /** 앱 · 망이 돌아온 순간 받고 있던 사진 — 끊겨서 실패하면 한 번만 더 받는다. */
+    private val photoRetryOnce = HashSet<String>()
+
     private val mentionRosterJobs = HashMap<String, Job>()
 
     // ---------------------------------------------------------------- 파생값
@@ -463,6 +466,18 @@ class TeamChatStore(
         if (!gateOpen) return
         refreshUnread(rerunIfRunning = false)
         openTeamID?.let { loadLatest(it) }
+        retryInterruptedPhotos()
+    }
+
+    /**
+     * 앱이 앞으로 왔거나 망이 돌아왔다 — 끊겨서 못 받은 사진을 잊어, 화면에 보이는 말풍선만 스스로 한 번 더 받게 한다(1:1 `forgetInterrupted` 와 같다).
+     * 서명 거절([TeamChatPhotoState.refused])은 그대로 둔다.
+     */
+    fun retryInterruptedPhotos() {
+        photoRetryOnce.clear()
+        photoRetryOnce += photoStates.filterValues { it == TeamChatPhotoState.loading }.keys
+        val kept = photoStates.filterValues { it != TeamChatPhotoState.failed }
+        if (kept.size != photoStates.size) photoStates = kept
     }
 
     /**
@@ -1594,28 +1609,31 @@ class TeamChatStore(
         val reset = resetGeneration
         val service = context.service
         scope.launch {
-            val next = try {
-                val bytes = context.withSessionRetry { s -> service.fetchGroupChatPhotoData(s.accessToken, path) }
-                if (!isCurrent(generation, reset)) return@launch
-                if (bytes.isEmpty()) TeamChatPhotoState.failed else {
-                    putPhoto(path, bytes)
-                    return@launch
-                }
+            var refused = false
+            val bytes = try {
+                context.withSessionRetry { s -> service.fetchGroupChatPhotoData(s.accessToken, path) }.takeIf { it.isNotEmpty() }
             } catch (e: Throwable) {
-                if (!isCurrent(generation, reset)) return@launch
-                when {
-                    AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled -> null
-                    isSignRefusal(e) -> TeamChatPhotoState.refused
-                    else -> TeamChatPhotoState.failed
-                }
+                refused = isSignRefusal(e)
+                null
             }
-            photoStates = if (next == null) photoStates - path else photoStates + (path to next)
+            if (!isCurrent(generation, reset)) return@launch
+            val again = photoRetryOnce.remove(path)
+            // 받는 사이 내가 보낸 사진으로 들어왔다([putPhoto]) — 늦은 실패가 덮지 않는다.
+            if (photoStates[path] != TeamChatPhotoState.loading) return@launch
+            when {
+                bytes != null -> putPhoto(path, bytes)
+                refused -> photoStates = photoStates + (path to TeamChatPhotoState.refused)
+                again -> photoStates = photoStates - path
+                else -> photoStates = photoStates + (path to TeamChatPhotoState.failed)
+            }
         }
     }
 
-    /** 실패 칸을 사람이 눌렀다(서명 거절은 다시 묻지 않는다). */
+    /** 못 보인 칸(받기 실패 · 받았지만 그림으로 못 읽음)을 사람이 눌렀다. 서명 거절은 다시 묻지 않는다. */
     fun retryPhoto(path: String) {
-        if (photoStates[path] != TeamChatPhotoState.failed) return
+        val state = photoStates[path]
+        if (state != TeamChatPhotoState.failed && state != TeamChatPhotoState.loaded) return
+        photoBytes.remove(path)
         photoStates = photoStates - path
         requestPhoto(path)
     }
@@ -1798,6 +1816,7 @@ class TeamChatStore(
         photoDraft = null
         photoPreparing = false
         photoBytes.clear()
+        photoRetryOnce.clear()
         photoStates = emptyMap()
         isMuting = false
         isReporting = false

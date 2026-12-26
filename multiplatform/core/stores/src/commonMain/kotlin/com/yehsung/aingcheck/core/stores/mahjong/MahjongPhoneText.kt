@@ -203,7 +203,8 @@ object GamesMahjongText {
     fun matchEnd(reason: String?): String = when (reason) {
         "tobi" -> "점수가 0 아래로 내려간 사람이 나와 끝났어요"
         "agari_yame", "tenpai_yame" -> "마지막 국의 친이 1위로 끝냈어요"
-        "target_reached" -> "연장에서 30000점을 넘은 사람이 나와 끝났어요"
+        // 연장에서도, 연장에 가지 않은 원래 마지막 국에서도 온다(서버 mahjong_advance).
+        "target_reached" -> "마지막 국을 마쳤고 30000점 이상인 사람이 있어 끝났어요"
         "max_round" -> "마지막 국까지 마쳤어요"
         "void" -> "판이 무효가 되어 판돈을 돌려줬어요"
         else -> "판이 끝났어요"

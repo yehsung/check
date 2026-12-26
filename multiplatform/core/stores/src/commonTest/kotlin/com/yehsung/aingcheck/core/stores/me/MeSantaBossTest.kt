@@ -2,6 +2,7 @@
 package com.yehsung.aingcheck.core.stores.me
 
 import com.yehsung.aingcheck.core.rules.gacha.ShopWire
+import com.yehsung.aingcheck.core.rules.santa.SantaBoss
 import com.yehsung.aingcheck.core.rules.santa.SantaBossCopy
 import com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
@@ -10,6 +11,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -245,5 +247,34 @@ class MeSantaBossTest {
         assertEquals("산타 보스를 잡으면 받아요", h.store.missionLockedHint("aing_santa"))
         // 다른 선물 전용은 그대로.
         assertTrue(h.store.isGiftOnly("aing_isul"))
+    }
+
+    /**
+     * 앱을 켜 둔 채 행사가 끝났다(서버가 앞서 말한 '열림'이 남아 있다) — 상점 · 고르기의 잠긴 산타 칸이 '잡으면 받아요'라고 하지 않고 [도전]도 안 선다.
+     * 빨강 만들기: `CharacterCatalog.missionRewardLockedHint` 의 산타 줄을 `SantaBossCopy.lockedHint` 로, 또는 `offersSantaPlayInShop` 의 날짜 조건을 뺀다.
+     */
+    @Test
+    fun lockedSantaStopsPromisingAfterTheEvent() = runTest {
+        val h = harness(this) { r -> if (r.rpcName == "event_boss_state") MeReply.Json(state()) else null }
+        h.signIn()
+        h.store.refreshSantaBossState()
+        h.store.launch { h.store.loadShop() }
+        advanceUntilIdle()
+        fun secondsLeft() = SantaBoss.endsAt.timeIntervalSince1970 - h.clock.now().timeIntervalSince1970
+        fun shopLine(): String? { h.store.selectShopItem(SantaBoss.characterID); return h.store.shopNotice }
+        fun pickerLine(): String? { h.store.chooseCharacter(SantaBoss.characterID); return h.store.characterNotice }
+
+        advanceTimeBy((secondsLeft() * 1000).toLong() - 60_000)
+        assertEquals("산타 보스를 잡으면 받아요", shopLine(), "끝나기 1분 전")
+        assertEquals("산타 보스를 잡으면 받아요", pickerLine())
+        assertTrue(h.store.offersSantaPlayInShop)
+
+        advanceTimeBy(120_000)
+        assertNotNull(h.store.santaBossRow, "기준선: 앞서 읽은 '열림'은 그대로다")
+        assertEquals("2026 크리스마스 이벤트 보상이에요", shopLine(), "끝난 뒤")
+        assertEquals("2026 크리스마스 이벤트 보상이에요", pickerLine())
+        assertEquals(MeCharacterTileStatus.MissionLocked("산타 보스전", "2026 크리스마스 이벤트 보상이에요"), h.store.missionLockedStatus(SantaBoss.characterID))
+        assertFalse(h.store.offersSantaPlayInShop, "'보상이에요' 옆에 [도전]이 서지 않는다")
+        h.assertClean()
     }
 }

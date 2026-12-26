@@ -814,7 +814,7 @@ private fun ConversationList(
                         // 신고는 받은 말풍선만이다.
                         onReport = if (item.line.entry.isMine) null else ({ onReportMessage(item.line.entry) }),
                         formatting = formatting,
-                        modifier = Modifier.padding(top = if (item.line.startsGroup) 7.dp else 0.dp),
+                        modifier = Modifier.padding(top = if (item.line.opensGap) GROUP_GAP else 0.dp),
                         photoHooks = photoHooks,
                         reactionHooks = reactionHooks,
                         unsendHooks = unsendHooks,
@@ -823,7 +823,8 @@ private fun ConversationList(
                         highlighted = highlightedID == item.line.entry.id,
                     )
                     is MessagesConversationItem.pending -> PendingBubbleRow(item.item, stickerArt, formatting,
-                        onResend = { onResend(item.item.id) }, onDiscard = { onDiscard(item.item.id) })
+                        onResend = { onResend(item.item.id) }, onDiscard = { onDiscard(item.item.id) },
+                        modifier = Modifier.padding(top = if (item.opensGap) GROUP_GAP else 0.dp), timeText = item.timeText)
                 }
             }
             // 〔다음 판 12-05〕 말 아닌 줄(빈 대화 · 차단 안내 · 위 끝 줄 · 보관 안내)에는 키를 주지 않는다 — 키가 있으면 목록이 그 줄을 자리 기준으로
@@ -874,6 +875,9 @@ private fun PokeLogRow(line: MessagesPokeLogLine) {
 
 /** 말풍선 반대쪽 최소 여백(시안 말풍선 최대 폭 약 73%). */
 private val OPPOSITE_INSET = 64.dp
+
+/** 묶음 사이에 줄 간격(3) 말고 더 띄우는 칸(시안 `.b-gap` 10 = 3 + 7). */
+private val GROUP_GAP = 7.dp
 
 /** 말풍선 글자 반경(시안 `.b-bub` 19). */
 private val BUBBLE_RADIUS = 19.dp
@@ -1219,9 +1223,15 @@ private fun BubbleMeta(line: MessagesBubbleLine) {
             Text(MessagesConversationRules.unreadOneText, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = colors.accent)
         }
         if (line.showsTime) {
-            Text(line.clockText, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = colors.label2)
+            BubbleTime(line.clockText)
         }
     }
+}
+
+/** 말풍선 곁 시각 — 보낸 말과 보내는 중인 말이 같은 글자 · 같은 자리다. */
+@Composable
+private fun BubbleTime(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = AingTheme.colors.label2)
 }
 
 /**
@@ -1381,6 +1391,8 @@ private fun PendingBubbleRow(
     formatting: Boolean = false,
     onResend: () -> Unit = {},
     onDiscard: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    timeText: String? = null,
 ) {
     val failed = item.state == MessagesPendingOutgoing.State.failed
     val sending = item.state == MessagesPendingOutgoing.State.sending || item.state == MessagesPendingOutgoing.State.queued
@@ -1408,7 +1420,7 @@ private fun PendingBubbleRow(
         )
     })
     Row(
-        Modifier.fillMaxWidth().then(
+        modifier.fillMaxWidth().then(
             // 보내지 못한 줄은 [다시 보내기]를 따로 누를 수 있어야 한다 — 줄째 묶지 않고 말풍선만 한 덩어리로 읽는다.
             if (failed) Modifier.testTag(MessagesTags.pending(item.id))
             else Modifier.clearAndSetSemantics { contentDescription = label; testTag = MessagesTags.pending(item.id) },
@@ -1418,6 +1430,7 @@ private fun PendingBubbleRow(
     ) {
         if (failed) ChatResendButton(MessagesTags.resend(item.id), onResend) else Spacer(Modifier.size(OPPOSITE_INSET, 1.dp))
         if (sending) CircularProgressIndicator(Modifier.size(12.dp), color = AingTheme.colors.label2, strokeWidth = 1.5.dp)
+        if (timeText != null) BubbleTime(timeText, Modifier.padding(bottom = 2.dp))
         Box(
             Modifier.weight(1f, fill = false).onGloballyPositioned { bounds.rect = it.boundsInWindow() }.then(
                 if (!failed) Modifier else Modifier.clearAndSetSemantics {

@@ -51,7 +51,7 @@ object MissionDestinations {
     fun daily(game: String, isOpen: (switchKey: String) -> Boolean): MissionDestination? {
         if (GamesTakedown.hidesSolo(game)) return null
         MiniGameKind.entries.firstOrNull { it.rawValue == game }?.let { kind ->
-            // 혼자 언덕은 스위치 hill_stunt(12-19 — GameSwitchKeys.forMiniGame).
+            // 혼자 언덕은 스위치 hill_head(12-25 — GameSwitchKeys.forMiniGame).
             return if (isOpen(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.forMiniGame(kind.rawValue))) {
                 MissionDestination.Game(GamesDestination.MiniGame(kind))
             } else null

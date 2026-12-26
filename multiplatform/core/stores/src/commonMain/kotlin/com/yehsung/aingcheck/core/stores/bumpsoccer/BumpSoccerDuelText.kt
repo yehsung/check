@@ -6,6 +6,7 @@
 package com.yehsung.aingcheck.core.stores.bumpsoccer
 
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerRules
+import com.yehsung.aingcheck.core.stores.games.DuelCoverText
 import com.yehsung.aingcheck.core.stores.lockstep.LockstepPinger
 import com.yehsung.aingcheck.core.wire.games.BumpSoccerDuelStatus
 
@@ -45,15 +46,15 @@ object BumpSoccerDuelText {
     // 준비 · 느린 연결 · 카운트다운
     const val connecting = "상대와 연결을 재는 중…"
     const val waitingReady = "상대 준비를 기다려요"
-    const val slowTitle = "연결이 느려요"
-    const val slowBody = "판이 둔하거나 무효가 될 수 있어요 · 그래도 할까요?"
-    const val slowContinue = "계속"
-    const val slowQuit = "그만두기"
+    const val slowTitle = DuelCoverText.slowTitle
+    const val slowBody = DuelCoverText.slowBody
+    const val slowContinue = DuelCoverText.slowContinue
+    const val slowQuit = DuelCoverText.slowQuit
     const val slowOpponentPicking = "상대가 고르는 중"
-    const val slowOpponentContinued = "계속을 눌렀어요"
+    const val slowOpponentContinued = DuelCoverText.slowOpponentContinued
     const val slowOpponentQuit = "그만두기를 눌렀어요"
     const val slowMineContinued = "계속을 눌렀어요 · 상대를 기다려요"
-    fun slowDeadline(seconds: Int): String = "${maxOf(0, seconds)}초 안에 골라 주세요"
+    fun slowDeadline(seconds: Int): String = DuelCoverText.slowDeadline(seconds)
     fun slowRTT(ms: Long): String = "왕복 ${ms}ms"
 
     /** 핑 메아리가 한 번도 없었을 때(준비 왕복 = [LockstepPinger.FALLBACK_RTT_MS] — 잰 값이 아니다) 느린 연결 카드의 왕복 자리 글(12-08). */
@@ -90,20 +91,20 @@ object BumpSoccerDuelText {
 
     // 판
     const val me = "나"
-    const val opponentHeading = "상대"
+    const val opponentHeading = DuelCoverText.opponentHeading
     const val resign = "기권"
     const val resignConfirm = "기권하면 이 판은 져요 · 기권할까요?"
     const val backToLobby = "로비로"
     const val rematch = "다시 신청"
-    const val curtainOpponent = "상대 연결을 기다리는 중"
-    const val curtainMine = "연결이 끊겼어요 · 다시 잇는 중"
+    const val curtainOpponent = DuelCoverText.curtainOpponent
+    const val curtainMine = DuelCoverText.curtainMine
 
     /** 가림막 머리 줄 — 숫자 N 은 바로 아래 큰 글자로 따로 보인다. */
-    fun curtainTitle(mine: Boolean): String = if (mine) curtainMine else curtainOpponent
-    const val curtainBudget = "한 판에 합쳐 15초까지 기다려요"
-    const val curtainHint = "잠깐 기다려요"
-    const val judging = "판정 중…"
-    const val resultChecking = "결과 확인 중…"
+    fun curtainTitle(mine: Boolean): String = DuelCoverText.curtainTitle(mine)
+    const val curtainBudget = DuelCoverText.curtainBudget
+    const val curtainHint = DuelCoverText.curtainHint
+    const val judging = DuelCoverText.judging
+    const val resultChecking = DuelCoverText.resultChecking
     const val resumed = "다시 시작"
 
     /** 상대 카드 작은 글자 — 상대 기기(RULES §2.10). 모르는 기기 · 아직 모르면 null. */

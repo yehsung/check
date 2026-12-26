@@ -31,15 +31,17 @@ class HillDuelWireGhostTest {
     /** 판 번호 둘은 엔진 상수와 같아야 한다 — 엔진 표를 바꾸고 번호를 안 올리면 서로 다른 길에서 겨룬다. */
     @Test
     fun versionsFollowTheEngineAndTheDoorIsTheAndroidOne() {
-        // 12-18 묘기 코스(#d_PZX2vbgQZGea): 앱이 쓰는 코스(HillCourse.current)의 번호 — 고전 1 · 1 → 묘기 2 · 2.
+        // 12-18 묘기 코스(#d_PZX2vbgQZGea): 앱이 쓰는 코스(HillCourse.current)의 번호 — 고전 1 · 1 → 묘기 2 · 2 → 넘어진 뒤 다시 서는 자리 2 · 3.
         assertEquals(HillCourse.terrainVersion.toLong(), HillDuelWire.terrainVersion)
         assertEquals(HillCourse.physicsVersion.toLong(), HillDuelWire.physicsVersion)
         assertEquals(2L, HillDuelWire.terrainVersion)
-        assertTrue(HillDuelWire.versionsMatchApp(2, 2))
+        assertTrue(HillDuelWire.versionsMatchApp(2, HillDuelWire.physicsVersion))
+        assertFalse(HillDuelWire.versionsMatchApp(2, HillDuelWire.physicsVersion - 1), "착지 각으로도 넘어지던 옛 앱과는 한 판을 못 한다")
+        assertFalse(HillDuelWire.versionsMatchApp(2, 2), "점프대에 갇히는 옛 앱과는 한 판을 못 한다")
         assertTrue(!HillDuelWire.versionsMatchApp(1, 1), "고전 코스 판(옛 앱)과는 한 판을 못 한다")
         assertTrue(HillDuelWire.versionsMatchApp(null, null), "비었으면 이 앱 값으로 본다")
         assertFalse(HillDuelWire.versionsMatchApp(2, 1))
-        assertFalse(HillDuelWire.versionsMatchApp(1, 2))
+        assertFalse(HillDuelWire.versionsMatchApp(1, HillDuelWire.physicsVersion))
         assertEquals("hill_duel_android_min_build", HillDuelWire.doorRPC, "안드로이드 문(맥 문을 읽으면 맥 build 로 잰다)")
         assertTrue(HillDuelWire.RPC.all.all { it.startsWith("hill_duel_") })
         assertTrue(HillDuelWire.isFrameTopic("hill_duel:$HD_MATCH"))

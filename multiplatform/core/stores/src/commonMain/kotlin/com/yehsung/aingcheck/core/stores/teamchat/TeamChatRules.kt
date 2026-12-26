@@ -9,6 +9,7 @@ import com.yehsung.aingcheck.core.rules.text.MessageThreadBuilder
 import com.yehsung.aingcheck.core.rules.text.TeamChatHideRules
 import com.yehsung.aingcheck.core.rules.text.TeamChatHideText
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
+import com.yehsung.aingcheck.core.stores.messages.MessagesConversationRules
 import com.yehsung.aingcheck.core.stores.messages.MessagesTime
 import com.yehsung.aingcheck.core.wire.SwiftISO8601
 import com.yehsung.aingcheck.core.wire.messages.TeamChatPhotoWire
@@ -53,6 +54,8 @@ data class TeamChatRowModel(
     val showsTime: Boolean = true,
     /** 말풍선 옆 시각("13:05" — KST 24시간제). [showsTime] 이고 시각을 알 때만 있다(나머지는 null). */
     val timeText: String? = null,
+    /** 위를 묶음 사이만큼 띄운다([MessagesConversationRules.opensGap] — 1:1 과 한 규칙). [TeamChatRules.arrange] 가 채운다. */
+    val opensGap: Boolean = true,
     /**
      * 〔판 13 · 멘션〕 본문에서 부른 자리(서버 `mentions` 가운데 [body] 안에 맞는 것 — [TeamChatMentionRules.validRanges]). 가린 글 · 글 없는 줄은 빈 목록.
      * 그리는 쪽이 그린 글자 자리로 옮긴다([TeamChatMentionRules.drawnRanges]).
@@ -73,6 +76,9 @@ data class TeamChatRowModel(
 ) {
     /** 보내지 못한 글 — 시각 자리에 느낌표 · [다시 보내기], 길게 누르면 [복사] · [지우기]. */
     val sendFailed: Boolean get() = outgoing == TeamChatOutgoing.State.Failed
+
+    /** 말풍선 옆에 시각 글자가 실제로 보이는가 — 보내지 못한 글은 그 자리에 느낌표가 선다. */
+    val timeVisible: Boolean get() = timeText != null && !sendFailed
 
     /** 얼굴 · 별명을 세우는 줄 — 남의 말 묶음의 첫 말에만(내 말은 언제나 없음). 이어진 말은 얼굴 자리만큼 들여 줄을 맞춘다. */
     val showsSender: Boolean get() = !isMine && startsRun
@@ -238,17 +244,25 @@ object TeamChatRules {
      *   내 말끼리도 한 묶음이다(얼굴은 없지만 묶음 사이 여백을 같은 규칙으로 준다).
      * - 시각은 같은 사람 · **같은 분**으로 이어진 말의 마지막 말풍선에만. 분이 바뀌면 그 앞 말에도 시각이 선다(얼굴은 그대로 첫 말에만).
      *   같은 분 = 1970 기준 초를 60 으로 나눈 몫이 같다(날짜가 달라도 '13:05' 끼리 묶이지 않게 — KST 는 정시 차라 분 경계가 같다).
+     *   보내지 못한 내 말에는 시각이 서지 않으니(느낌표) 윗말이 제 시각을 지킨다(1:1 과 같다).
      * - 탈퇴한 사람(id 를 모름)의 줄은 앞뒤와 묶지 않는다. 시각을 모르는 줄은 같은 분으로 잇지 않는다(늘 제 시각 자리 — 그릴 글자는 없다).
      * - 방금 차단한 사람 글은 이 함수 **앞에서** 걸러진다 — 그 사이에 있던 같은 사람 말은 다시 한 묶음이 된다.
      * 정본은 맥 · 아이폰 공용 `Sources/CheckCore/Group/GroupChatRuns.swift`(규칙 넷) — 그 파일의 시험 표를 TeamChatArrangeTest 가 그대로 잰다.
      * [rows] 는 화면 순서(오래된 → 최근).
      */
-    fun arrange(rows: List<TeamChatRowModel>, zone: TimeZone = MessagesTime.kst): List<TeamChatRowModel> =
+    fun arrange(rows: List<TeamChatRowModel>, zone: TimeZone = MessagesTime.kst): List<TeamChatRowModel> {
+        val marked = mark(rows, zone)
+        return marked.mapIndexed { index, row ->
+            row.copy(opensGap = MessagesConversationRules.opensGap(startsRun = row.startsRun, timeAbove = marked.getOrNull(index - 1)?.timeVisible == true))
+        }
+    }
+
+    private fun mark(rows: List<TeamChatRowModel>, zone: TimeZone): List<TeamChatRowModel> =
         rows.mapIndexed { index, row ->
             val previous = rows.getOrNull(index - 1)
             val next = rows.getOrNull(index + 1)
             val at = row.sentAt
-            val continuesInMinute = next != null && sameSpeaker(row, next) && at != null && next.sentAt?.let { minute(it) == minute(at) } == true
+            val continuesInMinute = next != null && !next.sendFailed && sameSpeaker(row, next) && at != null && next.sentAt?.let { minute(it) == minute(at) } == true
             row.copy(
                 startsRun = previous == null || !sameSpeaker(previous, row),
                 showsTime = !continuesInMinute,

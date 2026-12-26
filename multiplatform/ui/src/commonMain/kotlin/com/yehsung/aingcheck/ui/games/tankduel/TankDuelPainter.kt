@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yehsung.aingcheck.core.rules.minigame.tank.TankAngles
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankBarPiece
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankBarRule
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankBarShape
@@ -46,7 +47,6 @@ import com.yehsung.aingcheck.core.rules.minigame.tank.TankKind
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankPhase
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankResultText
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankScoreText
-import com.yehsung.aingcheck.core.rules.minigame.tank.TankScreen
 import com.yehsung.aingcheck.core.stores.tank.TankArtKind
 import com.yehsung.aingcheck.core.stores.tank.TankPhoneText
 import kotlin.math.PI
@@ -162,8 +162,8 @@ class TankDuelPainter(
         if (t.facing and TankInput.down != 0) dy += 1
         if (t.facing and TankInput.left != 0) dx -= 1
         if (t.facing and TankInput.right != 0) dx += 1
-        if (dx == 0 && dy == 0) return TankScreen.axisAngle(t.aim)
-        return TankScreen.angle(dx, dy)
+        if (dx == 0 && dy == 0) return TankAngles.axis(t.aim)
+        return TankAngles.of(dx, dy)
     }
 
     private fun DrawScope.drawTank(slot: Int) {
@@ -174,7 +174,7 @@ class TankDuelPainter(
         val p = Offset(lx(pos.first), ly(pos.second))
         val s = cell * 0.94f
         val hull = hullAngle(t)
-        val aim = TankScreen.angleOfAim(t.aim)
+        val aim = TankAngles.ofAim(t.aim)
         translate(p.x, p.y) {
             // 맞음 멈춤: 맞은 탱크가 납작해진다.
             scale(if (t.hit) 1.12f else 1f, if (t.hit) 0.72f else 1f, pivot = Offset.Zero) {

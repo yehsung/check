@@ -46,6 +46,10 @@ class SystemTouchKit(
         private var downTime = 0L
         private var staleCleared = false
 
+        /** 마지막으로 다 뗀 접촉이 눌려 있던 시간(ms) — 앱이 받는 터치 시각 그대로. 맥이 바쁘면 톡 60ms 가 길어진다. */
+        var lastHoldMs = 0L
+            private set
+
         /**
          * 앞선 시험이 손가락을 든 채 멈췄으면(단언 실패 · 중단 — 뗌을 안 보냄) 시스템 입력의 '주입 장치' 상태에 그 손가락이 눌린 채 남아,
          * 다음 첫 누름(ACTION_DOWN)을 'pointers already down' 으로 버린다(injectInputEvent → false). 첫 누름 전에 한 번, 남았을 수 있는
@@ -123,7 +127,9 @@ class SystemTouchKit(
                     size = 1f
                 }
             }
-            val e = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, ids.size, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+            val at = SystemClock.uptimeMillis()
+            if (action == MotionEvent.ACTION_UP) lastHoldMs = at - downTime
+            val e = MotionEvent.obtain(downTime, at, action, ids.size, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
             assertTrue("터치를 넣지 못했다($action)", instrumentation.uiAutomation.injectInputEvent(e, true))
             e.recycle()
         }

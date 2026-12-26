@@ -28,7 +28,7 @@ object GamesTakedown {
         // 다시 막는 것은 게임 스위치(yut · tug — 상시 규칙 #r_YBPkONiO6CrC)다.
         // 〔12-12〕 새 게임 셋(대표 #d_gyqkKyZxfxXW) — 다음 판에서 함께 연다(아래 한 줄을 빼면 된다).
         // 〔판 18 다시 엶〕 언덕 드라이브는 묘기 코스로 다시 연다(#d_JnAfW28zHa37 화면 · #d_I46mw2DgbD4Q 다음 판) — 막는 것은 서버 스위치
-        // hill_stunt(혼자 — GameSwitchKeys.forMiniGame) · hill_duel(1:1)이고, 1:1 문은 hill_duel_android_min_build. 세 판이 다 나온 날 서버에서 켠다.
+        // hill_head(혼자 — 12-25 앞 판은 hill_stunt · GameSwitchKeys.forMiniGame) · hill_duel(1:1)이고, 1:1 문은 hill_duel_android_min_build. 세 판이 다 나온 날 서버에서 켠다.
         GameBlockKeys.bumpSoccer,
     )
 

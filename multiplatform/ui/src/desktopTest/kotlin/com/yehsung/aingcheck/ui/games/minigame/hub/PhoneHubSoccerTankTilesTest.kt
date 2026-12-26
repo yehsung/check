@@ -10,6 +10,7 @@
 // 거르개를 비운 목록(`hidden = open`)으로 돈다(다시 열 때 그대로 돌아와야 한다). 화면 · 기본 목록이 거르는지는 아래 내림 시험이 잰다.
 package com.yehsung.aingcheck.ui.games.minigame.hub
 
+import com.yehsung.aingcheck.core.foundation.ship.likeTheShippedApp
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -194,6 +195,21 @@ class PhoneHubSoccerTankTilesTest {
         // 〔판 18〕 언덕은 다시 선다 — 혼자 무리 다섯.
         onAllNodesWithTag(PhoneGamesHubTags.group(GamesHubGroup.solo), useUnmergedTree = true).fetchSemanticsNodes().single().let { head ->
             assertEquals(listOf(GamesHubText.groupSpoken(GamesHubGroup.solo, 5)), head.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription], "혼자 무리 머리 개수")
+        }
+    }
+
+    // 없으면: 내는 앱에서 재료가 없는데도 두 칸을 찾다 꺼지거나 · 거르개를 비우면(서버 스위치만 켜지면) 화면 없는 칸이 선다.
+    @Test
+    fun theShippedAppHasNeitherTile() {
+        assertEquals(1, GamesHubCatalog.entries.count { it.id == "bump_soccer" }, "기준선: 개발판 목록엔 있다")
+        val store = store()
+        likeTheShippedApp {
+            val made = GamesHubCatalog.makeEntries()
+            assertEquals(GamesHubCatalog.entries.map { it.id } - "bump_soccer", made.map { it.id }, "축구 한 줄 말고 다른 칸이 바뀌었다")
+            val tiles = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), hidden = open, hiddenSolo = emptySet())
+            assertNull(tiles.tile("bump_soccer"))
+            assertNull(tiles.tile("tank"))
+            assertNotNull(tiles.tile("gomoku"), "다른 칸까지 사라졌다")
         }
     }
 

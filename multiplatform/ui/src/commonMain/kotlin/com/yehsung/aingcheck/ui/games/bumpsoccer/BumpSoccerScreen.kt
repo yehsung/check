@@ -74,6 +74,7 @@ import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPracticeModel
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPracticeRun
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPracticeText
 import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerPainter.paintSoccer
+import com.yehsung.aingcheck.ui.games.duel.DuelResultButton
 import com.yehsung.aingcheck.ui.games.minigame.canvasFont
 import com.yehsung.aingcheck.ui.games.minigame.kit.GamesHeaderBar
 import com.yehsung.aingcheck.ui.games.minigame.kit.InsetGroup
@@ -396,22 +397,9 @@ private fun ResultRow(unlocked: Boolean, onAgain: () -> Unit, onLobby: () -> Uni
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         // 〔판 15 · 게임 스위치〕 쉬는 중이면 [다시] 없이 [로비로]만.
         if (!com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff.current) {
-            ResultButton(BumpSoccerPracticeText.again, filled = true, enabled = unlocked, tag = BumpSoccerTags.AGAIN, modifier = Modifier.weight(1f), onClick = onAgain)
+            DuelResultButton(BumpSoccerPracticeText.again, filled = true, enabled = unlocked, tag = BumpSoccerTags.AGAIN, modifier = Modifier.weight(1f), onClick = onAgain)
         }
-        ResultButton(BumpSoccerPracticeText.toLobby, filled = false, enabled = unlocked, tag = BumpSoccerTags.TO_LOBBY, modifier = Modifier.weight(1f), onClick = onLobby)
-    }
-}
-
-@Composable
-internal fun ResultButton(title: String, filled: Boolean, enabled: Boolean, tag: String, modifier: Modifier, onClick: () -> Unit) {
-    val colors = AingTheme.colors
-    val shape = RoundedCornerShape(BumpSoccerLayout.buttonRadius)
-    Box(
-        modifier.fillMaxHeight().alpha(if (enabled) 1f else 0.5f).clip(shape).background(if (filled) colors.accentFill else colors.fill, shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (filled) colors.onAccentFill else colors.label, maxLines = 1)
+        DuelResultButton(BumpSoccerPracticeText.toLobby, filled = false, enabled = unlocked, tag = BumpSoccerTags.TO_LOBBY, modifier = Modifier.weight(1f), onClick = onLobby)
     }
 }
 

@@ -33,3 +33,10 @@
 -keepclassmembers class com.yehsung.aingcheck.android.screens.games.santa.** {
     @android.webkit.JavascriptInterface <methods>;
 }
+# ---------- 숨겨 둔 두 게임(박치기 축구 · 혼자 하는 탱크)은 내는 앱에 안 싣는다 ----------
+# 두 물음(core:foundation ship/ShippedGames.kt)의 답을 거짓으로 정한다 → 그 안쪽 코드 · 클래스 · 글을 R8 이 지운다.
+# 빼면(또는 이름이 어긋나면) 두 게임이 통째로 실려 verify 의 hiddenGames.* 가 빨갛다. 코루틴 라이브러리가 자기 디버그 코드를 지울 때 쓰는 규칙과 같은 꼴이다.
+-assumenosideeffects class com.yehsung.aingcheck.core.foundation.ship.ShippedGamesKt {
+    public static boolean shipsBumpSoccer() return false;
+    public static boolean shipsSoloTank() return false;
+}

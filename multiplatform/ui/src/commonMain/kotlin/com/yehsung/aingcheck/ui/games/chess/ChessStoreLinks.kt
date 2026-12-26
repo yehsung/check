@@ -46,7 +46,8 @@ class ChessGamesLink(private val store: ChessStore) : GamesBoardGameLink {
     override fun windowOcclusionDidChange(visible: Boolean) = store.windowOcclusionDidChange(visible)
     override fun stopWatching() = store.stopWatching()
     override suspend fun catchUp() = store.catchUp()
-    override fun refreshLobbyIfStale() = store.refreshLobbyIfStale()
+    override val knowsRecord: Boolean get() = store.record != null
+    override fun refreshLobbyIfStale(users: Boolean) = store.refreshLobbyIfStale(users)
 }
 
 /** 체스 입구 판정이 읽는 스토어 사실(Swift `GamesChessChallengeGate` 가 읽는 칸 그대로). */

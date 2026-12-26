@@ -10,7 +10,10 @@ package com.yehsung.aingcheck.core.rules.minigame.hill
 /** 조각 종류(골든 `types` 차례 그대로). */
 enum class HillStuntPiece(val rawValue: Int) { drop(0), pit(1), hump(2), kicker(3), bridge(4), rollers(5), valley(6), loop(7) }
 
-/** 넘어진 · 빠진 까닭(골든 `causes` 차례 그대로). null 은 머리 닿음. */
+/**
+ * 넘어진 · 빠진 까닭(골든 `causes` 차례 그대로). null 은 머리 닿음.
+ * `landing`(착지 각 45°) · `hard`(세게 박음)는 12-25 부터 나오지 않는다(#d_SirxW9zVBNVU "머리가 땅에 닿을 때만 끝나게 하기") — 번호만 남긴다.
+ */
 enum class HillStuntCause(val rawValue: Int) { landing(0), short(1), hard(2), pit(3), gap(4), loop(5) }
 
 /** 조각 하나(마디 단위 — 마디 = 0.5 m). 시작 F · 모양 끝 E · 꼬리 끝 T. 쓰지 않는 칸은 0(가속 판은 −1). */
@@ -68,10 +71,7 @@ data class HillStuntState(
     var airTicks: Int = 0,
     var airRot: Long = 0L,
     var preA: Long = 0L,
-    var preVx: Long = 0L,
-    var preVy: Long = 0L,
     var landed: Boolean = false,
-    var landAirTicks: Int = 0,
     var pitFall: Boolean = false,
     var pitHazard: Int? = null,
     var pitStill: Int = 0,
@@ -100,9 +100,6 @@ object HillStunt {
     private val NODE = HillTerrain.node
     const val X0N = 8
     private const val TAN35 = 11_747_533L
-    private const val COS45 = 11_863_283L
-    private const val HARD = 1_258_291L
-    private const val MIN_AIR = 24
     private const val PIT_STILL_TICKS = 120
     private val PIT_DEPTH = cm(400)
     private const val PIT_KICK_CM = 90L
@@ -116,6 +113,9 @@ object HillStunt {
     private const val BOOST_CAP = 2_516_582L
     /** 고리 반지름 3.6 m(바퀴가 닿는 안쪽 면). */
     val LOOP_R = cm(360)
+    /** 1:1 에서 넘어졌을 때: 받이 안쪽 1.5 m(뒷바퀴까지 받이 위) · 오르막 앞 2 m 부터 골 앞으로 본다. */
+    internal val LAND_IN = cm(150)
+    internal val KICKER_RUN_IN = cm(200)
     private const val BODY_LIFT = 18_790_482L
     internal val LOOP_RC = LOOP_R - BODY_LIFT
     internal val LOOP_RW = LOOP_R - HillCar.wheelRadius
@@ -423,9 +423,6 @@ object HillStunt {
     internal const val BOOST_ACC_STEP = BOOST_ACC
     internal const val BOOST_CAP_STEP = BOOST_CAP
     internal const val PIT_STILL = PIT_STILL_TICKS
-    internal const val MIN_AIR_TICKS = MIN_AIR
-    internal const val COS_45 = COS45
-    internal const val HARD_HIT = HARD
     internal const val LOOP_GAS_STEP = LOOP_GAS
     internal const val LOOP_MIN = LOOP_MIN_PERMILLE
     internal const val FLIP_SPEED_STEP = FLIP_SPEED
@@ -490,47 +487,6 @@ class HillStuntCourse(val seed: ULong) {
 
     // MARK: 판정 · 장치
 
-    private fun groundDir(t: HillTerrain, x: Long): Pair<Long, Long> {
-        val one = HillFixed.one
-        val dx = 2L * one
-        val dy = t.ground(x + one) - t.ground(x - one)
-        val len = HillFixed.intRoot(dx * dx + dy * dy)
-        return HillFixed.fdivq(dx, len) to HillFixed.fdivq(dy, len)
-    }
-
-    /** 골짜기 · 다리 밑(−40 m) 마디는 재지 않는 땅 방향. */
-    private fun groundDirSafe(t: HillTerrain, x: Long): Pair<Long, Long> {
-        val one = HillFixed.one
-        val node = HillTerrain.node
-        fun gapOf(xx: Long): Pair<Long, Long>? {
-            val n = HillFixed.floorDiv(xx, node)
-            val z = zone(n) ?: return null
-            val g0: Long
-            val g1: Long
-            when (z.piece) {
-                HillStuntPiece.kicker -> {
-                    g0 = z.lipN.toLong()
-                    g1 = z.landN.toLong()
-                }
-                HillStuntPiece.bridge -> {
-                    g0 = z.anchorN.toLong()
-                    g1 = (z.anchorN + z.spanN + 1).toLong()
-                }
-                else -> return null
-            }
-            return if (n >= g0 && n < g1 && t.nodeHeight(n + 1L) < t.nodeHeight(g0) - HillStunt.FALL_BELOW) g0 to g1 else null
-        }
-        var a = x - one
-        var b = x + one
-        gapOf(a)?.let { a = it.second * node }
-        gapOf(b)?.let { b = it.first * node }
-        if (b - a < one / 4L) return one to 0L
-        val dx = b - a
-        val dy = t.ground(b) - t.ground(a)
-        val len = HillFixed.intRoot(dx * dx + dy * dy)
-        return HillFixed.fdivq(dx, len) to HillFixed.fdivq(dy, len)
-    }
-
     private fun wheelOnGround(t: HillTerrain, w: HillCar.Wheel): Boolean =
         w.y - t.ground(w.x) <= HillCar.wheelRadius + HillStunt.cm(6)
 
@@ -550,6 +506,55 @@ class HillStuntCourse(val seed: ULong) {
         return (z.startN - 40).toLong() * HillTerrain.node
     }
 
+    /**
+     * 1:1 에서 빠지지 않고 넘어진 뒤 다시 설 x(부르는 쪽이 [HillGame.duelRespawnBack] 만큼 더 물린다 · 12-24 · #d_J9geSspoHrFg).
+     * - 점프대: 넘어진 자리 4 m 뒤는 오르막 위나 골 가장자리라, 속도 0 으로 골을 못 넘고 판이 끝날 때까지 되풀이해 넘어졌다.
+     *   골 너머 = 받이 1.5 m 안쪽부터 · 골 앞(오르막 2 m 앞부터) = 빠졌을 때와 같은 자리.
+     * - [setback] > 0(같은 곳에서 또 넘어짐): 그만큼 더 뒤. 물러선 자리가 웅덩이 · 다리 위면 그 조각에 빠졌을 때와 같은 자리로,
+     *   이미 건넌 점프대는 받이 1.5 m 안쪽에서 멈춘다(다시 뛰게 하지 않는다). 다리를 되건너면 널을 되살린다.
+     */
+    internal fun crashRespawnX(s: HillStuntState, car: HillCar, setback: Long): Long {
+        val node = HillTerrain.node
+        val back = HillGame.duelRespawnBack
+        var x = car.cx
+        val at = zoneAtX(car.cx)
+        if (at != null && at.piece == HillStuntPiece.kicker && car.cx >= at.rampN * node - HillStunt.KICKER_RUN_IN) {
+            val landX = at.landN * node
+            if (car.cx < landX) return (at.startN - 40) * node
+            x = maxOf(x, landX + HillStunt.LAND_IN + back)
+        }
+        if (setback <= 0L) return x
+        // 아무리 되풀이해도 가장 멀리 간 곳에서 28 m 넘게는 더 물리지 않는다(넘어진 자리가 이미 더 뒤면 4 m 만).
+        x = maxOf(x - setback, minOf(x, car.maxX - HillGame.duelSetbackSteps * HillGame.duelSetback))
+        for (z in zones) {
+            // 앞 조각이 x 를 바꾸면 다음 조각은 바뀐 x 로 본다.
+            if (z.endN * node <= x - back || z.startN * node > car.cx) continue
+            val from: Long
+            val to: Long
+            val runUp: Long
+            when (z.piece) {
+                HillStuntPiece.kicker -> {
+                    if (car.cx >= z.landN * node) x = maxOf(x, z.landN * node + HillStunt.LAND_IN + back)
+                    continue
+                }
+                HillStuntPiece.pit -> {
+                    from = (z.lipN - 2) * node
+                    to = (z.lipN + z.widthN) * node + HillStunt.LAND_IN
+                    runUp = (z.lipN - 20) * node
+                }
+                HillStuntPiece.bridge -> {
+                    from = z.anchorN * node
+                    to = (z.anchorN + z.spanN + 1) * node + HillStunt.LAND_IN
+                    runUp = (z.startN - 40) * node
+                    if (x - back < to) s.bridgeReset = z.index
+                }
+                else -> continue
+            }
+            if (x - back >= from && x - back < to) x = runUp
+        }
+        return x
+    }
+
     /** 걸음마다 판정(JS `judge` 차례 그대로). */
     internal fun judge(s: HillStuntState, car: HillCar, io: HillStuntIO, tick: Int, respawnTicksLeft: Int) {
         val node = HillTerrain.node
@@ -566,15 +571,7 @@ class HillStuntCourse(val seed: ULong) {
             s.loopReleaseTick = null
             s.loopReleaseZone = -1
         }
-        // ① 착지 각 45°
-        if (s.landed && s.landAirTicks >= HillStunt.MIN_AIR_TICKS) {
-            val (tx, ty) = groundDirSafe(io.terrain, car.cx)
-            val dot = HillFixed.fmul(HillFixed.dirX(car.a), tx) + HillFixed.fmul(HillFixed.dirY(car.a), ty)
-            if (dot < HillStunt.COS_45) {
-                car.crashed = true
-                s.crashCause = HillStuntCause.landing
-            }
-        }
+        // 넘어짐은 머리가 땅에 닿을 때뿐이다(`HillCar.step` 10) → `car.crashed`). 착지 각 · 떨어진 세기로는 끝내지 않는다(#d_SirxW9zVBNVU).
         if (car.crashed && s.loopReleaseTick != null) {
             s.crashCause = HillStuntCause.loop
             s.pitFall = true
@@ -585,16 +582,7 @@ class HillStuntCourse(val seed: ULong) {
         ) {
             s.crashCause = HillStuntCause.short
         }
-        // ② 낭떠러지 바닥 세게 박음
-        if (s.landed && z != null && z.piece == HillStuntPiece.drop && iN >= (z.bottomN - 2).toLong() && iN <= (z.bottomN + 32).toLong()) {
-            val (tx, ty) = groundDir(io.terrain, car.cx)
-            val vn = -(HillFixed.fmul(s.preVx, -ty) + HillFixed.fmul(s.preVy, tx))
-            if (vn > HillStunt.HARD_HIT) {
-                car.crashed = true
-                s.crashCause = HillStuntCause.hard
-            }
-        }
-        // ③ 웅덩이 물 · ④ 웅덩이에 낌
+        // ① 웅덩이 물 · ② 웅덩이에 낌
         if (z != null && z.piece == HillStuntPiece.pit && car.cx > (z.lipN - 2).toLong() * node && car.cx < (z.lipN + z.widthN + 2).toLong() * node) {
             val ir = HillFixed.floorDiv(car.cx + node / 2L, node)
             if (car.cy < HillStunt.lineAt(z, ir) - 2L * one) {
@@ -616,7 +604,7 @@ class HillStuntCourse(val seed: ULong) {
         } else {
             s.pitStill = 0
         }
-        // ⑤ 골짜기 · 다리 밑으로 떨어짐
+        // ③ 골짜기 · 다리 밑으로 떨어짐
         if (z != null && (z.piece == HillStuntPiece.kicker || z.piece == HillStuntPiece.bridge)) {
             val isKicker = z.piece == HillStuntPiece.kicker
             val g0 = if (isKicker) z.lipN else z.anchorN
@@ -629,7 +617,7 @@ class HillStuntCourse(val seed: ULong) {
                 s.crashCause = HillStuntCause.gap
             }
         }
-        // ⑤-2 점프대 입술
+        // ③-2 점프대 입술
         if (z != null && z.piece == HillStuntPiece.kicker) {
             val lipX = z.lipN.toLong() * node
             if (car.front.x >= lipX && car.rear.x < lipX + one / 4L) {
@@ -643,7 +631,7 @@ class HillStuntCourse(val seed: ULong) {
                 s.kickW = null
             }
         }
-        // ⑥ 가속 판 · ⑦ 다리 널(뒤 → 앞 바퀴 차례)
+        // ④ 가속 판 · ⑤ 다리 널(뒤 → 앞 바퀴 차례)
         for (w in listOf(car.rear, car.front)) {
             val wn = HillFixed.floorDiv(w.x, node)
             val zw = zone(wn) ?: continue
@@ -666,7 +654,7 @@ class HillStuntCourse(val seed: ULong) {
                 io.terrain = io.terrain.withFallenPlanks(io.terrain.fallenPlanks + touch.key)
             }
         }
-        // ⑧ 고리 들어가기
+        // ⑥ 고리 들어가기
         if (s.loop == null && !car.crashed && z != null && z.piece == HillStuntPiece.loop) {
             val xe = z.entryN.toLong() * node
             if (s.loopDone == z.index && car.cx < xe - 2L * one) s.loopDone = null
@@ -688,7 +676,7 @@ class HillStuntCourse(val seed: ULong) {
             }
         }
         s.preCx = car.cx
-        // ⑨ 공중 돌기 → 한 바퀴 보너스
+        // ⑦ 공중 돌기 → 한 바퀴 보너스
         if (car.airborne && s.loop == null) s.airRot += HillStunt.airborneTurn(car.a - s.preA)
         if (s.landed) {
             val rot = HillFixed.magnitude(s.airRot)
@@ -716,8 +704,6 @@ class HillStuntCourse(val seed: ULong) {
         val rw = HillStunt.LOOP_RW
         val g = HillStunt.GRAVITY
         s.preA = car.a
-        s.preVx = car.cvx
-        s.preVy = car.cvy
         s.landed = false
         val vel = l.vel + (-HillFixed.fmul(g, HillFixed.dirY(l.phi)) + (if (gas) HillStunt.LOOP_GAS_STEP else 0L) -
             (if (brake) HillStunt.LOOP_GAS_STEP else 0L) - (l.vel shr 10))

@@ -1,6 +1,11 @@
 // 원본: Tests/checkTests/BumpSoccerTestSupport.swift @ fbf6b878(대본 입력 줄기 · 대본 돌리기) · BumpSoccerSceneTests.swift(장면 돌리기)
 package com.yehsung.aingcheck.core.rules.minigame.bumpsoccer
 
+import com.yehsung.aingcheck.core.rules.lockstep.LockstepChain
+
+/** 1초 사슬 — 두 화면을 맞추는 공용 사슬과 같은 셈이다. 축구 골든은 이 이름으로 부른다(규칙 소스는 밖을 부르지 않으므로 시험 쪽에 둔다). */
+internal typealias BumpSoccerChain = LockstepChain
+
 /**
  * 시험 · 골든이 같이 쓰는 대본(입력 줄기). 입력은 판 상태와 무관한 순수 함수다(mix64 줄기) — 골든의 `phases` · `styles` 와 아래 식만으로
  * Swift 와 같은 입력을 다시 만든다.

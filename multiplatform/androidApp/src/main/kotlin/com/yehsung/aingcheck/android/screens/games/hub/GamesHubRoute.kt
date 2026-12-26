@@ -4,6 +4,8 @@
 // 이 파일은 ① 게임 목적지 → 내비게이션 목적지 옮김 ② 첫 화면 Composable 을 준다. 배선은 assembly.md 대로 조정자가 NavGraph 에 잇는다.
 package com.yehsung.aingcheck.android.screens.games.hub
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
+import com.yehsung.aingcheck.core.foundation.ship.shipsSoloTank
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -48,9 +50,9 @@ object GamesRoutes {
         // 언덕 드라이브 1:1(2026-12-06). 카드는 스토어가 있고 서버 문이 열렸을 때만 선다(규칙 5).
         GamesDestination.HillDuel -> Dest.HillDuel
         // 아잉 박치기 축구(12-06). 카드는 폰 조립만 세운다(GamesHubBumpSoccer — 데스크톱 · Windows 창엔 입구가 없다).
-        GamesDestination.BumpSoccer -> Dest.BumpSoccer
+        GamesDestination.BumpSoccer -> if (shipsBumpSoccer()) Dest.BumpSoccer else null
         // 아잉 탱크(12-07). 카드는 폰 조립만 세운다(GamesHubTank — 데스크톱 · Windows 창엔 입구가 없다).
-        GamesDestination.Tank -> Dest.Tank
+        GamesDestination.Tank -> if (shipsSoloTank()) Dest.Tank else null
         // 아잉 탱크 1:1(12-18). 칸은 스토어가 있고 서버 문이 열렸을 때만 선다(스위치 tank_duel 이 꺼지면 숨는다).
         GamesDestination.TankDuel -> Dest.TankDuel
     }

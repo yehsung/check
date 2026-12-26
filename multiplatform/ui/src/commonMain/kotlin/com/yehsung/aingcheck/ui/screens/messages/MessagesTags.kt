@@ -81,6 +81,7 @@ object MessagesTags {
     const val PHOTO_PREVIEW_CANCEL = "messages-photo-preview-cancel"
     const val PHOTO_VIEWER = "messages-photo-viewer"
     const val PHOTO_VIEWER_CLOSE = "messages-photo-viewer-close"
+    const val PHOTO_VIEWER_RETRY = "messages-photo-viewer-retry"
     /** 〔판 13 · B03〕 크게 보기의 그림(두 손가락 확대 · 두 번 눌러 확대) · [저장] · 저장 결과 글. */
     const val PHOTO_VIEWER_IMAGE = "messages-photo-viewer-image"
     const val PHOTO_VIEWER_SAVE = "messages-photo-viewer-save"

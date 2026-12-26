@@ -13,6 +13,7 @@
 //  ⑤ 요청 본문 — p_key · p_protocol(· p_token · p_stats).
 package com.yehsung.aingcheck.core.rules.santa
 
+import com.yehsung.aingcheck.core.rules.character.ReindeerAingEvent
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.SwiftISO8601
 import com.yehsung.aingcheck.core.wire.character.BuiltInCharacterIds
@@ -36,6 +37,10 @@ object SantaBossCopy {
     /** 잠긴 산타 칸(능력 번호 15 — 상점 · 고르기) 자물쇠 옆 짧은 줄 · 누를 때 안내. */
     const val lockedCaption = "산타 보스전"
     const val lockedHint = "산타 보스를 잡으면 받아요"
+    /** 행사가 끝난 뒤([SantaBoss.endsAt] ~) — 이제 얻는 길이 없다. 무엇의 보상이었는지만 말한다(순록과 같은 글). */
+    const val lockedHintAfter = ReindeerAingEvent.lockedHintAfter
+    /** 잠긴 산타 칸의 얻는 길 — 날짜로 고른다(순록 `ReindeerAingEvent.lockedHint` 와 같은 꼴). */
+    fun lockedHint(now: SwiftDate): String = if (SantaBoss.isOver(now)) lockedHintAfter else lockedHint
     /** 잡은 뒤 안내줄(폰 미션 화면 이벤트 묶음 아래). */
     fun received(name: String): String = "${name}를 잡았어요! 이제 내 캐릭터예요"
     /** [도전] 톡백. */
@@ -55,6 +60,9 @@ object SantaBoss {
     val clearRetryDelaysMs: List<Long> = listOf(1_000L, 3_000L)
     /** 판 화면 바탕(웹 띠와 같은 #0e1030). */
     const val backgroundArgb: Long = 0xFF0E1030
+    /** 행사 끝 2027-01-07 00:00 KST(제외) — 서버 `ends_at`. 이 순간부터 잠긴 칸 글자가 '보상이에요'로 바뀐다. */
+    val endsAt: SwiftDate = SwiftDate.fromEpochMillis(1_799_247_600_000L)
+    fun isOver(now: SwiftDate): Boolean = now >= endsAt
 }
 
 /** `event_boss_state` · `start` · `clear` 응답의 상태 부분. */

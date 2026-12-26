@@ -31,6 +31,7 @@ interface WidgetSnapshotFile {
  * - 같은 값(generatedAt 빼고)이면 파일도 위젯도 건드리지 않는다.
  * - 위젯 새로고침([reloadTimelines] — Android 조립이 Glance `updateAll` 을 넣는다)은 **30초 스로틀**([RELOAD_THROTTLE_SECONDS]): 값이 1초마다
  *   바뀌어도(근무 누적) 시스템 위젯 예산을 태우지 않는다. 스로틀에 걸린 변경은 창이 끝날 때 **한 번 더** 민다(뒤늦은 새로고침 하나).
+ *   근무 시작 · 종료는 스로틀을 건너뛰고, 앱이 뒤로 갈 때 미뤄 둔 것을 바로 민다([flushPendingReload]).
  * - 로그아웃은 [clear](파일 삭제 + 즉시 새로고침) — 세션 스토어의 `onLocalUserDataCleared` 고리에 조립이 잇는다.
  *
  * 실행 규약(Swift `@MainActor`): 한 디스패처에서 부른다. 뒤늦은 새로고침은 [scope] 에서 돈다(시험은 가상 시간).
@@ -75,19 +76,30 @@ class WidgetSnapshotWriter(
             return
         }
         writeCount += 1
+        val before = base.me
         current = written
-        requestReload(now)
+        // 〔판 23〕 근무를 시작하거나 끝낸 것은 스로틀 없이 바로 — 누르고 곧바로 홈으로 나가면 30초 뒤로 미룬 새로고침은 앱과 함께 얼어 버린다.
+        if (before?.working != written.me?.working || before?.sessionStartedAt != written.me?.sessionStartedAt) reloadNow(now) else requestReload(now)
+    }
+
+    /** 〔판 23〕 앱이 뒤로 간다 — 미뤄 둔 새로고침이 있으면 지금 민다(홈 화면이 곧 보이고, 뒤에서는 앱이 얼 수 있다). */
+    fun flushPendingReload() {
+        if (trailingReload != null) reloadNow(clock.now())
+    }
+
+    private fun reloadNow(now: SwiftDate) {
+        trailingReload?.cancel()
+        trailingReload = null
+        lastReloadAt = now
+        reloadCount += 1
+        reloadTimelines()
     }
 
     /** 스냅숏 삭제 + 위젯 새로고침(스로틀 없이 — 로그아웃 화면을 바로 그리게). */
     fun clear() {
         file.remove()
         current = null
-        trailingReload?.cancel()
-        trailingReload = null
-        lastReloadAt = clock.now()
-        reloadCount += 1
-        reloadTimelines()
+        reloadNow(clock.now())
     }
 
     /** 다른 주체가 파일을 지웠다 — 기억만 비운다(Swift `forgetCurrent`). */
@@ -162,9 +174,7 @@ class WidgetSnapshotWriter(
             }
             return
         }
-        lastReloadAt = now
-        reloadCount += 1
-        reloadTimelines()
+        reloadNow(now)
     }
 
     companion object {

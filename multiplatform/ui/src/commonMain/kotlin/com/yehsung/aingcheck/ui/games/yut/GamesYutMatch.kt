@@ -82,7 +82,6 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -371,23 +370,7 @@ private fun YutSeatCard(table: YutTable, side: Int, art: YutTugSprites, slim: Bo
             .padding(10.dp).semantics(mergeDescendants = true) { if (slim) stateDescription = counts },
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            // 이름 묶음이 남는 폭을 다 쓴다 — 차례 표시는 카드 오른쪽 끝에 붙는다(아이폰과 같게).
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    name, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = colors.label,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                )
-                if (away) Text("자리 비움", style = TextStyle(fontSize = 12.sp), color = colors.pending)
-            }
-            if (isTurn) {
-                Text(
-                    if (table.isMyTurn) YutNoticeText.myTurnTag else YutNoticeText.turnTag,
-                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = colors.onAccentFill,
-                    modifier = Modifier.background(colors.accentFill, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-            }
-        }
+        YutSeatHeader(name, away, if (!isTurn) null else if (table.isMyTurn) YutNoticeText.myTurnTag else YutNoticeText.turnTag)
         Row(Modifier.height(28.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             home.forEach { _ ->
                 YutPieceIcon(mine, art, 26.dp, modifier = if (canEnter) Modifier.clickable(role = Role.Button) { onTapWaiting() } else Modifier)
@@ -422,6 +405,49 @@ private fun YutSeatCard(table: YutTable, side: Int, art: YutTugSprites, slim: Bo
         if (!slim) FitOneLineText(counts, TextStyle(fontSize = 12.sp, fontFeatureSettings = TNUM, color = colors.label2), minScale = 0.5f)
     }
 }
+
+/**
+ * 자리 카드의 첫 줄: 이름 · 자리 비움 · 차례. 큰 글자에서 이름 자리가 두 글자보다 좁아지면 '자리 비움'을 이름 아래 줄로 내린다
+ * (2배에서 이름이 '.'만 남았다). 그래도 이름이 길면 보통 크기(1배)까지만 줄이고, 1배에서는 지금처럼 말줄임이다.
+ */
+@Composable
+private fun YutSeatHeader(name: String, away: Boolean, turnTag: String?) {
+    val colors = AingTheme.colors
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val nameStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.label)
+    val awayStyle = TextStyle(fontSize = 12.sp)
+    val turnStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = constraints.maxWidth
+        val awayBelow = away && remember(name, turnTag, width, measurer, density) {
+            fun wide(text: String, style: TextStyle) = measurer.measure(text, style, maxLines = 1, softWrap = false).size.width
+            with(density) {
+                val turn = if (turnTag == null) 0 else wide(turnTag, turnStyle) + 14.dp.roundToPx() + 6.dp.roundToPx()
+                val left = width - turn - wide(YUT_AWAY_TAG, awayStyle) - 6.dp.roundToPx()
+                left < min(wide(name, nameStyle), (nameStyle.fontSize * 2).roundToPx())
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // 이름 묶음이 남는 폭을 다 쓴다 — 차례 표시는 카드 오른쪽 끝에 붙는다(아이폰과 같게).
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FitOneLineText(name, nameStyle, Modifier.weight(1f, fill = false), minScale = (1f / density.fontScale).coerceIn(0.5f, 1f))
+                    if (away && !awayBelow) Text(YUT_AWAY_TAG, style = awayStyle, color = colors.pending)
+                }
+                if (turnTag != null) {
+                    Text(
+                        turnTag, style = turnStyle, color = colors.onAccentFill,
+                        modifier = Modifier.background(colors.accentFill, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            if (awayBelow) Text(YUT_AWAY_TAG, style = awayStyle, color = colors.pending)
+        }
+    }
+}
+
+private const val YUT_AWAY_TAG = "자리 비움"
 
 /**
  * 자리 카드 오른쪽 아래에 잠깐 뜨는 이모지(세 기기 · 두 모드 같은 자리). 모양은 라미 · 마작의 반응 말풍선과 같다 —

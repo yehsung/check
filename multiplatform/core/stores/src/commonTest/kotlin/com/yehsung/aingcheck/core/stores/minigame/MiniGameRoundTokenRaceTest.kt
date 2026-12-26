@@ -124,7 +124,7 @@ class MiniGameRoundTokenRaceTest {
         assertEquals("t2", hub.roundToken)
     }
 
-    /** 네트워크로 실패한 제출은 **남는다** — 그 사이 선발급은 막히고, 백오프 뒤 **같은 토큰으로** 한 번 더 보낸다. 앱 복귀 방아쇠도 백오프가 지나면 같은 길이다. */
+    /** 네트워크로 실패한 제출은 **남는다** — 그 사이 선발급은 막히고, 백오프 뒤 **같은 토큰으로** 한 번 더 보낸다. 방아쇠도 백오프가 지나면 같은 길이다(앱 복귀 · 망 돌아옴만 백오프를 푼다 — MiniGamePendingSubmitTest). */
     @Test
     fun aNetworkFailureKeepsThePendingSubmitAndBlocksTheNextTokenUntilItIsRetried() = runTest {
         val stub = Minigame()
@@ -139,7 +139,7 @@ class MiniGameRoundTokenRaceTest {
         assertEquals(listOf("minigame_start_round", "minigame_submit_score"), h.minigameRpcs(),
             "실패 꼬리의 선발급도 인편 가드에 막힌다(받으면 인편의 토큰이 죽는다)")
 
-        hub.retryPendingSubmitIfAny()   // 앱이 다시 active — 백오프 2초 안이라 아직 안 나간다
+        hub.retryPendingSubmitIfAny()   // 화면 열기 같은 방아쇠 — 백오프 2초 안이라 아직 안 나간다
         runCurrent()
         assertEquals(listOf("t1"), h.submitTokens())
         advanceUntilIdle()

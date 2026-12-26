@@ -82,6 +82,21 @@ class ArtCacheTest {
         assertEquals(2, cache.size)
     }
 
+    // 없으면: 먼저 부탁한 줄이 화면에서 사라지면, 같은 얼굴을 기다리던 보이는 줄까지 빈손으로 끝난다.
+    @Test
+    fun aWaiterTakesOverWhenTheFirstAskerLeaves() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        val cache = ArtCache<String>(capacity = 4) { key -> calls += 1; if (calls == 1) gate.await(); "v:$key" }
+        val first = launch { cache.get("k") }
+        yield()
+        val second = async { cache.get("k") }
+        yield()
+        first.cancel(CancellationException("화면이 사라졌다"))
+        assertEquals("v:k", second.await())
+        assertEquals(2, calls)
+    }
+
     @Test
     fun cancellationIsNotAFailure() = runTest {
         val gate = CompletableDeferred<Unit>()

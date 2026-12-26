@@ -45,6 +45,7 @@ import com.yehsung.aingcheck.core.stores.me.MeText
 import com.yehsung.aingcheck.core.stores.me.buyOmokSkin
 import com.yehsung.aingcheck.core.stores.me.equipOmokSkin
 import com.yehsung.aingcheck.core.stores.me.equippedOmokSkin
+import com.yehsung.aingcheck.core.stores.me.isOmokSkinLocked
 import com.yehsung.aingcheck.core.stores.me.isOmokSkinOwned
 import com.yehsung.aingcheck.core.stores.me.omokSkinPrice
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
@@ -103,7 +104,7 @@ private fun OmokSkinTile(store: MeStore, skin: OmokStoneSkin?, onBuy: (OmokStone
             .testTag(OmokSkinTags.tile(skin?.wireValue ?: "plain"))
             .background(if (equipped) c.accentTint else c.surface, shape)
             .border(1.5.dp, if (equipped) c.accent else c.accent.copy(alpha = 0f), shape)
-            .clickable(enabled = store.omokSkinBusy == null, role = Role.Button) {
+            .clickable(enabled = !store.isOmokSkinLocked, role = Role.Button) {
                 if (owned) store.equipOmokSkin(skin) else if (skin != null) onBuy(skin)
             }
             .clearAndSetSemantics {

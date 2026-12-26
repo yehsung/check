@@ -64,7 +64,7 @@ internal fun hdState(
     val framesRow = if (frames) """{"on": true, "topic": "hill_duel:$matchID"}""" else "null"
     return """
     {"match_id": "$matchID", "status": "$status", "stake": $stake, "seed": ${seed ?: "null"},
-      "terrain_version": $terrain, "physics_version": 2, "goal_m": $goalM, "limit_s": $limitS, "server_now_ms": ${num(nowMs)},
+      "terrain_version": $terrain, "physics_version": 4, "goal_m": $goalM, "limit_s": $limitS, "server_now_ms": ${num(nowMs)},
       "accepted_at_ms": ${num(nowMs - 5_000)}, "ready_deadline_ms": ${num(nowMs + 25_000)}, "start_at_ms": ${num(startMs)},
       "end_at_ms": ${num(end)}, "grace_end_ms": ${num(end?.plus(3_000))}, "finished_at_ms": ${if (status == "finished") num(nowMs) else "null"},
       "report_ms": 1000, "checkpoint_ms": 3000, "silence_ms": 15000, "countdown_ms": 3000, "frame_ms": 200,
@@ -83,17 +83,17 @@ internal fun hdAction(state: String, status: String = "ok"): String = """{"statu
 internal fun hdDecodeState(json: String): HillDuelStatePayload = SwiftJson.decode(HillDuelStatePayload.serializer(), json)
 
 /** 로비 한 장 — [incoming] 개의 받은 신청(보낸 사람 [HD_PEER]). */
-internal fun hdLobby(incoming: Int = 0, nowMs: Double = HD_WALL0 * 1000, active: String? = null, outgoingTo: String? = null): String {
+internal fun hdLobby(incoming: Int = 0, nowMs: Double = HD_WALL0 * 1000, active: String? = null, outgoingTo: String? = null, physics: Long = 4): String {
     val rows = (0 until incoming).joinToString(",") { i ->
         """{"match_id": "eeeeeeee-0000-4000-8000-00000000000$i", "stake": 3, "expires_at_ms": ${num(nowMs + 60_000)},
-            "terrain_version": 2, "physics_version": 2, "from": {"id": "$HD_PEER", "display_name": "비", "character": "fox"}}"""
+            "terrain_version": 2, "physics_version": 4, "from": {"id": "$HD_PEER", "display_name": "비", "character": "fox"}}"""
     }
     val out = outgoingTo?.let {
         """{"match_id": "$HD_MATCH", "stake": 3, "expires_at_ms": ${num(nowMs + 60_000)}, "to": {"id": "$it", "display_name": "비"}}"""
     } ?: "null"
     return """
     {"status": "ok", "server_now_ms": ${num(nowMs)}, "stakes": [3, 5, 10], "goal_m": 1000, "limit_s": 180,
-      "terrain_version": 2, "physics_version": 2,
+      "terrain_version": 2, "physics_version": $physics,
       "me": {"ruby_balance": 50, "wins": 1, "losses": 2, "draws": 0, "active_match_id": ${str(active)}, "incoming": [$rows], "outgoing": $out},
       "users": [{"id": "$HD_PEER", "display_name": "비", "avatar_url": null, "character": "fox", "is_working": true, "in_match": false,
                  "capable": true, "focus_mode": false}]}

@@ -2,6 +2,7 @@
 //       Sources/CheckMobileKit/Games/GamesStore.swift:153-180(aiThinker 를 코어에 끼우는 자리) @ 3bd04bd
 package com.yehsung.aingcheck.feature.phone.app
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
 import com.yehsung.aingcheck.core.foundation.platform.Collation
 import com.yehsung.aingcheck.core.session.SessionStore
 import com.yehsung.aingcheck.core.session.app.AppConfig
@@ -44,7 +45,7 @@ class PhoneGamesContext(private val phone: PhoneContext, override val gomoku: Ph
     override val crossyDuel: com.yehsung.aingcheck.core.stores.crossy.CrossyDuelStore? get() = phone.crossyDuel
     override val hillDuel: com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore? get() = phone.hillDuel
     /** 박치기 축구 1:1(12-08). 떼어 내기 깃발이 꺼진 조립은 null. */
-    override val bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore? get() = phone.bumpSoccer
+    override val bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore? get() = if (shipsBumpSoccer()) phone.bumpSoccer else null
     /** 아잉 탱크 1:1(12-18). */
     override val tankDuel: com.yehsung.aingcheck.core.stores.tankduel.TankDuelStore? get() = phone.tankDuel
     /** 1:1 알까기(판 8). */
@@ -127,7 +128,7 @@ class PhoneGomokuLink(val store: GomokuStore, val aiThinker: GamesGomokuAIThinke
     override suspend fun catchUp() = store.catchUp()
 
     /** 오목은 받은함(60초 스로틀)을 쓴다 — 로비 스로틀 문은 체스 몫이라 여기서는 받은함으로 잇는다. */
-    override fun refreshLobbyIfStale() = store.refreshInboxIfStale()
+    override fun refreshLobbyIfStale(users: Boolean) = store.refreshInboxIfStale()
 
     /** 만료 안 된 받은 오목 신청 수(탭 배지). 판돈 깃발이 꺼진 빌드에서는 0(코어가 비운다 — §8-17 #1). */
     override val pendingIncomingInviteCount: Int get() = store.pendingIncomingInvites.size
@@ -162,7 +163,8 @@ class PhoneChessLink(val store: ChessStore) : GamesBoardGameLink, GamesChessGate
     override fun windowOcclusionDidChange(visible: Boolean) = store.windowOcclusionDidChange(visible)
     override fun stopWatching() = store.stopWatching()
     override suspend fun catchUp() = store.catchUp()
-    override fun refreshLobbyIfStale() = store.refreshLobbyIfStale()
+    override val knowsRecord: Boolean get() = store.record != null
+    override fun refreshLobbyIfStale(users: Boolean) = store.refreshLobbyIfStale(users)
 
     /** 체스 로비는 코어 `visibleUsers`(스토어가 쥔 hiddenPeerIDs 까지 거른 값). */
     override val lobbyUsers: List<ChessUser> get() = store.visibleUsers

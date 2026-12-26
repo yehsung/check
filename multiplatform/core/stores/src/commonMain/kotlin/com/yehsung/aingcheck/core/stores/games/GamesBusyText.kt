@@ -2,6 +2,7 @@
 //       entryBlockNotice) · :763-766(objectParticle) @ 1b8260d
 package com.yehsung.aingcheck.core.stores.games
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
 import com.yehsung.aingcheck.core.stores.reversi.ReversiNoticeText
 
 /**
@@ -34,7 +35,7 @@ object GamesBusyText {
         GamesBusyGame.yut -> "${com.yehsung.aingcheck.core.stores.yut.YutNoticeText.title} 판"
         GamesBusyGame.hillDuel -> "${com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title} 대결"
         // 박치기 축구 1:1(12-08 — 아이폰 `ChessPhoneText.BusyGame.matchNoun` 과 같은 글자 "아잉 박치기 축구 대결").
-        GamesBusyGame.bumpSoccer -> "${com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName} 대결"
+        GamesBusyGame.bumpSoccer -> if (shipsBumpSoccer()) "${com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName} 대결" else game.rawValue
         // 아잉 탱크 1:1(12-18 — 아이폰 matchNoun "아잉 탱크 대결").
         GamesBusyGame.tankDuel -> "${com.yehsung.aingcheck.core.stores.tankduel.TankDuelNoticeText.gameName} 대결"
     }

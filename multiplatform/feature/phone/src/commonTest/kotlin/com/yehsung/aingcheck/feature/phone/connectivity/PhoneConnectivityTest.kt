@@ -50,6 +50,21 @@ class PhoneConnectivityTest {
         assertEquals(1, returns, "이어짐이 거듭 와도 한 번")
     }
 
+    // 없으면: 인터넷이 이어져도 못 받은 대화 사진이 스스로 다시 받지 않는다(앱이 여기에 사진 다시 받기를 잇는다).
+    @Test
+    fun returnListenersRunOnceWithOnReturn() = runTest {
+        val c = PhoneConnectivity(backgroundScope)
+        val order = mutableListOf<String>()
+        c.onReturn = { order += "model" }
+        c.addReturnListener { order += "photos" }
+        c.networkDidChange(true)
+        assertEquals(emptyList(), order, "처음 보고는 '돌아옴'이 아니다")
+        c.networkDidChange(false)
+        c.networkDidChange(true)
+        c.networkDidChange(true)
+        assertEquals(listOf("model", "photos"), order)
+    }
+
     // 없으면: 와이파이 → 모바일 데이터 갈아타기마다 한 줄이 깜박인다.
     @Test
     fun aBriefDropDoesNotFlashTheLine() = runTest {

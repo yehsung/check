@@ -36,13 +36,13 @@ class PhoneHubGameSwitchTest {
     fun everyTileHasItsOwnContractKey() {
         assertEquals(19, GamesHubCatalog.entries.size)
         assertEquals("tank_duel", GamesHubCatalog.entry("tank.duel")!!.switchKey)
-        // 〔12-19〕 혼자 언덕 칸은 hill_stunt(묘기 코스) — 키 hill 은 옛 맥 고전 코스 숨김용이라 칸이 없다.
+        // 〔12-25〕 혼자 언덕 칸은 hill_head(머리가 닿을 때만 끝나는 판) — 키 hill · hill_stunt 는 앞 앱들 숨김용이라 칸이 없다.
         // 〔12-21〕 santa_boss(21번째)는 허브 칸이 아니다 — 입구는 미션 화면 '크리스마스 이벤트' 의 산타 줄 하나.
-        assertEquals(21, GameSwitchKeys.all.size)
-        assertEquals("santa_boss", GameSwitchKeys.all.last())
-        assertEquals(GameSwitchKeys.all.toSet() - GameSwitchKeys.hill - GameSwitchKeys.santaBoss, GamesHubCatalog.entries.map { it.switchKey }.toSet())
-        assertEquals("hill_stunt", GamesHubCatalog.entry("hill")!!.switchKey)
-        assertEquals("hill_stunt", GameSwitchKeys.forMiniGame("hill"))
+        assertEquals(22, GameSwitchKeys.all.size)
+        assertEquals("hill_head", GameSwitchKeys.all.last())
+        assertEquals(GameSwitchKeys.all.toSet() - GameSwitchKeys.hill - GameSwitchKeys.hillStunt - GameSwitchKeys.santaBoss, GamesHubCatalog.entries.map { it.switchKey }.toSet())
+        assertEquals("hill_head", GamesHubCatalog.entry("hill")!!.switchKey)
+        assertEquals("hill_head", GameSwitchKeys.forMiniGame("hill"))
         assertEquals("timing_bar", GameSwitchKeys.forMiniGame("timing_bar"))
         assertEquals("tetris_duel", GamesHubCatalog.entry("tetris.duel")!!.switchKey)
         assertEquals("hill_duel", GamesHubCatalog.entry("hill.duel")!!.switchKey)

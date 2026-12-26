@@ -27,8 +27,10 @@ import kotlinx.coroutines.launch
 // MARK: - 로비
 
 /** 로비를 읽는다. 도는 중에 또 불리면 끝난 뒤 **한 번 더** 읽는다 — 앞 조회는 그 뒤에 생긴 초대를 모르므로 그 사이 온 초인종을 버리면 다음 계기까지 안 뜬다. */
-suspend fun RummyStore.refreshLobby() {
+suspend fun RummyStore.refreshLobby(users: Boolean = true) {
     if (host?.session == null) return
+    // 가벼운 로비(users 거짓)는 받은 초대 · 내 방과 판만 읽는다. 합친 부름 중 하나라도 사람 목록을 원했으면 그 한 바퀴는 전체다.
+    if (users) lobbyWantsUsers = true
     if (lobbyInFlight) {
         lobbyAgain = true
         return
@@ -38,18 +40,21 @@ suspend fun RummyStore.refreshLobby() {
     try {
         do {
             lobbyAgain = false
-            lastLobbyRequestAt = clock()
+            val full = lobbyWantsUsers
+            lobbyWantsUsers = false
+            // 사람 목록을 읽은 때만 적는다 — 가벼운 로비가 창 열기 · 창 폴링의 전체 로비를 미루지 않게.
+            if (full) lastLobbyRequestAt = clock()
             val revision = matchRevision
-            val result = perform("refreshLobby") { service, token -> service.rummyLobby(token) } ?: return
+            val result = perform("refreshLobby") { service, token -> service.rummyLobby(token, full) } ?: return
             when (result) {
-                is DuelCall.Success -> applyLobby(result.value, revision)
+                is DuelCall.Success -> applyLobby(result.value, revision, full)
                 is DuelCall.Failure ->
                     if (isSchemaMissing(result.error)) {
                         logNotice("lobby unavailable — rummy functions missing on server")
                         noteServerMissing()
                     } else {
                         logNotice("lobby request failed")
-                        if (!lobbyLoadFailed) lobbyLoadFailed = true
+                        if (full && !lobbyLoadFailed) lobbyLoadFailed = true
                     }
             }
         } while (lobbyAgain && generation == resetGeneration)
@@ -64,20 +69,24 @@ fun RummyStore.reloadLobby() {
 }
 
 /** 로비 응답을 옮긴다. [revision] 은 그 요청을 낼 때의 `matchRevision` 이다(null = 지금 것). */
-suspend fun RummyStore.applyLobby(response: RummyLobby, revision: Int? = null) {
+suspend fun RummyStore.applyLobby(response: RummyLobby, revision: Int? = null, users: Boolean = true) {
     if (response.status != RummyRPCStatus.ok) {
         logNotice("lobby refused status=${response.status.rawValue}")
         when (response.status) {
             RummyRPCStatus.unsupportedClient -> noteUpdateRequired()
             RummyRPCStatus.unauthorized -> setNotice(RummyNoticeText.signInAgain)
-            else -> if (!lobbyLoadFailed) lobbyLoadFailed = true
+            else -> if (users && !lobbyLoadFailed) lobbyLoadFailed = true
         }
         return
     }
     noteServerNow(response.serverNowMs)
     if (availability != RummyAvailability.available) availability = RummyAvailability.available
-    if (lobbyLoadFailed) lobbyLoadFailed = false
-    rawLobby = response
+    if (users && lobbyLoadFailed) lobbyLoadFailed = false
+    // 가벼운 로비는 사람 목록 · 공개 방 · 전적을 읽지 않은 것이라 앞 값을 이어 붙인다(앞 값이 없으면 null = 아직 모름).
+    val before = rawLobby
+    rawLobby = if (users) response else response.copy(
+        users = before?.users, publicRooms = before?.publicRooms, me = response.me?.copy(games = before?.me?.games, wins = before?.me?.wins),
+    )
     publishLobby()
     applyRuby(response.me?.rubyBalance)
     val stakes = response.stakes

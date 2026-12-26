@@ -21,7 +21,7 @@ fun FitOneLineText(text: String, style: TextStyle, modifier: Modifier = Modifier
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier) {
         val maxWidth = constraints.maxWidth
-        val fitted = remember(text, style, maxWidth) {
+        val fitted = remember(text, style, maxWidth, measurer) { // 재는 도구는 글자 크기 설정이 바뀌면 새것이다 — 화면을 연 채 바꿔도 다시 잰다
             val full = style.fontSize
             if (maxWidth == Constraints.Infinity || !full.isSp) return@remember style
             val min = full.value * minScale

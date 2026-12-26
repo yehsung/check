@@ -11,8 +11,10 @@ import com.yehsung.aingcheck.core.wire.SwiftUUID
 import kotlinx.coroutines.launch
 
 /** 로비를 읽는다. 도는 중에 또 불리면 끝난 뒤 한 번 더. 로비가 내 진행 판 · 방을 말하는데 들고 있지 않으면 그 판을 읽어 세운다. */
-internal suspend fun MahjongStore.refreshLobby() {
+internal suspend fun MahjongStore.refreshLobby(users: Boolean = true) {
     if (host?.session == null) return
+    // 가벼운 로비(users 거짓)는 받은 초대 · 내 방과 판만 읽는다. 합친 부름 중 하나라도 사람 목록을 원했으면 그 한 바퀴는 전체다.
+    if (users) lobbyWantsUsers = true
     if (lobbyInFlight) {
         lobbyAgain = true
         return
@@ -22,13 +24,16 @@ internal suspend fun MahjongStore.refreshLobby() {
     try {
         do {
             lobbyAgain = false
-            lastLobbyRequestAt = clock()
+            val full = lobbyWantsUsers
+            lobbyWantsUsers = false
+            // 사람 목록을 읽은 때만 적는다 — 가벼운 로비가 창 열기 · 창 폴링의 전체 로비를 미루지 않게.
+            if (full) lastLobbyRequestAt = clock()
             val writes = writeRevision
-            val result = perform { s, t -> s.mahjongLobby(t) } ?: return
+            val result = perform { s, t -> s.mahjongLobby(t, full) } ?: return
             when (result) {
                 is DuelCall.Success -> {
                     val response = result.value
-                    applyLobby(response, predatesWrite = writes != writeRevision)
+                    applyLobby(response, predatesWrite = writes != writeRevision, full = full)
                     if (response.status != MahjongRPCStatus.ok) continue
                     val active = response.me?.activeMatchId?.lowercase()
                     val held = match?.match
@@ -50,9 +55,10 @@ internal suspend fun MahjongStore.refreshLobby() {
 }
 
 /** 로비 응답 하나를 넣는다(픽스처 문 — 쓰기 뒤 판정 없이 지금 것으로 친다). */
-fun MahjongStore.applyLobby(response: MahjongLobbyResponse) = applyLobby(response, predatesWrite = false)
+fun MahjongStore.applyLobby(response: MahjongLobbyResponse, users: Boolean = true) = applyLobby(response, predatesWrite = false, full = users)
 
-internal fun MahjongStore.applyLobby(response: MahjongLobbyResponse, predatesWrite: Boolean) {
+/** [full] 거짓(가벼운 로비)이면 사람 목록 · 공개 방 · 전적은 읽지 않은 것이라 들고 있던 값을 그대로 둔다. */
+internal fun MahjongStore.applyLobby(response: MahjongLobbyResponse, predatesWrite: Boolean, full: Boolean) {
     noteServerClock(response.serverNowMs)
     when (response.status) {
         MahjongRPCStatus.ok -> if (availability != MahjongAvailability.available) availability = MahjongAvailability.available
@@ -67,9 +73,9 @@ internal fun MahjongStore.applyLobby(response: MahjongLobbyResponse, predatesWri
         else -> return
     }
     val u = response.users ?: emptyList()
-    if (users != u) users = u
+    if (full && users != u) users = u
     val pr = response.publicRooms ?: emptyList()
-    if (publicRooms != pr) publicRooms = pr
+    if (full && publicRooms != pr) publicRooms = pr
     val arriving = response.invites ?: emptyList()
     if (invites != arriving) invites = arriving
     val stakes = response.stakes
@@ -78,7 +84,7 @@ internal fun MahjongStore.applyLobby(response: MahjongLobbyResponse, predatesWri
     val first = stakes?.firstOrNull { it > 0 } ?: stakes?.firstOrNull()
     if (stakes != null && first != null && selectedStake.rawValue !in stakes) selectedStake = MahjongStake.of(first) ?: selectedStake
     response.me?.let { me ->
-        me.record?.let { if (record != it) record = it }
+        if (full) me.record?.let { if (record != it) record = it }
         lobbyRoom = me.room
         if (!predatesWrite) {
             applyRuby(me.rubyBalance)
@@ -242,7 +248,7 @@ fun MahjongStore.systemDidWake() {
     if (host?.session == null) return
     scope.launch {
         syncOnce()
-        if (match != null) refreshLobby()
+        if (match != null) refreshLobby(users = isWindowVisible)
     }
 }
 
@@ -252,7 +258,7 @@ fun MahjongStore.refreshLobbyIfStale() {
     val now = clock()
     if (now.timeIntervalSince(lastMenuLobbyAt) < MahjongStore.menuLobbyThrottleSeconds) return
     lastMenuLobbyAt = now
-    scope.launch { refreshLobby() }
+    scope.launch { refreshLobby(users = false) }
 }
 
 /** 로비를 지금 읽는다(화면 진입 · 당겨서 새로고침). */

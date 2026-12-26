@@ -2,7 +2,6 @@
 package com.yehsung.aingcheck.core.rules.lockstep
 
 import com.yehsung.aingcheck.core.rules.format.roundedHalfAwayFromZero
-import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerChain
 import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -340,7 +339,7 @@ class LockstepSession<E : LockstepEngine<E>>(start: E, val side: Int, val config
         private set
 
     // 체크포인트 · 사슬
-    val chain = BumpSoccerChain()
+    val chain = LockstepChain()
     var lastCheckpoint: LockstepCheckpoint? = null
         private set
     private val myCheckpoints = HashMap<Long, ULong>()

@@ -8,7 +8,7 @@ package com.yehsung.aingcheck.core.wire.gameswitch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** 스위치 키 21(계약 §2 + 12-18 tank_duel + 12-19 hill_stunt + 12-21 santa_boss — 서버 정본 `game_switch_keys()` · 맥 · 아이폰 `GameSwitchKey` 와 같은 글자). */
+/** 스위치 키 22(계약 §2 + 12-18 tank_duel + 12-19 hill_stunt + 12-21 santa_boss + 12-25 hill_head — 서버 정본 `game_switch_keys()` · 맥 · 아이폰 `GameSwitchKey` 와 같은 글자). */
 object GameSwitchKeys {
     const val timingBar = "timing_bar"
     const val flappy = "flappy"
@@ -31,7 +31,7 @@ object GameSwitchKeys {
     /** 아잉 탱크 1:1(12-18 · 탱크 서버 초안이 `game_switch_keys()` 끝에 더한다 — 혼자 판 `tank` 와 따로 · 맥 · 아이폰 `GameSwitchKey.tankDuel`). */
     const val tankDuel = "tank_duel"
     /**
-     * 혼자 언덕 드라이브 **묘기 코스**(12-19 · 대표 #d_I46mw2DgbD4Q) — 새 앱의 혼자 언덕은 이 키를 본다([forMiniGame]).
+     * 혼자 언덕 드라이브 **묘기 코스**(12-19 · 대표 #d_I46mw2DgbD4Q) — 12-25 까지의 혼자 언덕이 보던 키다(지금은 [hillHead]).
      * `hill` 줄은 옛 맥 0.4.7~0.4.9(고전 코스) 숨김 전용으로 계속 꺼져 있다. 서버 `game__off('hill')` 이 이 줄로 판정한다
      * (`.claude/games-fb-1212/hill/server-1218/draft/20261219160000_hill_stunt_switch.sql` · 맥 · 아이폰 `GameSwitchKey.hillStunt`).
      */
@@ -41,18 +41,24 @@ object GameSwitchKeys {
      * 꺼지면 미션 화면 '크리스마스 이벤트' 의 산타 줄이 사라지고 `event_boss_start` 가 `game_off`(시작한 판의 잡기는 인정 — rules `SantaBossEvent`).
      */
     const val santaBoss = "santa_boss"
+    /**
+     * 혼자 언덕 드라이브 **머리가 땅에 닿을 때만 끝나는 판**(12-25 · 대표 #d_SirxW9zVBNVU) — 새 앱의 혼자 언덕은 이 키를 본다([forMiniGame]).
+     * `hill_stunt` 줄은 착지 각으로도 끝나던 앞 앱(맥 0.4.10~0.4.13 · 아이폰 1.0.28~1.0.32 · 안드로이드 18~22)을 숨기는 데만 남아 계속 꺼 둔다.
+     * 서버가 앱 판 번호를 보고 어느 줄로 판정할지 가른다(맥 · 아이폰 `GameSwitchKey.hillHead`).
+     */
+    const val hillHead = "hill_head"
 
     /** 계약 §2 차례(혼자 여섯 → 1:1 → 여럿 → 뒤에 더한 것). */
     val all: List<String> = listOf(
         timingBar, flappy, tetris, crossy, hill, tank,
         gomoku, chess, tetrisDuel, crossyDuel, reversi, alkkagi,
-        rummy, mahjong, yut, tug, hillDuel, bumpSoccer, tankDuel, hillStunt, santaBoss,
+        rummy, mahjong, yut, tug, hillDuel, bumpSoccer, tankDuel, hillStunt, santaBoss, hillHead,
     )
 
-    /** 혼자 게임 원값(`minigame_start_round(p_game)` 글자) → 스위치 키: 그대로, 단 언덕 `hill` → [hillStunt](12-19). */
-    fun forMiniGame(raw: String): String = if (raw == hill) hillStunt else raw
+    /** 혼자 게임 원값(`minigame_start_round(p_game)` 글자) → 스위치 키: 그대로, 단 언덕 `hill` → [hillHead](12-25). */
+    fun forMiniGame(raw: String): String = if (raw == hill) hillHead else raw
 
-    /** 폰 게임 허브 칸 id → 키: `.duel` → `_duel`, 나머지 그대로(tetris.duel → tetris_duel · hill.duel → hill_duel) · 혼자 언덕 칸 `hill` → [hillStunt]. */
+    /** 폰 게임 허브 칸 id → 키: `.duel` → `_duel`, 나머지 그대로(tetris.duel → tetris_duel · hill.duel → hill_duel) · 혼자 언덕 칸 `hill` → [hillHead]. */
     fun forHubID(id: String): String = forMiniGame(id).replace(".duel", "_duel")
 
     /** 대기방 게임 이름(선 글자) → 키(계약 §2 `game__room_key()` — `tetris` → `tetris_duel`, 나머지 같은 글자). */

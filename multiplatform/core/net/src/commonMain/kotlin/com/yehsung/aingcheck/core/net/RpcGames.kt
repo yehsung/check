@@ -1,6 +1,8 @@
 // 원본: Sources/CheckCore/SupabaseWorkService.swift:1601-1771(오목 RPC) · ChessWire.swift:373-501(체스 RPC) · TetrisWire.swift:347-412(테트리스 RPC) · DuelRPC.swift @ 1b8260d
 package com.yehsung.aingcheck.core.net
 
+import com.yehsung.aingcheck.core.wire.games.TetrisWire
+import com.yehsung.aingcheck.core.wire.games.ChessWire
 import com.yehsung.aingcheck.core.wire.games.ChessActionResponse
 import com.yehsung.aingcheck.core.wire.games.ChessChallengeRequest
 import com.yehsung.aingcheck.core.wire.games.ChessLobbyResponse
@@ -116,8 +118,8 @@ suspend fun SupabaseWorkService.gomokuWatchLive(accessToken: String, matchID: St
 
 // ======================================================================== 체스(p_protocol 1)
 
-suspend fun SupabaseWorkService.chessLobby(accessToken: String): ChessLobbyResponse =
-    duelRPC("chess_lobby", encode(ChessProtocolRequest.serializer(), ChessProtocolRequest()), accessToken, ChessLobbyResponse.serializer())
+suspend fun SupabaseWorkService.chessLobby(accessToken: String, users: Boolean = true): ChessLobbyResponse =
+    duelLobbyRPC("chess_lobby", ChessWire.protocolVersion, encode(ChessProtocolRequest.serializer(), ChessProtocolRequest()), users, accessToken, ChessLobbyResponse.serializer())
 
 suspend fun SupabaseWorkService.chessChallenge(accessToken: String, opponentID: String, stake: Long): ChessActionResponse =
     duelRPC("chess_challenge", encode(ChessChallengeRequest.serializer(), ChessChallengeRequest(pOpponent = opponentID, pStake = stake)), accessToken, ChessActionResponse.serializer(), true)
@@ -155,8 +157,8 @@ suspend fun SupabaseWorkService.chessWatchLive(accessToken: String, matchID: Str
 
 // ======================================================================== 테트리스(p_protocol 1 — DuelRPC.swift 공용 몸통)
 
-suspend fun SupabaseWorkService.tetrisLobby(accessToken: String): TetrisLobbyResponse =
-    duelRPC("tetris_lobby", encode(TetrisProtocolRequest.serializer(), TetrisProtocolRequest()), accessToken, TetrisLobbyResponse.serializer())
+suspend fun SupabaseWorkService.tetrisLobby(accessToken: String, users: Boolean = true): TetrisLobbyResponse =
+    duelLobbyRPC("tetris_lobby", TetrisWire.protocolVersion, encode(TetrisProtocolRequest.serializer(), TetrisProtocolRequest()), users, accessToken, TetrisLobbyResponse.serializer())
 
 suspend fun SupabaseWorkService.tetrisChallenge(accessToken: String, opponentID: String, stake: Long): TetrisActionResponse =
     duelRPC("tetris_challenge", encode(TetrisChallengeRequest.serializer(), TetrisChallengeRequest(pOpponent = opponentID, pStake = stake)), accessToken, TetrisActionResponse.serializer(), true)
@@ -193,8 +195,8 @@ suspend fun SupabaseWorkService.tetrisWatch(accessToken: String, matchID: String
 // ======================================================================== 아잉 큐브(원본: RummyWire.swift `extension SupabaseWorkService` @ 1a5eeca6)
 // 교착 재시도는 **쓰기 전부 + 상태 조회**에 켠다(`rummy_state` 는 시간 판정을 돌리고 지갑 잠금을 쥔다). 로비·순위는 끈다.
 
-suspend fun SupabaseWorkService.rummyLobby(accessToken: String): RummyLobby =
-    duelRPC(RummyWire.RPC.lobby, encode(RummyProtocolRequest.serializer(), RummyProtocolRequest()), accessToken, RummyLobby.serializer())
+suspend fun SupabaseWorkService.rummyLobby(accessToken: String, users: Boolean = true): RummyLobby =
+    duelLobbyRPC(RummyWire.RPC.lobby, RummyWire.protocolVersion, encode(RummyProtocolRequest.serializer(), RummyProtocolRequest()), users, accessToken, RummyLobby.serializer())
 
 suspend fun SupabaseWorkService.rummyCreate(accessToken: String, stake: Long, isPublic: Boolean): RummyActionResponse =
     duelRPC(RummyWire.RPC.create, encode(RummyCreateRequest.serializer(), RummyCreateRequest(pStake = stake, pPublic = isPublic)), accessToken, RummyActionResponse.serializer(), true)

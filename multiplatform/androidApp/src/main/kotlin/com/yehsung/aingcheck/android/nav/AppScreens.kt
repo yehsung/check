@@ -20,8 +20,9 @@ import com.yehsung.aingcheck.android.screens.settings.PushSettingsPort
 import com.yehsung.aingcheck.android.screens.settings.SessionPushSettingsPort
 import com.yehsung.aingcheck.android.widget.rankingsMood
 import com.yehsung.aingcheck.core.foundation.platform.KeyValueStore
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
+import com.yehsung.aingcheck.core.foundation.ship.shipsSoloTank
 import com.yehsung.aingcheck.core.session.social.SocialSignInStore
-import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPracticeModel
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.now.NowMyCard
 import com.yehsung.aingcheck.core.stores.now.NowWorkOrigin
@@ -33,7 +34,6 @@ import com.yehsung.aingcheck.feature.phone.routing.PhoneNavRequest
 import com.yehsung.aingcheck.feature.phone.routing.PhoneRouteTarget
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.ReportDrafts
-import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerArt
 import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerArtSource
 import com.yehsung.aingcheck.ui.games.gomoku.BoardGameMe
 import com.yehsung.aingcheck.ui.games.rummy.GamesRummyArt
@@ -85,72 +85,18 @@ class AppScreens(
     /** 아잉 큐브 그림 저장소(앱에 하나 — 받기는 실행에 한 번). */
     val rummyArt: GamesRummyArt = GamesRummyArt(rummyArtSource)
 
-    /** 아잉 박치기 축구 그림 저장소(앱에 하나 — 받기는 실행에 한 번 · 없는 그림은 벡터). */
-    val bumpSoccerArt: BumpSoccerArt = BumpSoccerArt(bumpSoccerArtSource)
+    /** 아잉 박치기 축구 연습 · 그림 한 벌([BumpSoccerParts] — 앱에 하나). 내는 앱에는 싣지 않는다(null). */
+    val bumpSoccer: BumpSoccerParts? = if (shipsBumpSoccer()) BumpSoccerParts(prefs, phone, bumpSoccerArtSource) else null
 
-    /**
-     * 아잉 박치기 축구 연습(앱에 하나 — 화면을 떠났다 와도 정지한 판이 남는다 · 세기는 기기 값 `bumpSoccer.practiceLevel`).
-     * 연습(컴퓨터 상대)은 그룹이 막지 않는다(GGL v2).
-     */
-    val bumpSoccerPractice: BumpSoccerPracticeModel = BumpSoccerPracticeModel(prefs).also { practice ->
-        // 1:1 판이 이 기기에서 시작되면 연습을 접는다(아이폰 onMatchStarted 의 `soccerPractice.quit()` · RULES §2.12 — 12-08).
-        phone.games.quitBumpSoccerPractice = { practice.quit() }
-    }
     /** 아잉 탱크 그림 저장소(앱에 하나 — 받기는 실행에 한 번 · 없는 그림은 벡터). */
     val tankArt: com.yehsung.aingcheck.ui.games.tank.TankArt = com.yehsung.aingcheck.ui.games.tank.TankArt(tankArtSource)
 
-    /**
-     * 아잉 탱크 혼자 판(앱에 하나 — 화면을 떠났다 와도 정지한 판이 남는다). 이어하기 자리 · 내 최고는 계정별 기기 값(`aing.minigame.tank.*.<uid>`)이고
-     * 로그아웃 사슬에서 지운다. 혼자 판이라 그룹이 막지 않는다(GGL v2).
-     */
-    val tankPlay: com.yehsung.aingcheck.core.stores.tank.TankPlayModel =
-        com.yehsung.aingcheck.core.stores.tank.TankPlayModel(
-            prefs, userID = { phone.session.userID },
-        )
-
-    /**
-     * 아잉 탱크 서버 점수 올리기(판 시작 토큰 → 판 끝 제출 → 순위 새로 고침). 미니게임 허브와 같은 문맥 · 같은 받기 · 같은 공개 여부(game 'tank').
-     * 막힘은 판 모델과 **같은 고리**(스위치 꺼짐이면 늘 열림). 서버에 'tank' 가 없는 창에서는 토큰이 없어 조용히 지나간다.
-     */
-    val tankRecorder: com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder =
-        com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder.of(phone.games.miniGames)
-
-    /**
-     * 게임 고르기 탱크 칸의 오늘 순위(앱에 하나 — 탱크 화면의 순위 칸과 같은 받기 · game 'tank'). 아이폰은 탱크가 미니게임 종류라 허브 요약이 함께 받는다 —
-     * 여기서는 [refreshTankHubBoard] 가 같은 규칙(60초 스로틀 · 새 판이 서버에 올라갔으면 바로)으로 받는다.
-     */
-    val tankHubBoard: com.yehsung.aingcheck.core.stores.tank.TankBoardModel =
-        com.yehsung.aingcheck.core.stores.tank.TankBoardModel.of(phone.games.miniGames.context)
-    private var tankHubLoadedAt: com.yehsung.aingcheck.core.wire.SwiftDate? = null
-    private var tankHubRevision: Long = -1L
-    private var tankHubUser: String? = null
-
-    /** 게임 고르기를 열 때(GamesHubTank.refresh). 계정이 바뀌었거나 · 새 판이 올라갔거나 · 60초가 지났으면 오늘 순위를 받는다. */
-    suspend fun refreshTankHubBoard() {
-        val now = phone.environment.clock.now()
-        val user = phone.session.userID
-        val last = tankHubLoadedAt
-        val fresh = last != null && user == tankHubUser && tankRecorder.recordedRevision == tankHubRevision &&
-            now.timeIntervalSince(last) < com.yehsung.aingcheck.core.stores.minigame.GamesMiniGameHub.summaryThrottleSeconds
-        if (fresh || tankHubBoard.board.loading) return
-        tankHubLoadedAt = now
-        tankHubUser = user
-        tankHubRevision = tankRecorder.recordedRevision
-        tankHubBoard.loadToday(withWinner = false)
-    }
+    /** 혼자 하는 아잉 탱크 한 벌([SoloTankParts] — 판 · 점수 올리기 · 게임 고르기 순위, 앱에 하나). 내는 앱에는 싣지 않는다(null). 1:1 탱크는 여기 없다. */
+    val soloTank: SoloTankParts? = if (shipsSoloTank()) SoloTankParts(prefs, phone) else null
 
     init {
-        // 로그아웃 사슬(PhoneAppModel.sessionDidSignOut 끝) — 앞 계정의 이어하기 · 최고를 지우고 돌던 판을 접는다. 앞 계정의 토큰 · 인편도 버린다.
-        phone.signOutListeners += {
-            tankPlay.sessionDidSignOut()
-            tankRecorder.reset()
-            // 신고 창에 쓰던 글도 앞 계정의 것이다(직접 로그아웃 · 저절로 풀림 모두 이 사슬을 지난다).
-            ReportDrafts.clearAll()
-        }
-        // 앞으로 올 때 · 로그인 — 지난 실행이 기기에 남긴 탱크 점수를 민다(탱크 화면을 안 열어도).
-        phone.activeListeners += { tankRecorder.flush() }
-        tankPlay.onRoundStarted = { tankRecorder.roundStarted() }
-        tankPlay.onRoundFinished = { score -> tankRecorder.roundFinished(score) }
+        // 로그아웃 사슬(PhoneAppModel.sessionDidSignOut 끝) — 신고 창에 쓰던 글은 앞 계정의 것이다(직접 로그아웃 · 저절로 풀림 모두 이 사슬을 지난다).
+        phone.signOutListeners += { ReportDrafts.clearAll() }
     }
 
     /** 〔판 10 · WP-03〕 내 그룹 소속(고른 그룹 — 지금 탭 칩 · 순위 탭 칩 · 나 탭 '내 그룹' 줄이 함께 읽는다). 앱 모델의 한 벌이다. */
@@ -288,8 +234,8 @@ object NavRequests {
                     GamesDestination.Tug -> Dest.Tug
                     GamesDestination.Yut -> Dest.Yut
                     GamesDestination.HillDuel -> Dest.HillDuel
-                    GamesDestination.BumpSoccer -> Dest.BumpSoccer
-                    GamesDestination.Tank -> Dest.Tank
+                    GamesDestination.BumpSoccer -> if (shipsBumpSoccer()) Dest.BumpSoccer else null
+                    GamesDestination.Tank -> if (shipsSoloTank()) Dest.Tank else null
                     GamesDestination.TankDuel -> Dest.TankDuel
                     is GamesDestination.MiniGame -> RouteTargets.miniGame(d.kind)?.let { Dest.MiniGame(it.raw) }
                 }

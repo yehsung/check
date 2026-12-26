@@ -235,8 +235,22 @@ package struct FlappyGame: Equatable, Sendable {
     package static let shiftDelayRange: ClosedRange<TimeInterval> = 0.45...1.10
     /// 튀는 데 걸리는 시간(초). 순간이동처럼 보이되 프레임 사이가 이어진다.
     package static let shiftDuration: TimeInterval = 0.12
+    /// 튀기를 **마친 뒤 아잉이에게 닿기까지** 남기는 최소 시간(초). 점수가 높아 기둥이 빨리 오면 [0.45, 1.10]초 그대로는 아잉이가 틈에
+    /// 들어간 뒤에 기둥이 튀어 피할 수가 없었다(20점 3% · 34점부터 11%). 대표 답 "닿기 전에 움직임을 마치게 고치기"(12-25).
+    package static let shiftClearance: TimeInterval = 0.20
     /// 튀기를 마친 뒤 붉은 예고가 빠지는 시간(초). 바로 끄면 "깜빡"으로 읽히고, 길면 다음 기둥 예고와 섞인다.
     package static let warningFade: TimeInterval = 0.35
+
+    /// 화면에 들어온 기둥이 실제로 튀기까지의 지연. 뽑은 값(`raw`)을 **닿기 전에 마칠 수 있는 범위**로 비례해 옮긴다 — 끝에 몰아 자르면
+    /// 모두 닿기 직전에 튀어 오히려 피하기 어렵다. 빠르기는 닿을 때까지 더 오를 수 있는 만큼(앞 기둥 둘) 앞당겨 본다.
+    /// 여유가 있으면(낮은 점수) 뽑은 값 그대로다. 튀는 비율 · 폭 · 빠르기 · 난수 순서는 안 바뀐다.
+    package static func shiftDelay(_ raw: TimeInterval, pipeX: CGFloat, score: Int) -> TimeInterval {
+        let earliest = shiftDelayRange.lowerBound, latest = shiftDelayRange.upperBound
+        let arrival = TimeInterval((pipeX - (birdX + hitboxSize / 2)) / speed(forScore: score + pipeCount - 1))
+        let limit = max(earliest, arrival - shiftDuration - shiftClearance)
+        guard limit < latest else { return raw }
+        return earliest + (raw - earliest) / (latest - earliest) * (limit - earliest)
+    }
 
     // MARK: 순수 규칙 — 물리·충돌
 
@@ -307,7 +321,9 @@ package struct FlappyGame: Equatable, Sendable {
         }
     }
 
-    package mutating func step(dt rawDt: TimeInterval) {
+    /// - onSixtyPath: 장 수가 60 이 아니어도 **60장일 때와 똑같은 길**을 지나게 한다(폰이 120장으로 그릴 때). 이 판의 적분은 한 걸음마다 g·h/2 만큼
+    ///   더 내려가서, 그냥 촘촘히 밀면 뛰는 높이가 34.3 → 35.6pt 로 높아진다. 그 몫을 60장 걸음의 것으로 못박으면 1/60초마다 같은 자리다.
+    package mutating func step(dt rawDt: TimeInterval, onSixtyPath: Bool = false) {
         let dt = min(max(0, rawDt), Self.maxStep)
         switch phase {
         case .ready, .result:
@@ -325,8 +341,11 @@ package struct FlappyGame: Equatable, Sendable {
         elapsed += dt
 
         // 1) 캐릭터: 중력 → 위치. 천장은 히트박스 윗변을 0 에 붙이고 속도만 죽인다(충돌 아님).
+        let fall = onSixtyPath
+            ? min(bird.vy + Self.gravity * CGFloat(dt) / 2 + Self.gravity / 120, Self.maxFallSpeed)
+            : Self.nextVelocity(bird.vy, dt: dt)
         bird.vy = Self.nextVelocity(bird.vy, dt: dt)
-        bird.y += bird.vy * CGFloat(dt)
+        bird.y += fall * CGFloat(dt)
         if bird.y - Self.hitboxSize / 2 < 0 {
             bird.y = Self.hitboxSize / 2
             bird.vy = 0
@@ -340,7 +359,7 @@ package struct FlappyGame: Equatable, Sendable {
             pipes[i].x -= speed * CGFloat(dt)
             // 화면 오른쪽 끝에 들어온 순간 '튈 시각'을 확정한다(화면 밖에서 미리 튀면 서프라이즈가 아니다).
             if let delay = pipes[i].shiftDelay, pipes[i].shiftAt == nil, pipes[i].x <= Self.width {
-                pipes[i].shiftAt = elapsed + delay
+                pipes[i].shiftAt = elapsed + Self.shiftDelay(delay, pipeX: pipes[i].x, score: score)
             }
             if !pipes[i].passed, bird.x > pipes[i].x + Self.pipeWidth {
                 pipes[i].passed = true

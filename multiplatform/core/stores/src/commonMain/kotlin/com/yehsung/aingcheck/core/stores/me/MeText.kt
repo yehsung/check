@@ -504,6 +504,9 @@ object MeText {
     const val pickSomething = "살 것을 골라 주세요"
     const val bought = "샀어요!"
     const val buyFailed = "구매 실패"
+    /** 답을 못 받고 끊긴 구매를 다시 읽는 동안 · 다시 읽기도 실패했을 때(맥 `purchaseCheckingNotice` · `purchaseUnknownNotice` 와 같은 글). */
+    const val buyChecking = "샀는지 확인하고 있어요"
+    const val buyUnverified = "확인 못 했어요. 다시 눌러 주세요"
     const val buyAction = "구매하기"
     const val owned = "보유"
     const val equipped = "착용 중"

@@ -322,6 +322,12 @@ class NowStore(
     var pendingWork: NowPendingWork? by mutableStateOf(null)
         private set
 
+    /**
+     * 〔판 23〕 서버가 받았지만 새로고침이 아직 못 따라온 앞선 누름 — 그 위에 새로 누른 동안만 든다. 새 누름이 실패하면 받은 값([myWork])이 아니라
+     * 여기로 돌아간다: 시작을 받은 뒤 인터넷이 끊겨 새로고침을 못 했는데 [근무 종료]까지 실패하면, 열려 있는 근무가 '근무 안 함'이 됐다.
+     */
+    private var acceptedWork: NowPendingWork? by mutableStateOf(null)
+
     /** 내 상태를 서버에 물은 새로고침 수(요청을 보내기 직전에 +1). 누른 근무를 서버가 받은 뒤의 새로고침만 [pendingWork] 를 걷는다. */
     private var refreshStartSerial = 0
 
@@ -537,6 +543,7 @@ class NowStore(
         workNotice = null
         phoneSession = null
         pendingWork = null
+        acceptedWork = null
     }
 
     /** 탭이 화면에 나타났다(할 일 동기화 · 오래됐으면 새로고침). 〔판 10〕 받아 둔 현황이 고른 그룹 것이 아니면 갓 받았어도 다시 읽는다. */
@@ -1321,6 +1328,7 @@ class NowStore(
      */
     fun beginPendingWork(working: Boolean) {
         val origin = if (working) phoneSession?.origin ?: NowWorkOrigin.phone else NowWorkOrigin.unknown
+        pendingWork?.takeIf { it.confirmedAfterRefresh != null }?.let { acceptedWork = it }
         pendingWork = NowPendingWork(working, context.clock.now(), origin)
     }
 
@@ -1331,17 +1339,22 @@ class NowStore(
             origin = if (pending.working && origin != null && origin != NowWorkOrigin.unknown) origin else pending.origin,
             confirmedAfterRefresh = refreshStartSerial,
         )
+        acceptedWork = null
         // 곧바로 앱을 꺼도 다음에 이 상태가 먼저 보이게.
         saveLastSeen()
+        // 위젯은 서버가 받은 뒤에야 바뀐다([widgetCard]) — 뒤따르는 새로고침을 기다리지 않고 지금 쓴다(바로 홈으로 나가도 맞게).
+        writeWidget(deferWhileRefreshing = false)
     }
 
-    /** 서버가 실패 · 거절했다 — 누르기 전으로 되돌린다. */
+    /** 서버가 실패 · 거절했다 — 누르기 전으로 되돌린다(앞서 서버가 받은 누름이 있으면 그것으로). */
     fun dropPendingWork() {
-        pendingWork = null
+        pendingWork = acceptedWork
+        acceptedWork = null
     }
 
     /** 새로고침이 내 상태를 서버에서 새로 받았다: 누른 근무를 서버가 받은 뒤에 떠난 새로고침이면 걷는다(이제 카드는 서버 값). */
     private fun settlePendingWork(refreshSerial: Int) {
+        acceptedWork?.confirmedAfterRefresh?.let { if (refreshSerial > it) acceptedWork = null }
         val after = pendingWork?.confirmedAfterRefresh ?: return
         if (refreshSerial > after) pendingWork = null
     }
@@ -1377,12 +1390,32 @@ class NowStore(
      */
     fun myCard(now: SwiftDate): NowMyCard? = myCard(now, beforeRefreshEnds = false)
 
+    /**
+     * 〔판 23〕 위젯에 실을 내 카드 — 누른 근무는 **서버가 받은 뒤에만** 얹는다. 답을 기다리는 사이 할 일 체크 같은 다른 일로 스냅숏을 쓰면 아직 모르는
+     * '근무 중'이 실리고, 시작이 실패한 채 앱이 뒤로 가거나 죽으면 위젯이 하지도 않은 근무를 계속 센다(끝내기 실패는 반대로 '근무 안 함').
+     */
+    fun widgetCard(now: SwiftDate): NowMyCard? = acceptedCard(now, beforeRefreshEnds = false)
+
+    /** 앱 밖에 남기는 내 카드(위젯 · 마지막에 본 '지금') — 답을 기다리는 누른 근무를 뺀 것. 서버가 받은 누른 근무는 새로고침 전이라도 들어간다. */
+    private fun acceptedCard(now: SwiftDate, beforeRefreshEnds: Boolean): NowMyCard? {
+        val pending = pendingWork
+        return if (pending != null && pending.confirmedAfterRefresh == null) cardBeforePress(now, beforeRefreshEnds) else myCard(now, beforeRefreshEnds)
+    }
+
     /** [beforeRefreshEnds] = 이번 실행의 첫 새로고침이 끝나기 전이라도 내 근무 답이 왔으면(지금 탭 화면만 — [workLook]. 위젯 · 다른 탭은 끝난 뒤의 값). */
     private fun myCard(now: SwiftDate, beforeRefreshEnds: Boolean): NowMyCard? {
-        val card = serverMyCard(now, beforeRefreshEnds) ?: return null
+        val card = cardBeforePress(now, beforeRefreshEnds) ?: return null
         val pending = pendingWork ?: return card
         if (pending.working == card.isWorking) return card
-        return pending.card(over = card, atPress = serverMyCard(pending.pressedAt, beforeRefreshEnds), now = now)
+        return pending.card(over = card, atPress = cardBeforePress(pending.pressedAt, beforeRefreshEnds), now = now)
+    }
+
+    /** 지금 누른 것을 얹기 전의 카드: 받은 값에, 서버가 받았지만 아직 새로고침이 못 따라온 앞선 누름([acceptedWork])을 얹은 것. */
+    private fun cardBeforePress(now: SwiftDate, beforeRefreshEnds: Boolean): NowMyCard? {
+        val card = serverMyCard(now, beforeRefreshEnds) ?: return null
+        val accepted = acceptedWork ?: return card
+        if (accepted.working == card.isWorking) return card
+        return accepted.card(over = card, atPress = serverMyCard(accepted.pressedAt, beforeRefreshEnds), now = now)
     }
 
     /** 받은 값만으로 만든 내 상태 카드(누른 근무를 얹기 전). */
@@ -1414,10 +1447,11 @@ class NowStore(
     // ---------------------------------------------------------------- 〔판 22〕 켜자마자 보이는 것
 
     /** 내 카드. null = 카드 자리가 없다(소속 없는 옛 방식) · 모른 채로 시도가 끝났다('불러오지 못했어요'가 선다) · 이 기능이 없는 조립의 받는 중. */
-    fun workLook(now: SwiftDate): NowWorkLook? {
+    fun workLook(now: SwiftDate): NowWorkLook? = workLook(now, myCard(now, beforeRefreshEnds = true))
+
+    private fun workLook(now: SwiftDate, card: NowMyCard?): NowWorkLook? {
         if (blocksWorkForNoTeam) return null
         val saved = if (isSettlingTeam) null else lastSeen
-        val card = myCard(now, beforeRefreshEnds = true)
         if (card != null) {
             val look = NowWorkLook(card, knowsState = true, knowsNumbers = true, isLive = true, goalCaption = if (groupsOpen) goalCaption(card) else null, canEditGoal = showsGoalEdit)
             // 내 목표 · 고른 그룹은 내 근무보다 늦게 온다 — 첫 새로고침이 끝날 때까지 목표 칸은 저장한 대로(줄었다 늘지 않게).
@@ -1472,7 +1506,8 @@ class NowStore(
         val userID = context.sessionStore.userID
         if (!context.sessionStore.isSignedIn || userID == null || !hasMyWorkAnswer) return
         val now = context.clock.now()
-        val look = workLook(now)?.takeIf { it.isLive } ?: return
+        // 〔판 23〕 답을 기다리는 [근무 시작] · [근무 종료]는 남기지 않는다 — 실패한 채 앱이 꺼지면 다음 첫 화면이 하지도 않은 근무를 보인다.
+        val look = workLook(now, acceptedCard(now, beforeRefreshEnds = true))?.takeIf { it.isLive } ?: return
         val profile = context.sessionStore.profile?.takeIf { it.userID == userID && it.groupsLoaded }
         val layout = if (isPersonal) NowLastSeen.SOLO else if (isGroupMode) NowLastSeen.GROUP else NowLastSeen.LEGACY
         val seen = NowLastSeen(

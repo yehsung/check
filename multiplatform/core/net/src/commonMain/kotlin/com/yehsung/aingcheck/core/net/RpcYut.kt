@@ -22,8 +22,8 @@ private suspend fun SupabaseWorkService.yutMatchCall(rpc: String, accessToken: S
     duelRPC(rpc, encode(YutMatchRequest.serializer(), YutMatchRequest(pMatchId = matchID)), accessToken, YutActionResponse.serializer(),
         YutWire.RPC.retriesDeadlockOnce(rpc))
 
-suspend fun SupabaseWorkService.yutLobby(accessToken: String): YutLobbyResponse =
-    duelRPC(YutWire.RPC.lobby, encode(YutProtocolRequest.serializer(), YutProtocolRequest()), accessToken, YutLobbyResponse.serializer(),
+suspend fun SupabaseWorkService.yutLobby(accessToken: String, users: Boolean = true): YutLobbyResponse =
+    duelLobbyRPC(YutWire.RPC.lobby, YutWire.protocolVersion, encode(YutProtocolRequest.serializer(), YutProtocolRequest()), users, accessToken, YutLobbyResponse.serializer(),
         YutWire.RPC.retriesDeadlockOnce(YutWire.RPC.lobby))
 
 suspend fun SupabaseWorkService.yutCreate(accessToken: String, isPublic: Boolean): YutActionResponse =

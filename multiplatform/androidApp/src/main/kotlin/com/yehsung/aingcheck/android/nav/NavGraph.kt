@@ -8,6 +8,8 @@
 // 딥링크는 셸이 AingRoute 로 풀어 [ShellNavigator.open] 으로 연다(MainActivity 는 singleTask — 매니페스트).
 package com.yehsung.aingcheck.android.nav
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
+import com.yehsung.aingcheck.core.foundation.ship.shipsSoloTank
 import androidx.compose.foundation.layout.consumeWindowInsets
 import com.yehsung.aingcheck.core.stores.messages.FocusScheduleText
 import com.yehsung.aingcheck.core.wire.models.WeeklyGoalText
@@ -377,8 +379,8 @@ private fun NavGraphBuilder.gamesGraph(open: (Any) -> Unit) =
         shellScreen<Dest.Tug> { com.yehsung.aingcheck.android.screens.games.TugPlaceholder() }
         shellScreen<Dest.Yut> { com.yehsung.aingcheck.android.screens.games.YutPlaceholder() }
         shellScreen<Dest.HillDuel> { com.yehsung.aingcheck.android.screens.games.HillDuelPlaceholder() }
-        shellScreen<Dest.BumpSoccer> { com.yehsung.aingcheck.android.screens.games.BumpSoccerPlaceholder() }
-        shellScreen<Dest.Tank> { com.yehsung.aingcheck.android.screens.games.TankPlaceholder() }
+        if (shipsBumpSoccer()) shellScreen<Dest.BumpSoccer> { com.yehsung.aingcheck.android.screens.games.BumpSoccerPlaceholder() }
+        if (shipsSoloTank()) shellScreen<Dest.Tank> { com.yehsung.aingcheck.android.screens.games.TankPlaceholder() }
         shellScreen<Dest.TankDuel> { com.yehsung.aingcheck.android.screens.games.TankDuelPlaceholder() }
         dialog<Dest.StakeSheet> { StakeSheetPlaceholder(it.toRoute<Dest.StakeSheet>().game) }
     }
@@ -443,15 +445,22 @@ private fun NavGraphBuilder.gamesGraph(
     // 박치기 축구 · 탱크 칸 재료(폰만) — 게임 고르기 첫 화면 · 무리 격자가 같은 한 벌을 본다.
     // 1:1 칩(받은 신청 N건 · 대국 중)은 서버 문이 열렸을 때만(GamesHubBumpSoccer.duelChip — 닫히면 배지와 같이 숨는다).
     // 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 내린 게임(GamesTakedown)이면 재료를 주지 않는다 — 칸이 서지 않고 탱크 오늘 순위도 받지 않는다.
-    val bumpSoccerTile = GamesHubBumpSoccer(
-        chip = { GamesHubBumpSoccer.duelChip(p.games) },
-    ).takeUnless { bumpSoccerHidden }
-    // 칸 딱지 = 오늘 순위표 내 줄('1위 · 13번째 판 · 1:23.4' — 아이폰과 같은 글) · 게임 고르기를 열 때 받는다(AppScreens.refreshTankHubBoard).
-    val tankTile = com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank(
-        todayRank = { app.tankHubBoard.myRank(p.session.userID) },
-        todayBest = { app.tankHubBoard.myTodayBest(p.session.userID) },
-        refresh = { app.refreshTankHubBoard() },
-    ).takeUnless { tankHidden }
+    // 두 게임은 내는 앱에 싣지 않는다 — 칸 재료 · 화면 자리를 만드는 곳마다 shipsBumpSoccer() · shipsSoloTank() 로 바로 묻는다.
+    val bumpSoccerTile = if (shipsBumpSoccer()) {
+        GamesHubBumpSoccer(chip = { GamesHubBumpSoccer.duelChip(p.games) }).takeUnless { bumpSoccerHidden }
+    } else {
+        null
+    }
+    // 칸 딱지 = 오늘 순위표 내 줄('1위 · 13번째 판 · 1:23.4' — 아이폰과 같은 글) · 게임 고르기를 열 때 받는다(SoloTankParts.refreshHubBoard).
+    val tankTile = if (shipsSoloTank()) {
+        com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank(
+            todayRank = { app.soloTank?.hubBoard?.myRank(p.session.userID) },
+            todayBest = { app.soloTank?.hubBoard?.myTodayBest(p.session.userID) },
+            refresh = { app.soloTank?.refreshHubBoard() },
+        ).takeUnless { tankHidden }
+    } else {
+        null
+    }
     // 〔12-23 · 대표 #d_V4bzaYoVdSR2〕 게임 고르기 맨 위 산타 카드 — 미션 화면 산타 줄과 같은 값 · 같은 목적지.
     val santaCard = com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubSanta(
         row = { p.me.santaBossRow },
@@ -483,9 +492,10 @@ private fun NavGraphBuilder.gamesGraph(
             tank = tankTile,
         ) }
     }
-    shellScreen<Dest.Tank> {
+    if (shipsSoloTank()) shellScreen<Dest.Tank> {
         // 〔12-12 내림〕 내린 게임이면 화면을 세우지 않고 곧바로 물러난다(칸이 없는 게임을 다른 길로 열지 않게 — HillDuelRoute 가 스토어 없음에 하는 일과 같다).
-        if (tankHidden) {
+        val solo = app.soloTank
+        if (tankHidden || solo == null) {
             androidx.compose.runtime.LaunchedEffect(Unit) { nav.popBackStack() }
             return@shellScreen
         }
@@ -494,12 +504,12 @@ private fun NavGraphBuilder.gamesGraph(
         val tankBoard = remember(myID) { com.yehsung.aingcheck.core.stores.tank.TankBoardModel.of(p.games.miniGames.context) }
         com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.tank)) {
             com.yehsung.aingcheck.android.screens.games.tank.TankRoute(
-                model = app.tankPlay,
+                model = solo.play,
                 art = app.tankArt,
                 onBack = { nav.popBackStack() },
                 onTabBarHidden = onTabBarHidden,
                 board = tankBoard,
-                recorder = app.tankRecorder,
+                recorder = solo.recorder,
                 myUserID = myID,
                 isPublic = p.games.miniGames.isPublic,
             )
@@ -507,7 +517,7 @@ private fun NavGraphBuilder.gamesGraph(
     }
     shellScreen<Dest.MiniGame> {
         // 길건너 · 모르는 글자 → onBack(§8-18 7 — 화면 없음).
-        // 링크 글자(timing)가 아니라 엔진 종류의 원값(timing_bar)이 스위치 키다 — 단 언덕은 hill_stunt(12-19 · GameSwitchKeys.forMiniGame).
+        // 링크 글자(timing)가 아니라 엔진 종류의 원값(timing_bar)이 스위치 키다 — 단 언덕은 hill_head(12-25 · GameSwitchKeys.forMiniGame).
         val miniKey = com.yehsung.aingcheck.android.routing.AingMiniGame.fromRaw(it.toRoute<Dest.MiniGame>().game)?.let { g ->
             com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.forMiniGame(RouteTargets.miniGame(g).rawValue)
         }
@@ -612,16 +622,17 @@ private fun NavGraphBuilder.gamesGraph(
             )
         }
     }
-    shellScreen<Dest.BumpSoccer> {
+    if (shipsBumpSoccer()) shellScreen<Dest.BumpSoccer> {
         // 〔12-12 내림〕 연습 판(컴퓨터와)도 같은 화면이라 함께 숨는다 — 닿으면 곧바로 물러난다(1:1 스토어는 AndroidAppConfig 가 만들지 않는다).
-        if (bumpSoccerHidden) {
+        val soccer = app.bumpSoccer
+        if (bumpSoccerHidden || soccer == null) {
             androidx.compose.runtime.LaunchedEffect(Unit) { nav.popBackStack() }
             return@shellScreen
         }
         com.yehsung.aingcheck.ui.games.GamesNewRoundsGate(p.games.isSwitchedOff(com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys.bumpSoccer)) {
             BumpSoccerRoute(
-                model = app.bumpSoccerPractice,
-                art = app.bumpSoccerArt,
+                model = soccer.practice,
+                art = soccer.art,
                 onBack = { nav.popBackStack() },
                 onTabBarHidden = onTabBarHidden,
                 // 1:1(12-08) — 게임 탭 스토어의 박치기 축구 1:1(떼어 내기 깃발 끔이면 null → 연습만).

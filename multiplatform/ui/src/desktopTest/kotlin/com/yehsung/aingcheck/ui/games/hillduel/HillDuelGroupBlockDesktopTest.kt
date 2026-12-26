@@ -62,9 +62,9 @@ class HillDuelGroupBlockDesktopTest {
 
     /** 받은 신청 하나(비) · 사람 둘 — 서버 차례로 막힌 '비'가 맨 앞. */
     private val lobbyJson =
-        """{"status":"ok","server_now_ms":$NOW_MS,"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":2,"physics_version":2,""" +
+        """{"status":"ok","server_now_ms":$NOW_MS,"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":2,"physics_version":4,""" +
             """"me":{"ruby_balance":20,"wins":0,"losses":0,"draws":0,"active_match_id":null,"incoming":[{"match_id":"$INVITE",""" +
-            """"from":{"id":"$PEER","display_name":"비"},"stake":3,"expires_at_ms":${NOW_MS + 600_000},"terrain_version":2,"physics_version":2}],"outgoing":null},""" +
+            """"from":{"id":"$PEER","display_name":"비"},"stake":3,"expires_at_ms":${NOW_MS + 600_000},"terrain_version":2,"physics_version":4}],"outgoing":null},""" +
             """"users":[{"id":"$PEER","display_name":"비","capable":true,"is_working":true,"game_blocked":true},""" +
             """{"id":"$OTHER","display_name":"구름빵","capable":true,"is_working":true,"game_blocked":false}]}"""
 

@@ -40,7 +40,7 @@ import com.yehsung.aingcheck.core.stores.tankduel.stagePreview
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.ui.components.DesktopSnapshots
 import com.yehsung.aingcheck.ui.components.SnapshotCompare
-import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerDuelView
+import com.yehsung.aingcheck.ui.games.duel.DuelCover
 import com.yehsung.aingcheck.ui.games.tank.TankArt
 import kotlinx.coroutines.runBlocking
 import com.yehsung.aingcheck.core.stores.tank.TankArtKind
@@ -99,7 +99,7 @@ class TankDuelLargeScreenDesktopTest {
             scene = TankDuelScene(picture = picture, clockText = hud.clockText),
             controls = TankDuelView.Controls.Sticks(true),
             footer = TankDuelPhoneText.stakeFooter(0),
-            cover = BumpSoccerDuelView.Cover.None,
+            cover = DuelCover.None,
         )
     }
 

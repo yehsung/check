@@ -173,11 +173,11 @@ class CharacterCatalog(entries: List<Entry>) {
 
         /**
          * 미션 보상 잠긴 칸의 얻는 길(누를 때 · 말풍선 · 읽기 이름) — 캐릭터마다. 개발 아잉이 글자('누적 근무 100시간')를 순록 칸에 쓰면 거짓이다.
-         * 순록은 날짜로 갈린다(기간 중 '12/14~12/25 근무 20시간이면 받아요' · 끝난 뒤 '2026 크리스마스 이벤트 보상이에요').
+         * 순록 · 산타는 날짜로 갈린다(순록 기간 중 '12/14~12/25 근무 20시간이면 받아요' · 산타 '산타 보스를 잡으면 받아요' · 끝난 뒤 둘 다 '2026 크리스마스 이벤트 보상이에요').
          */
         fun missionRewardLockedHint(id: String?, now: SwiftDate, event: EventMission? = null): String = when {
             isShowcaseLockedBuiltIn(id) -> SnowmanAingShowcase.hint(event)
-            isSantaBossReward(id) -> SantaBossCopy.lockedHint
+            isSantaBossReward(id) -> SantaBossCopy.lockedHint(now)
             isEventRewardBuiltIn(id) -> ReindeerAingEvent.lockedHint(now)
             else -> DevAingMission.lockedHint
         }
@@ -186,7 +186,7 @@ class CharacterCatalog(entries: List<Entry>) {
         val missionRewardLockedHints: List<String> =
             listOf(
                 DevAingMission.lockedHint, ReindeerAingEvent.lockedHintDuring, ReindeerAingEvent.lockedHintAfter, SnowmanAingShowcase.lockedHint,
-                SantaBossCopy.lockedHint,
+                SantaBossCopy.lockedHint, SantaBossCopy.lockedHintAfter,
             )
 
         /** 조각 교환 전용(흑우 — 번호 7) · 상점(루비 — 번호 8) · 개발(번호 9) 뜻 자리 목록. */

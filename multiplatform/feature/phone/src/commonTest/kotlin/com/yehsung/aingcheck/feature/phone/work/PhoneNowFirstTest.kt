@@ -400,4 +400,133 @@ class PhoneNowFirstTest {
         assertEquals(1, h.count("my_work_state"))
         assertEquals(NowLastSeen.SOLO, NowLastSeenCodec.decode(h.lastSeen!!.text, PhoneHarness.ME)?.layout)
     }
+
+    // ---------------------------------------------------------------- ⑤ 〔판 23〕 서버가 받은 근무만 남긴다
+
+    private fun savedWorking(file: MemoryLastSeen) = assertNotNull(NowLastSeenCodec.decode(file.text, PhoneHarness.ME), "저장한 값").work.working
+
+    /** 앱이 꺼졌다 켜졌다: 같은 파일로 새 앱을 만든다(서버가 답하기 전의 첫 화면). */
+    private fun TestScope.reopened(file: MemoryLastSeen): PhoneHarness = harness(NowLastSeenCodec.decode(file.text, PhoneHarness.ME))
+
+    private fun PhoneHarness.firstScreenWorking() = assertNotNull(app.now.workLook(now()), "첫 화면의 내 카드").card.isWorking
+
+    /**
+     * [근무 시작] · [근무 종료]의 답을 기다리는 채 앱이 뒤로 가고 그대로 꺼졌다(답은 실패다). 다음에 켜면 누르기 전 상태다.
+     * 기준선: 저장하는 순간 화면의 카드는 누른 대로다.
+     */
+    @Test
+    fun anUnansweredPressIsNotSaved() = runTest {
+        for (starting in listOf(true, false)) {
+            val server = PhoneGroupWorkServer().apply { hasGroup = true; working = !starting }
+            val gate = CompletableDeferred<Unit>()
+            if (starting) server.start = Reply.Gate(gate, Reply.Offline) else server.stop = Reply.Gate(gate, Reply.Offline)
+            val h = harness(null, server)
+            h.signIn()
+            h.app.now.refresh()
+            advanceUntilIdle()
+            val job = h.storeScope.launch { if (starting) h.app.work.clockIn() else h.app.work.clockOut() }
+            runCurrent()
+            assertEquals(starting, h.firstScreenWorking(), "준비: 화면은 누른 대로")
+            h.app.now.appDidEnterBackground()
+            val file = MemoryLastSeen(h.lastSeen!!.text) // 여기서 앱이 꺼졌다
+            assertEquals(!starting, savedWorking(file), "시작=$starting — 서버가 안 받은 근무를 남겼다")
+            assertEquals(!starting, reopened(file).firstScreenWorking(), "시작=$starting — 다시 켠 첫 화면이 틀렸다")
+            gate.complete(Unit)
+            advanceUntilIdle()
+            job.join()
+            h.app.now.appDidEnterBackground()
+            assertEquals(!starting, savedWorking(h.lastSeen), "시작=$starting — 실패한 뒤에도 누르기 전 그대로여야 한다")
+        }
+    }
+
+    /** 인터넷이 끊긴 채 정상으로 근무하던 사람: 새로고침이 실패해도, 앱을 나가도, 다시 켜서 또 실패해도 '근무 중' 그대로다. */
+    @Test
+    fun aWorkingPersonWhoLosesTheNetworkStaysWorkingAfterReopening() = runTest {
+        var offline = false
+        val held = Held { if (offline) Reply.Offline else null }
+        val h = harness(null, PhoneGroupWorkServer().apply { hasGroup = true; working = true }, held)
+        h.signIn()
+        h.app.now.refresh()
+        advanceUntilIdle()
+        assertTrue(savedWorking(h.lastSeen!!), "준비")
+        offline = true
+        h.app.now.refresh()
+        advanceUntilIdle()
+        h.app.now.appDidEnterBackground()
+        assertTrue(savedWorking(h.lastSeen), "인터넷이 끊긴 채 나갔더니 '근무 안 함'이 남았다")
+        // 인터넷 없이 [근무 종료]를 눌러 실패한 뒤 나가도 근무 중이다.
+        h.app.work.clockOut()
+        advanceUntilIdle()
+        h.app.now.appDidEnterBackground()
+        assertTrue(savedWorking(h.lastSeen), "실패한 종료가 '근무 안 함'으로 남았다")
+        val again = harness(NowLastSeenCodec.decode(h.lastSeen.text, PhoneHarness.ME), held = held)
+        assertTrue(again.firstScreenWorking(), "다시 켠 첫 화면")
+        again.signIn()
+        again.app.now.refresh()
+        advanceUntilIdle()
+        assertTrue(again.firstScreenWorking(), "인터넷이 없어 못 물었는데 '근무 안 함'으로 바뀌었다")
+        again.app.now.appDidEnterBackground()
+        assertTrue(savedWorking(again.lastSeen!!), "못 물은 채 나갔더니 남은 값이 바뀌었다")
+    }
+
+    /** 서버가 시작을 받은 바로 뒤 인터넷이 끊겨 새로고침을 못 했다 — 받은 근무라 남긴다. */
+    @Test
+    fun anAcceptedStartIsKeptWithoutARefresh() = runTest {
+        var offline = false
+        val server = PhoneGroupWorkServer().apply { hasGroup = true }
+        val h = harness(null, server, Held { r -> if (offline && r.rpcName != "work_phone_start") Reply.Offline else null })
+        h.signIn()
+        h.app.now.refresh()
+        advanceUntilIdle()
+        offline = true
+        h.app.work.clockIn()
+        advanceUntilIdle()
+        h.app.now.appDidEnterBackground()
+        assertTrue(savedWorking(h.lastSeen!!), "서버가 받은 근무를 안 남겼다")
+        assertTrue(reopened(h.lastSeen).firstScreenWorking())
+    }
+
+    /**
+     * 서버가 [근무 시작]을 받은 뒤 인터넷이 끊겨 새로고침을 한 번도 못 했다. 그대로 [근무 종료]를 눌러 실패하면 근무는 서버에 열려 있다 —
+     * 화면 · 저장 · 위젯 모두 '근무 중'이어야 한다(답을 기다리는 동안 나가도). 거꾸로 받은 종료 뒤의 실패한 시작은 '근무 안 함'이다.
+     */
+    @Test
+    fun aFailedPressAfterAnAcceptedOneReturnsToTheAcceptedOne() = runTest {
+        for (starting in listOf(true, false)) {
+            var offline = false
+            val gate = CompletableDeferred<Unit>()
+            val accepted = if (starting) "work_phone_start" else "work_phone_stop"
+            val refused = if (starting) "work_phone_stop" else "work_phone_start"
+            val server = PhoneGroupWorkServer().apply { hasGroup = true; working = !starting }
+            val h = harness(null, server, Held { r ->
+                when {
+                    !offline || r.rpcName == accepted -> null
+                    r.rpcName == refused -> Reply.Gate(gate, Reply.Offline)
+                    else -> Reply.Offline
+                }
+            })
+            h.signIn()
+            h.app.now.refresh()
+            advanceUntilIdle()
+            offline = true
+            if (starting) h.app.work.clockIn() else h.app.work.clockOut()
+            advanceUntilIdle()
+            assertEquals(starting, h.app.now.isMyWorkOpen, "준비: 서버가 앞의 누름을 받았다")
+            h.clockShift += 60.0
+            val today = assertNotNull(h.app.now.myCard(h.now())).todaySeconds
+            val job = h.storeScope.launch { if (starting) h.app.work.clockOut() else h.app.work.clockIn() }
+            runCurrent()
+            assertEquals(!starting, h.app.now.isMyWorkOpen, "준비: 화면은 새로 누른 대로")
+            assertEquals(today, assertNotNull(h.app.now.myCard(h.now())).todaySeconds, "앞의 누름부터 센 오늘 누적이 사라졌다")
+            h.app.now.appDidEnterBackground()
+            assertEquals(starting, savedWorking(h.lastSeen!!), "받은 시작=$starting — 답을 기다리는 사이 나갔더니 옛 값이 남았다")
+            gate.complete(Unit)
+            advanceUntilIdle()
+            job.join()
+            assertEquals(starting, h.app.now.isMyWorkOpen, "받은 시작=$starting — 실패가 앞의 누름까지 되돌렸다")
+            h.app.now.appDidEnterBackground()
+            assertEquals(starting, savedWorking(h.lastSeen))
+            assertEquals(starting, assertNotNull(h.app.now.widgetCard(h.now())).isWorking, "위젯에 실릴 값")
+        }
+    }
 }

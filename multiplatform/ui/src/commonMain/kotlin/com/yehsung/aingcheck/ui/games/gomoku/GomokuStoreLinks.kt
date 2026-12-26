@@ -56,7 +56,7 @@ class GomokuGamesLink(
     override suspend fun catchUp() = store.catchUp()
 
     /** 오목은 받은함(60초 스로틀)으로 신선도를 맞춘다 — 로비 스로틀 조회는 체스 문이다(GamesBoardGameLink 머리말). */
-    override fun refreshLobbyIfStale() = Unit
+    override fun refreshLobbyIfStale(users: Boolean) = Unit
 
     override val pendingIncomingInviteCount: Int get() = store.pendingIncomingInvites.size
     override fun refreshInboxIfStale() = store.refreshInboxIfStale()

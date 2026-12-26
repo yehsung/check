@@ -172,8 +172,9 @@ class HillFrame(game: HillGame) {
     val ppm: Float
 
     init {
-        val p0 = game.previousPose
-        val p1 = game.pose
+        // 머리가 닿아 끝났으면 닿은 순간에 멈춘 채 그린다(엔진은 그 뒤에도 구른다 — 그대로 그리면 아잉이가 땅에 묻힌다).
+        val p0 = game.headTouchPose ?: game.previousPose
+        val p1 = game.headTouchPose ?: game.pose
         val f = game.interpolationPermille.coerceIn(0, 1_000) / 1_000.0
         fun m(a: Long, b: Long): Float = ((a.toDouble() + (b.toDouble() - a.toDouble()) * f) / Q).toFloat()
         fun turn(a: Long, b: Long): Float =
@@ -780,7 +781,7 @@ object HillDrawing {
 
     // MARK: 끝 말풍선
 
-    /** 끝 연출(over) 동안 차 위에 뜨는 말. 뒤집힘 "앗!" · 커피 떨어짐 · 코스 끝(설계서 §2.3). */
+    /** 끝 연출(over) 동안 차 위에 뜨는 말. 머리 닿음 · 커피 떨어짐 · 코스 끝(설계서 §2.3). */
     fun endBubbleText(game: HillGame): String? {
         return HillStuntText.endBubble(game)
     }
@@ -936,7 +937,7 @@ fun HillCanvas(
         val mascot = art.flappySide
         Canvas(Modifier.fillMaxSize()) { HillDrawing.draw(this, game, bestScore, reduceMotion, mascot, text) }
         Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
-            if (coffeePop != null && game.tick >= coffeePop.tick && game.tick - coffeePop.tick < HillCoffeePop.VISIBLE_TICKS) {
+            if (coffeePop != null && coffeePop.isVisible(game)) {
                 val frame = HillFrame(game)
                 val x = min(max(frame.sx(frame.cx) + 6, 50f), HillDrawing.logicalWidth - 50)
                 val y = max(frame.sy(frame.cy) - 56, 40f)

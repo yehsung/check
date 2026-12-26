@@ -4,6 +4,7 @@ package com.yehsung.aingcheck.feature.phone.realtime
 
 import com.yehsung.aingcheck.core.net.realtime.RealtimeLinkConstants
 import com.yehsung.aingcheck.core.net.realtime.RealtimeTransportEvent
+import com.yehsung.aingcheck.core.stores.chess.ChessInvite
 import com.yehsung.aingcheck.core.stores.chess.ChessPhase
 import com.yehsung.aingcheck.feature.phone.FakeTransport
 import com.yehsung.aingcheck.feature.phone.PhoneHarness
@@ -91,6 +92,14 @@ class PhoneChessSignalTest {
     /** 화면이 떠 있는 동안 도는 주기 조회를 세운다(안 세우면 runTest 가 끝나지 않는다). */
     private fun Table.leave() { h.app.chess.windowDidHide(); h.app.realtime.appDidEnterBackground() }
 
+    /** 상대가 기권해 이 판이 끝난다. */
+    private fun TestScope.finishHere(t: Table) {
+        state = resigned()
+        launch { t.h.app.chess.refreshMatch(duel) }
+        settle()
+        assertEquals(ChessPhase.result, t.h.app.chess.phase, "준비: 끝난 판이 아니다")
+    }
+
     private fun resigned() = fixture("chess_resign__ok").replace(white, PhoneHarness.ME)
 
     @Test
@@ -128,9 +137,9 @@ class PhoneChessSignalTest {
         t.leave()
     }
 
-    /** 요청 수: 초인종 하나에 조회 하나, 겹치면 뒤따르는 하나로 합친다. 화면을 떠나면 0(전에 가지를 비워 둔 까닭 — 화면 밖에서 수마다 조회). */
+    /** 요청 수: 초인종 하나에 조회 하나, 겹치면 뒤따르는 하나로 합친다. 판이 끝난 뒤 화면을 떠나면 0(맥에서 두는 판이 폰에 들어오지 않는다). */
     @Test
-    fun oneRingAsksOnceAndNoneOffScreen() = runTest {
+    fun oneRingAsksOnceAndNoneOffScreenOnceTheGameIsOver() = runTest {
         val t = myTurnOnScreen()
         t.ring()
         settle()
@@ -138,23 +147,60 @@ class PhoneChessSignalTest {
         t.ring(3)
         settle()
         assertTrue(t.chessCalls().size in 2..3, "겹친 초인종 셋이 합쳐지지 않았다: ${t.chessCalls()}")
+        finishHere(t)
         t.h.app.chess.windowDidHide()
         t.h.markRequests()
         t.ring(3)
         settle()
-        assertEquals(emptyList(), t.chessCalls(), "체스 화면이 안 떠 있는데 초인종이 조회를 냈다")
+        assertEquals(emptyList(), t.chessCalls(), "체스를 안 보는데 초인종이 조회를 냈다")
         t.leave()
     }
 
-    /** 끊겼다 다시 붙으면 그 사이 것을 한 번 따라잡는다 — 떠 있을 때만. */
+    /** 끊겼다 다시 붙으면 그 사이 것을 한 번 따라잡는다 — 초인종과 같은 조건에서만. */
     @Test
-    fun rejoiningCatchesUpOnlyOnScreen() = runTest {
+    fun rejoiningCatchesUpOnlyWhileChessIsOfInterest() = runTest {
         val t = myTurnOnScreen()
         cutAndRejoin(t)
         assertTrue("chess_lobby" in t.chessCalls(), "다시 붙었는데 체스를 따라잡지 않는다")
+        finishHere(t)
         t.h.app.chess.windowDidHide()
         cutAndRejoin(t)
         assertEquals(emptyList(), t.chessCalls())
+        t.leave()
+    }
+
+    /** 신청을 보내고 다른 화면에 간 사이 상대가 수락했다 — 판이 곧 시작돼 내 시계가 흐르므로 바로 알아야 한다. */
+    @Test
+    fun anInviteAcceptedWhileOnAnotherScreenOpensTheGame() = runTest {
+        val t = myTurnOnScreen()
+        finishHere(t)
+        val chess = t.h.app.chess
+        chess.windowDidHide()
+        val peer = assertNotNull(chess.match).opponent
+        chess.outgoing = ChessInvite(id = rematch, peer = peer, stake = 5, expiresAt = t.h.now().addingTimeInterval(60.0))
+        lobby = fixture("chess_lobby__ok_in_match").replace(duel, rematch)
+        assertTrue("\"active_match_id\": \"$rematch\"" in lobby, "준비: 로비가 새 판을 가리키지 않는다")
+        invite = fixture("chess_state__ok_initial_my_turn").replace(duel, rematch).replace(white, PhoneHarness.ME)
+        t.h.markRequests()
+        t.ring()
+        settle()
+        assertEquals(rematch, chess.match?.id, "신청해 두고 다른 화면에 간 사이의 수락을 모른다")
+        assertEquals(ChessPhase.playing, chess.phase)
+        assertNull(chess.outgoing)
+        t.leave()
+    }
+
+    /** 두던 판을 두고 다른 화면에 간 사이 상대가 기권했다 — 끊겼다 다시 붙은 때도 같다. */
+    @Test
+    fun aHeldGameKeepsListeningOffScreen() = runTest {
+        val t = myTurnOnScreen()
+        t.h.app.chess.windowDidHide()
+        state = resigned()
+        t.h.markRequests()
+        t.ring()
+        settle()
+        assertTrue("chess_state" in t.chessCalls(), "두던 판이 있는데 화면 밖 초인종을 버렸다")
+        assertEquals(ChessPhase.result, t.h.app.chess.phase)
         t.leave()
     }
 

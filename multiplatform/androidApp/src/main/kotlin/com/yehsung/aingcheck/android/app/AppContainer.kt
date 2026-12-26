@@ -84,6 +84,7 @@ import com.yehsung.aingcheck.core.foundation.platform.MonotonicClock
 import com.yehsung.aingcheck.core.foundation.platform.RunningTests
 import com.yehsung.aingcheck.core.foundation.platform.SingleInstanceGuard
 import com.yehsung.aingcheck.core.foundation.platform.TokenVault
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
 import com.yehsung.aingcheck.core.session.app.AppConfig
 import com.yehsung.aingcheck.ui.screens.settingscommon.AppearanceStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -253,7 +254,7 @@ class AppContainer(
                 { tankArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, com.yehsung.aingcheck.android.screens.games.tank.AndroidTankArtSource.CACHE_DIR),
             ),
             social = socialSignIn,
-            bumpSoccerArtSource = AndroidBumpSoccerArtSource({ bumpSoccerArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, AndroidBumpSoccerArtSource.CACHE_DIR)),
+            bumpSoccerArtSource = if (shipsBumpSoccer()) AndroidBumpSoccerArtSource({ bumpSoccerArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, AndroidBumpSoccerArtSource.CACHE_DIR)) else null,
             hubArtSource = com.yehsung.aingcheck.android.screens.games.hub.AndroidHubArtSource(
                 { hubArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, com.yehsung.aingcheck.android.screens.games.hub.AndroidHubArtSource.CACHE_DIR),
             ),

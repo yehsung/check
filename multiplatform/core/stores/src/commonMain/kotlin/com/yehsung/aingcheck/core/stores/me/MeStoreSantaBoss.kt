@@ -42,6 +42,13 @@ val MeStore.santaBossRow: SantaBossRowModel?
         return SantaBossRowModel(owned = state.owned, until = SantaBossWire.untilLabel(state.endsAt))
     }
 
+/**
+ * 상점의 잠긴 산타 칸 막대에 [도전]을 세우는가 — 산타 줄이 설 때. 행사가 끝난 뒤엔 앱을 켜 둔 채라 '열림'이 남아 있어도 안 선다
+ * (칸이 '크리스마스 이벤트 보상이에요'라고 말하는 옆에 [도전]이 서지 않게).
+ */
+val MeStore.offersSantaPlayInShop: Boolean
+    get() = santaBossRow != null && !SantaBoss.isOver(context.clock.now())
+
 /** 행사 상태를 한 번 읽는다(기다리지 않음). 떠 있으면 · 판 화면이 없는 조립이면 요청 0건. */
 fun MeStore.refreshSantaBossState() {
     if (!context.meLinks.santaBossPlayable || !context.sessionStore.isSignedIn || santaBossFetchInFlight) return

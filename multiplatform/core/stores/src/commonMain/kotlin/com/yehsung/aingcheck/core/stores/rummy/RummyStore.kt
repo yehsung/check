@@ -490,6 +490,8 @@ class RummyStore(
 
     /** 로비 조회가 도는 중에 또 불렸다 — 끝난 뒤 **한 번 더** 읽는다(그 사이 온 초인종을 버리지 않게). */
     internal var lobbyAgain = false
+    /** 합쳐진 부름 가운데 사람 목록을 원한 것이 있다 — 다음 한 바퀴가 전체 로비다(읽으면 내린다). */
+    internal var lobbyWantsUsers = false
     internal var rankingInFlight = false
 
     /** 차단 거울을 거치기 전의 로비 응답. */
@@ -656,7 +658,7 @@ class RummyStore(
     /** 신호 한 번의 조회: 방·판에 있으면 그 state(참가·시작·차례·작업 판·정산), 아니면 로비(초대 · 내 방·판 id). */
     suspend fun syncOnce() {
         val current = match
-        if (current != null && isUnsettled(current.status)) refreshMatch(current.id) else refreshLobby()
+        if (current != null && isUnsettled(current.status)) refreshMatch(current.id) else refreshLobby(users = isWindowVisible)
     }
 
     /**
@@ -666,7 +668,7 @@ class RummyStore(
     suspend fun catchUp() {
         val current = match
         if (current != null && isUnsettled(current.status)) refreshMatch(current.id)
-        refreshLobby()
+        refreshLobby(users = isWindowVisible)
     }
 
     /** 실시간 조인 성공 직후. */
@@ -682,12 +684,13 @@ class RummyStore(
     }
 
     /** 허브 열림(30초 스로틀). 게임 탭 배지가 이 계기와 신호에 달려 있다. */
-    fun refreshLobbyIfStale() {
+    fun refreshLobbyIfStale(users: Boolean = false) {
         if (host?.session == null || !mayReadOutsideScreen) return
         val now = clock()
-        if (now.timeIntervalSince(lastMenuLobbyAt) < menuLobbyThrottleSeconds) return
+        if (now.timeIntervalSince(if (users) lastLobbyRequestAt else lastMenuLobbyAt) < menuLobbyThrottleSeconds) return
         lastMenuLobbyAt = now
-        scope.launch { refreshLobby() }
+        if (users) lastLobbyRequestAt = now
+        scope.launch { refreshLobby(users) }
     }
 
     // MARK: - 폴링 (창이 보일 때만)
@@ -757,6 +760,7 @@ class RummyStore(
         pendingStateID = null
         lobbyInFlight = false
         lobbyAgain = false
+        lobbyWantsUsers = false
         rankingInFlight = false
         cancelDraft()
         draftFlushJob = null

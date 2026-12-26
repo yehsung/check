@@ -173,8 +173,8 @@ def good_prod_values():
             "firebaseProjectId": PROJECT_ID, "firebaseSenderId": SENDER_ID, "firebaseApiKey": API_KEY}
 
 
-def make_dex(ctx, name, duels, stamp, prod, leak=False, with_build_config=True, identity=(VC, VN), extra_string=None, qa=False):
-    """javac + d8 로 진짜 dex 를 만든다(BuildConfig · ProdConfig · BuildIdentity · 선택 Leak · 선택 Showcase 문자열). qa = BuildConfig.QA_FORCE_SOCIAL."""
+def make_dex(ctx, name, duels, stamp, prod, leak=False, with_build_config=True, identity=(VC, VN), extra_string=None, qa=False, tank_duel=True):
+    """javac + d8 로 진짜 dex 를 만든다(BuildConfig · ProdConfig · BuildIdentity · 1:1 탱크 서버 이름 · 선택 Leak · 선택 문자열 — 하나 또는 여럿). qa = BuildConfig.QA_FORCE_SOCIAL."""
     src = os.path.join(ctx.root, "java-" + name)
     out = os.path.join(ctx.root, "classes-" + name)
     dexdir = os.path.join(ctx.root, "dex-" + name)
@@ -204,7 +204,10 @@ def make_dex(ctx, name, duels, stamp, prod, leak=False, with_build_config=True, 
         # 진열장 함수가 다른 클래스에 인라인된 꼴: 클래스 이름은 진열장이 아니고 문자열만 남는다.
         files.append(("com/yehsung/aingcheck/android/generated/Inlined.java",
                       "package com.yehsung.aingcheck.android.generated;\npublic final class Inlined {\n"
-                      f"  public static String t() {{ return {q(extra_string)}; }}\n}}\n"))
+                      + "".join(f"  public static String t{i}() {{ return {q(s)}; }}\n" for i, s in enumerate([extra_string] if isinstance(extra_string, str) else extra_string)) + "}\n"))
+    if tank_duel:
+        files.append(("com/yehsung/aingcheck/android/generated/TankDuel.java",
+                      'package com.yehsung.aingcheck.android.generated;\npublic final class TankDuel {\n  public static String t() { return "tank_duel_challenge"; }\n}\n'))
     if leak:
         files.append(("com/yehsung/aingcheck/android/generated/Leak.java",
                       "package com.yehsung.aingcheck.android.generated;\npublic final class Leak {\n"
@@ -228,7 +231,7 @@ def make_dex(ctx, name, duels, stamp, prod, leak=False, with_build_config=True, 
         return f.read()
 
 
-def make_archive(ctx, name, dex, kind="aab", extra=None, mapping=True, sign_key=None):
+def make_archive(ctx, name, dex, kind="aab", extra=None, mapping=True, sign_key=None, tank_art=True):
     p = os.path.join(ctx.root, name)
     base = "base/" if kind == "aab" else ""
     with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
@@ -236,6 +239,8 @@ def make_archive(ctx, name, dex, kind="aab", extra=None, mapping=True, sign_key=
             z.writestr(base + ("dex/classes.dex" if kind == "aab" else "classes.dex"), dex)
         z.writestr(base + ("manifest/AndroidManifest.xml" if kind == "aab" else "AndroidManifest.xml"), b"<manifest/>")
         z.writestr(base + "assets/composeResources/font/pretendard_regular.otf", b"OTTO" + b"\x00" * 64)
+        if tank_art:  # 1:1 탱크 칸 그림(디자인 원본 손실 WebP)
+            z.writestr(base + "assets/composeResources/com.yehsung.aingcheck.ui.resources/files/art/hub-tank.webp", b"RIFF\x10\x00\x00\x00WEBPVP8 " + b"\x00" * 8)
         if kind == "aab" and mapping:
             z.writestr("BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map",
                        mapping if isinstance(mapping, str) else "com.yehsung.aingcheck.android.shell.MainActivity -> com.yehsung.aingcheck.android.shell.MainActivity:\n")
@@ -606,7 +611,7 @@ def verify_cases(ctx, keyA, keyB):
         return _write(ctx, name, "# 시험 예산\n" + "\n".join(l for l in lines if not (drop and l.startswith(drop))) + "\n")
 
     def verify(name, plan_path, vals_path, dex, want_fail=(), badging_text=None, aab_extra=None, apk_extra=None, mapping=True,
-               sign=(None,), apksigner=None, apksigner_rc=0, native_rc=0, aab=True, apk_dex="same", aab_dex="same", budget=None):
+               sign=(None,), apksigner=None, apksigner_rc=0, native_rc=0, aab=True, apk_dex="same", aab_dex="same", budget=None, tank_art=True):
         """want_fail 은 빨간 판정 이름의 **정확한** 집합이다(그 판정만 빨개야 초록 — 다른 판정이 함께 빨개지거나 빠지면 FAIL)."""
         bpath = os.path.join(ctx.root, f"badging-{len(ctx.results)}.txt")
         with open(bpath, "w") as f:
@@ -615,10 +620,10 @@ def verify_cases(ctx, keyA, keyB):
         args = ["verify", "--plan", plan_path, "--values-expect", vals_path, "--badging", bpath, "--permissions", perms_file,
                 "--apksigner-out", apksigner or apks_ok, "--apksigner-rc", str(apksigner_rc), "--native-rc", str(native_rc),
                 "--budget", budget or real_budget, "--out", os.path.join(ctx.root, f"receipt-{len(ctx.results)}.json")]
-        apk = make_archive(ctx, f"u-{len(ctx.results)}.apk", dex if apk_dex == "same" else apk_dex, kind="apk", extra=apk_extra)
+        apk = make_archive(ctx, f"u-{len(ctx.results)}.apk", dex if apk_dex == "same" else apk_dex, kind="apk", extra=apk_extra, tank_art=tank_art)
         args += ["--apk", apk]
         if aab:
-            a = make_archive(ctx, f"b-{len(ctx.results)}.aab", dex if aab_dex == "same" else aab_dex, kind="aab", extra=aab_extra, mapping=mapping, sign_key=key)
+            a = make_archive(ctx, f"b-{len(ctx.results)}.aab", dex if aab_dex == "same" else aab_dex, kind="aab", extra=aab_extra, mapping=mapping, sign_key=key, tank_art=tank_art)
             sha, jrc = signer(a)
             args += ["--aab", a, "--aab-cert-sha256", sha, "--aab-jarsigner-rc", jrc]
         elif mapping:
@@ -681,9 +686,9 @@ def verify_cases(ctx, keyA, keyB):
     verify("R33 badging 런처가 다름", plan_prod, vals_prod, dex_prod, badging_text=badging(launcher="com.yehsung.aingcheck.android.debug.ProbeActivity"), want_fail=["badging.launcher"])
     verify("R34 badging versionName 이 다름", plan_prod, vals_prod, dex_prod, badging_text=badging(vn="1.2.4"), want_fail=["badging.versionName"])
     verify("R35 보편 APK 에 dex 가 없음", plan_prod, vals_prod, dex_prod, apk_dex=None,
-           want_fail=["apk.dexPresent", "dex.apk.releaseStamp", "dex.apk.duelsEnabled", "dex.apk.qaForceSocial"])
+           want_fail=["apk.dexPresent", "apk.tankDuelKept", "dex.apk.releaseStamp", "dex.apk.duelsEnabled", "dex.apk.qaForceSocial"])
     verify("R36 AAB 에 dex 가 없음", plan_prod, vals_prod, dex_prod, aab_dex=None,
-           want_fail=["aab.dexPresent", "dex.releaseStamp", "dex.duelsEnabled", "dex.qaForceSocial", "dex.buildIdentity", "dex.prodConfig.url",
+           want_fail=["aab.dexPresent", "aab.tankDuelKept", "dex.releaseStamp", "dex.duelsEnabled", "dex.qaForceSocial", "dex.buildIdentity", "dex.prodConfig.url",
                       "dex.prodConfig.firebase", "dex.prodConfig.anonKey"])
     verify("R37 dryrun dex 에 Firebase 값", plan_dry, vals_dry, dex_dry_fb, want_fail=["dex.prodConfig.firebase"])
     verify("R38 dryrun dex 에 anon 키", plan_dry, vals_dry, dex_dry_anon, want_fail=["dex.prodConfig.anonKey"])
@@ -722,9 +727,33 @@ def verify_cases(ctx, keyA, keyB):
            apk_extra={art + "stickers/sticker-heart.webp": webp_lossy}, want_fail=["art.apk.webpLossless"])
     # 〔판 14 출시 12-12〕 게임 고르기 칸 그림(files/art/hub-*.webp)은 디자인 원본 손실 WebP — 초록. 같은 자리의 다른 이름은 그대로 빨강.
     verify("R65 게임 칸 그림 원본 손실 WebP 는 초록", plan_prod, vals_prod, dex_prod,
-           aab_extra={"base/" + art + "art/hub-gomoku.webp": webp_lossy}, apk_extra={art + "art/hub-bump_soccer.webp": webp_lossy})
+           aab_extra={"base/" + art + "art/hub-gomoku.webp": webp_lossy}, apk_extra={art + "art/hub-chess.webp": webp_lossy})
     verify("R66 칸 그림이 아닌 art/ 손실 WebP 는 빨강", plan_prod, vals_prod, dex_prod,
            apk_extra={art + "art/hubby.webp": webp_lossy}, want_fail=["art.apk.webpLossless"])
+    # 내는 앱에 안 싣는 두 게임(박치기 축구 · 혼자 탱크): 글 · 서버 이름 · 그림 · 클래스가 0, 1:1 탱크는 그대로.
+    texts2 = ["aab.hiddenGames.texts", "apk.hiddenGames.texts"]
+    out = verify("HG3 축구 글이 dex 에 남음", plan_prod, vals_prod, make_dex(ctx, "hgtext", True, pp["stamp"], prod, extra_string=["아잉 박치기 축구", "bump_soccer_lobby"]), want_fail=texts2)
+    ctx.case("HG4 남은 것을 한 줄씩 다 찍는다", all(out.count(f"남은 것: {t!r}") == 2 for t in ("아잉 박치기 축구", "bump_soccer_lobby")), out[-600:])
+    verify("HG5 축구 서버 이름만 남음", plan_prod, vals_prod, make_dex(ctx, "hgrpc", True, pp["stamp"], prod, extra_string="bump_soccer_android_min_build"), want_fail=texts2)
+    verify("HG6 혼자 탱크 글이 보편 APK 에만 남음", plan_prod, vals_prod, dex_prod,
+           apk_dex=make_dex(ctx, "hgtank", True, pp["stamp"], prod, extra_string="20판을 다 깼어요!"), want_fail=["apk.hiddenGames.texts"])
+    verify("HG7 이름표만 남으면 초록", plan_prod, vals_prod, make_dex(ctx, "hglabel", True, pp["stamp"], prod, extra_string=list(_rt().HIDDEN_TEXT_LABELS)))
+    verify("HG8 축구 칸 그림이 보편 APK 에 실림", plan_prod, vals_prod, dex_prod, apk_extra={art + "art/hub-bump_soccer.webp": webp_lossy}, want_fail=["apk.hiddenGames.art"])
+    verify("HG9 1:1 탱크 그림까지 빠짐", plan_prod, vals_prod, dex_prod, tank_art=False, want_fail=["aab.tankDuelKept", "apk.tankDuelKept"])
+    verify("HG10 1:1 탱크 서버 이름까지 빠짐", plan_prod, vals_prod, make_dex(ctx, "hgnoduel", True, pp["stamp"], prod, tank_duel=False),
+           want_fail=["aab.tankDuelKept", "apk.tankDuelKept"])
+    ours = "com.yehsung.aingcheck."
+    for label, line in (("HG11 축구 스토어가 남음", "core.stores.bumpsoccer.BumpSoccerDuelStore -> a.b:\n    void reset() -> a\n"),
+                        ("HG12 축구 글이 다른 클래스에 인라인됨", "core.stores.bumpsoccer.BumpSoccerDuelText -> R8$$REMOVED$$CLASS$$12:\n"),
+                        ("HG13 혼자 탱크 판이 남음", "core.stores.tank.TankPlayModel$Phase -> a.c:\n    int a -> a\n"),
+                        ("HG14 혼자 탱크 화면 조각이 남음", "ui.games.tank.TankPhoneScreenKt$TankPhoneScreen$3$1 -> a.d:\n    int a -> a\n")):
+        verify(label, plan_prod, vals_prod, dex_prod, mapping=ours + line, want_fail=["r8.hiddenGamesRemoved"])
+    verify("HG15 이름표 · 빈 껍데기 · 1:1 탱크 클래스는 초록", plan_prod, vals_prod, dex_prod, mapping="".join(ours + l for l in (
+        "core.net.realtime.RealtimeEffect$BumpSoccerSignal -> a.a:\n    void <init>() -> <init>\n",
+        "core.stores.games.GamesDestination$BumpSoccer -> a.b:\n    void <init>() -> <init>\n",
+        "core.rules.minigame.tank.TankScreenNote -> a.c:\n# {\"id\":\"sourceFile\"}\n",
+        "core.rules.minigame.tankduel.TankDuelEngine -> a.d:\n    int a -> a\n", "core.stores.tank.TankArtKind -> a.e:\n    int a -> a\n",
+        "ui.games.tank.TankPhoneScreenKt$TankStick$2$1$1 -> a.f:\n    int a -> a\n", "android.nav.Dest$TankDuel -> a.g:\n    int a -> a\n")))
     # 11-28 QA 시험 판: Play 판(build)의 dex 는 QA 깃발이 꺼져 있어야 초록이다 — 켜진 판은 트랙에 오를 수 없다.
     dex_prod_qa = make_dex(ctx, "prodqa", True, pp["stamp"], prod, qa=True)
     verify("R48 운영 판 dex 에 QA 깃발(QA_FORCE_SOCIAL=true)", plan_prod, vals_prod, dex_prod_qa, want_fail=qa2)
@@ -903,6 +932,40 @@ def showcase_cases(ctx):
     ctx.case("SC2 대조기 기준선 — 진열장 밖 문자열은 집이 다르다", showcase_literal_homes(ctx.real_mp, "근무 중") != [gallery], "")
 
 
+def main_sources(real_mp):
+    """main 소스 파일마다 (저장소 기준 경로, 주석을 뺀 원문)."""
+    for d, dirs, files in os.walk(real_mp):
+        dirs[:] = [x for x in dirs if x not in ("build", ".gradle", ".kotlin", "node_modules") and not x.lower().endswith("test")]
+        if not re.search(r"/src/(main|\w*Main)(/|$)", d.replace(os.sep, "/")):
+            continue
+        for fn in files:
+            if fn.endswith(".kt"):
+                p = os.path.join(d, fn)
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    text = "\n".join(l.split("//")[0] for l in f if not l.lstrip().startswith(("*", "/*")))
+                yield os.path.relpath(p, real_mp).replace(os.sep, "/"), text
+
+
+def hidden_games_cases(ctx):
+    """판정기 목록이 원문과 어긋나지 않았나 — 글을 고치거나 클래스 이름을 바꾸면 검사가 말없이 비는 것을 막는다."""
+    rt = _rt()
+    src = dict(main_sources(ctx.real_mp))
+    solo = ("/core/stores/tank/TankPlayModel.kt", "/core/rules/minigame/tank/TankStages.kt", "/ui/games/tank/TankPhoneScreen.kt")
+    homes = {t: [p for p, s in src.items() if t in s] for t in rt.SOLO_TANK_TEXTS}
+    bad = {t: h for t, h in homes.items() if not h or not all(p.endswith(solo) for p in h)}
+    ctx.case("HG1 혼자 탱크 글 목록 = 원문(혼자 탱크 파일에만 있다)", not bad, f"어긋남={bad}")
+    lost = []
+    for pkg, names in rt._SOLO_TANK_CLASSES.items():
+        text = "\n".join(s for p, s in src.items() if f"/{pkg.replace('.', '/')}/" in p)
+        for n in names:
+            # 파일 클래스(…Kt)는 그 파일이, 안쪽 이름(A$B)은 끝 이름이 있어야 한다.
+            top, tail = n.split("$")[0], n.split("$")[-1]
+            ok = any(p.endswith(f"/{top[:-2]}.kt") for p in src) if n.endswith("Kt") else re.search(rf"\b(class|object|interface|fun) {tail}\b", text)
+            if not ok:
+                lost.append(f"{pkg}.{n}")
+    ctx.case("HG2 혼자 탱크 클래스 목록 = 원문", not lost, f"원문에 없음={lost}")
+
+
 def run(script, tool):
     root = tempfile.mkdtemp(prefix="aingcheck-release-selftest.")
     ctx = Ctx(root, script, tool)
@@ -926,6 +989,7 @@ def run(script, tool):
         smoke_cases(ctx)
         permissions_cases(ctx)
         showcase_cases(ctx)
+        hidden_games_cases(ctx)
     except Exception as e:  # 고정물 실패도 빨강이다(건너뛰지 않는다)
         ctx.case("고정물", False, f"{type(e).__name__}: {e}")
     finally:
@@ -940,4 +1004,4 @@ def run(script, tool):
 
 
 keyA_keytool = (None,)
-EXPECTED_MIN_CASES = 164
+EXPECTED_MIN_CASES = 179

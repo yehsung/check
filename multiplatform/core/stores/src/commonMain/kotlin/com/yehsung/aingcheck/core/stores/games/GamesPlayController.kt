@@ -2,10 +2,12 @@
 // 원본: Sources/CheckMobileKit/Games/GamesPlayController.swift:51·130·362-366·518-526 @ de5c153b (일시정지 — pauseState · 얼어 있으면 입력·프레임이 판에 안 닿는다)
 package com.yehsung.aingcheck.core.stores.games
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yehsung.aingcheck.core.rules.minigame.FlappyGame
+import com.yehsung.aingcheck.core.rules.minigame.FlappyPace
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.rules.minigame.MiniGamePoint
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameSize
@@ -71,6 +73,10 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         private set
     var flappy: FlappyGame by mutableStateOf(FlappyGame(seed))
         private set
+    private var flappyPace: FlappyPace by mutableStateOf(FlappyPace())
+
+    /** 캔버스가 그릴 플래피 — 빠른 화면에서는 엔진의 걸음 사이를 채운 그림이다(판정 · 점수는 [flappy]). */
+    val flappyShown: FlappyGame get() = flappyPace.shown(flappy)
     var tetris: TetrisGame by mutableStateOf(TetrisGame(seed))
         private set
     var crossy: CrossyGame by mutableStateOf(CrossyGame(seed))
@@ -106,6 +112,14 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
     /** 탭이 판에 먹혔을 때마다 +1(가벼운 햅틱의 방아쇠). **판이 실제로 바뀌었을 때만** 올린다 — 소진된 홀드·못 도는 회전은 조용해야 한다. */
     var tapSerial: Int by mutableStateOf(0)
         private set
+
+    /** 탭이 먹힌 **그 자리에서** 부른다(가벼운 햅틱). 값이 바뀐 것을 다음 장의 다시 조립에서 보고 울리면 손끝 느낌이 한 장 넘게 늦다. */
+    var onTapLanded: (() -> Unit)? = null
+
+    private fun noteTap() {
+        tapSerial += 1
+        onTapLanded?.invoke()
+    }
 
     /** 게임오버·완주마다 +1(한 번짜리 햅틱의 방아쇠). */
     var gameOverSerial: Int by mutableStateOf(0)
@@ -154,15 +168,19 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
 
     // MARK: 읽기
 
-    /** 프레임 루프가 돌아야 하는가. */
-    val isPlaying: Boolean
-        get() = when (kind) {
+    /**
+     * 프레임 루프가 돌아야 하는가. **값이 바뀔 때만 알린다**(판 23 · 버벅임): 엔진 값을 그대로 읽게 두면 이 한 줄을 본 화면이 매 장 통째로
+     * (머리 줄 · 정지 단추까지) 다시 조립된다. 판이 바뀐 바로 뒤에 읽어도 늘 지금 값이다.
+     */
+    val isPlaying: Boolean by derivedStateOf {
+        when (kind) {
             MiniGameKind.timingBar -> timing.isPlaying
             MiniGameKind.flappy -> flappy.isPlaying
             MiniGameKind.tetris -> tetris.isPlaying
             MiniGameKind.crossy -> crossy.isPlaying
             MiniGameKind.hill -> hill.isPlaying
         }
+    }
 
     /** 판이 얼어 있는가(정지 카드 · 3-2-1 둘 다 참이다). */
     val isFrozen: Boolean get() = pauseState.isFrozen
@@ -192,26 +210,30 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
      */
     var newRoundsAllowed: Boolean = true
 
-    fun tap() {
+    fun tap(touchedAt: SwiftDate? = null) {
         if (isFrozen) return
         if (!newRoundsAllowed && !isPlaying) return
         val wasPlaying = isPlaying
         when (kind) {
             MiniGameKind.timingBar -> {
                 val next = timing.copy()
-                next.tap()
+                // 판정은 처리한 때가 아니라 **손가락이 닿은 때**의 자리로. 반 장을 빼는 것은 평균 판정 자리를 예전과 같게 두려는 것이다
+                // (예전에는 마지막 장의 자리라 누른 때보다 평균 반 장 앞이었다) — 흔들림만 없앤다.
+                val last = lastTick
+                next.tap(if (touchedAt != null && last != null) touchedAt.timeIntervalSince(last) - TIMING_JUDGE_LEAD else 0.0)
                 if (next != timing) {
                     timing = next
-                    tapSerial += 1
+                    noteTap()
                 }
             }
             MiniGameKind.flappy -> {
                 val next = flappy.copy()
                 val before = next.flapCount
                 val beforePhase = next.phase
+                if (beforePhase != FlappyGame.Phase.Running) flappyPace = FlappyPace()
                 next.flap()
                 flappy = next
-                if (next.flapCount != before || next.phase != beforePhase) tapSerial += 1
+                if (next.flapCount != before || next.phase != beforePhase) noteTap()
             }
             MiniGameKind.tetris -> {
                 if (tetris.isPlaying) {
@@ -221,7 +243,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
                     next.action()
                     if (next != tetris) {
                         tetris = next
-                        tapSerial += 1
+                        noteTap()
                     }
                 }
             }
@@ -231,7 +253,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
                 next.action()
                 if (next != crossy) {
                     crossy = next
-                    tapSerial += 1
+                    noteTap()
                 }
             }
             // 언덕: 시작 카드 누름 = 출발, 결과 카드 누름 = 같은 코스로 시작 전(맥 [다시]). 달리는 중 캔버스 탭은 아무 일 없다 — 조작은 페달이다.
@@ -242,7 +264,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
                 next.action()
                 if (next.phase != before) {
                     hill = next
-                    tapSerial += 1
+                    noteTap()
                 }
             }
         }
@@ -299,7 +321,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         next.input(direction)
         if (next != crossy) {
             crossy = next
-            tapSerial += 1
+            noteTap()
         }
         noteStarted(wasPlaying)
     }
@@ -314,7 +336,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         next.input(direction)
         if (next != crossy) {
             crossy = next
-            tapSerial += 1
+            noteTap()
         }
     }
 
@@ -341,7 +363,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         val before = next.active
         next.rotate(clockwise)
         tetris = next
-        if (next.active != before) tapSerial += 1
+        if (next.active != before) noteTap()
     }
 
     /**
@@ -356,7 +378,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         val mark = tetrisHapticMark(next)
         next.holdCurrentPiece()
         tetris = next
-        if (next.holdUsed != before || next.active != beforePiece) tapSerial += 1
+        if (next.holdUsed != before || next.active != beforePiece) noteTap()
         noteTetrisHaptics(next, mark)
     }
 
@@ -542,7 +564,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
             MiniGameKind.flappy -> {
                 val next = flappy.copy()
                 val wasRunning = next.phase == FlappyGame.Phase.Running
-                next.step(dt)
+                flappyPace = flappyPace.step(next, dt)
                 flappy = next
                 if (wasRunning && next.phase is FlappyGame.Phase.Over) gameOverSerial += 1
                 if (next.phase == FlappyGame.Phase.Result && !reportedFinish) {
@@ -597,7 +619,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         for (event in game.events(after = hillEventsSeen)) {
             if (event.kind is HillGame.Event.Kind.Coffee) {
                 hillCoffeePop = HillCoffeePop(event.seq, event.tick)
-                tapSerial += 1
+                noteTap()
             } else {
                 // 묘기 코스: "한 바퀴! 커피 +20%"(초록) · "더 빨리!"(흰색) — 같은 팝 자리.
                 val line = HillStuntText.pop(event.kind)
@@ -742,7 +764,10 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         hillPop: HillCoffeePop? = null,
     ) {
         if (timing != null) this.timing = timing
-        if (flappy != null) this.flappy = flappy
+        if (flappy != null) {
+            this.flappy = flappy
+            flappyPace = FlappyPace()
+        }
         if (tetris != null) this.tetris = tetris
         if (crossy != null) this.crossy = crossy
         if (hill != null) {
@@ -755,10 +780,16 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
     }
 }
 
+/** 타이밍 바 판정에서 빼는 반 장(60장 기준 · 초) — [GamesPlayController.tap]. */
+private const val TIMING_JUDGE_LEAD: Double = 0.5 / 60.0
+
 /** 언덕 드라이브 "커피 가득!" 팝 하나(엔진 사건 번호 · 주운 걸음). 화면은 그 걸음부터 [VISIBLE_TICKS] 동안 띄운다(설계서 §2.4 — 0.8초). */
 data class HillCoffeePop(val serial: Int, val tick: Int, val text: String = TEXT, val tint: Tint = Tint.light) {
     /** 뜨는 색: 커피 줍기 노랑 · 묘기 코스 한 바퀴 초록 · "더 빨리!" 흰색. */
     enum class Tint { light, fuel, white }
+
+    /** 달리는 동안만 — 끝나면 걸음이 멈춰 저절로 안 내려가고 같은 자리의 끝 글('머리가 닿았어요')을 덮는다. */
+    fun isVisible(game: HillGame): Boolean = game.phase == HillGame.Phase.Running && game.tick >= tick && game.tick - tick < VISIBLE_TICKS
 
     companion object {
         /** 맥 `HillOverlay.coffeePopTicks`(96걸음 = 0.8초). */

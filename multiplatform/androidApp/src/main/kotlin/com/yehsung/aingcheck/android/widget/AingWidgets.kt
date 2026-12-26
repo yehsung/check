@@ -8,8 +8,13 @@
 // 수신자 클래스 이름은 AingWidgetKind 표에 고정돼 있다(바꾸면 홈 화면 위젯이 사라진다). 매니페스트 선언·위젯 정보 XML 은 조정자 패치(0001).
 package com.yehsung.aingcheck.android.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -64,6 +69,10 @@ import com.yehsung.aingcheck.core.rules.ailimit.AILimitFreshnessRule
 import com.yehsung.aingcheck.ui.screens.me.AILimitUsageStage
 import com.yehsung.aingcheck.ui.screens.me.MeAILimitColumnColor
 import com.yehsung.aingcheck.ui.theme.AingColors
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * 위젯의 프로세스 자리(조립 K11 이 Application.onCreate 에서 채운다 — assembly.md). 위젯 콜백이 콜드 스타트한 프로세스도 같은 Application 을 지나므로
@@ -81,11 +90,23 @@ object AingWidgetRuntime {
     /** 렌더 순간(앱 모듈 main 은 벽시계를 만들 수 있다 — 구조 시험 R2. 시험은 고정 시각을 꽂는다). */
     @Volatile
     var nowMillis: () -> Long = { System.currentTimeMillis() }
+
+    private val revisions = MutableStateFlow(0L)
+
+    /**
+     * 〔판 23〕 '다시 읽어라' 번호. Glance 는 위젯을 한 번 그린 뒤 한동안(약 50초) 그 그림을 살려 두는데, 그동안 온 `updateAll` 은 provideGlance 를
+     * 다시 부르지 않는다. 얼굴([faces])은 Compose 가 지켜보는 값이 아니라서 번호가 없으면 새 값을 읽지 않는다 — 근무를 시작해도 위젯이
+     * '근무 안 함'에 머물고 앱을 다시 열어야 바뀌었다(12-24 판 22 손가락 확인).
+     */
+    val revision: StateFlow<Long> = revisions.asStateFlow()
+
+    fun markChanged() = revisions.update { it + 1 }
 }
 
 /** 위젯 넷을 다시 그린다(앱이 스냅숏을 쓴 뒤 — W2-f 쓰기 창구의 30초 스로틀 뒤 · 할 일 체크 뒤 · 로그아웃 뒤). */
 object AingWidgetUpdater {
     suspend fun updateAll(context: Context) {
+        AingWidgetRuntime.markChanged()   // 살아 있는 그림이 새 값을 읽는다. 아래 넷은 잠든 그림을 깨운다.
         WorkingNowWidget().updateAll(context)
         MyTodayWidget().updateAll(context)
         TodosWidget().updateAll(context)
@@ -117,53 +138,73 @@ object AingWidgetSizes {
 
 // ---------------------------------------------------------------- 위젯 넷 + 수신자 넷
 
+/**
+ * 그릴 얼굴 — 번호([AingWidgetRuntime.revision])가 오를 때마다 다시 읽고, 다음에 다시 그릴 때(〔판 16 · 12-18 5번〕 명단이 낡는 때 · 근무가 끝났을
+ * 수 있는 때 · 자정 · 1분 뒤)도 그 값으로 다시 건다.
+ */
+@Composable
+private fun <Face> liveFace(context: Context, kind: AingWidgetKind, read: AingWidgetFaceSource.(Long) -> Face): Face {
+    val revision by AingWidgetRuntime.revision.collectAsState()
+    LaunchedEffect(revision) {
+        val now = AingWidgetRuntime.nowMillis()
+        AingWidgetRefreshAlarm.schedule(context, kind, AingWidgetRuntime.faces.nextRefreshMillis(kind, now))
+    }
+    return remember(revision) { AingWidgetRuntime.faces.read(AingWidgetRuntime.nowMillis()) }
+}
+
 class WorkingNowWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(AingWidgetSizes.small, AingWidgetSizes.medium))
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        // 〔판 16 · 12-18 5번〕 다음에 다시 그릴 때를 건다(명단이 낡는 때 · 경과 시각).
-        val now = AingWidgetRuntime.nowMillis()
-        AingWidgetRefreshAlarm.schedule(context, AingWidgetKind.WorkingNow, AingWidgetRuntime.faces.nextRefreshMillis(AingWidgetKind.WorkingNow, now))
-        provideContent { WidgetContainer { WorkingNowContent(AingWidgetRuntime.faces.workingNow(AingWidgetRuntime.nowMillis())) } }
+    override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
+        val face = liveFace(context, AingWidgetKind.WorkingNow) { workingNow(it) }
+        WidgetContainer { WorkingNowContent(face) }
     }
 }
 
 class MyTodayWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Single
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        // 〔판 16 · 12-18 5번〕 다음에 다시 그릴 때를 건다(근무가 끝났을 수 있는 때 · 자정 · 이번 주 줄).
-        val now = AingWidgetRuntime.nowMillis()
-        AingWidgetRefreshAlarm.schedule(context, AingWidgetKind.MyToday, AingWidgetRuntime.faces.nextRefreshMillis(AingWidgetKind.MyToday, now))
-        provideContent { WidgetContainer { MyTodayContent(AingWidgetRuntime.faces.myToday(AingWidgetRuntime.nowMillis())) } }
+    override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
+        val face = liveFace(context, AingWidgetKind.MyToday) { myToday(it) }
+        WidgetContainer { MyTodayContent(face) }
     }
 }
 
 class TodosWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(AingWidgetSizes.medium, AingWidgetSizes.large))
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideContent { WidgetContainer { TodosContent(AingWidgetRuntime.faces.todos(AingWidgetRuntime.nowMillis())) } }
+    override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
+        val face = liveFace(context, AingWidgetKind.Todos) { todos(it) }
+        WidgetContainer { TodosContent(face) }
     }
 }
 
 class AILimitsWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Single
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideContent { WidgetContainer { AILimitsContent(AingWidgetRuntime.faces.aiLimits(AingWidgetRuntime.nowMillis())) } }
+    override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
+        val face = liveFace(context, AingWidgetKind.AILimits) { aiLimits(it) }
+        WidgetContainer { AILimitsContent(face) }
     }
 }
 
-class WorkingNowWidgetReceiver : GlanceAppWidgetReceiver() {
+/** 알람 · 시스템이 보낸 갱신도 살아 있는 그림에게는 닿지 않는다 — 번호부터 올린다. */
+abstract class AingWidgetReceiver : GlanceAppWidgetReceiver() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        AingWidgetRuntime.markChanged()
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+    }
+}
+
+class WorkingNowWidgetReceiver : AingWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WorkingNowWidget()
 }
 
-class MyTodayWidgetReceiver : GlanceAppWidgetReceiver() {
+class MyTodayWidgetReceiver : AingWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MyTodayWidget()
 }
 
-class TodosWidgetReceiver : GlanceAppWidgetReceiver() {
+class TodosWidgetReceiver : AingWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TodosWidget()
 }
 
-class AILimitsWidgetReceiver : GlanceAppWidgetReceiver() {
+class AILimitsWidgetReceiver : AingWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = AILimitsWidget()
 }
 

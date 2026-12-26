@@ -9,7 +9,10 @@
 package com.yehsung.aingcheck.ui.games.bumpsoccer
 
 import com.yehsung.aingcheck.ui.games.duel.RESIGN_NOTICE_MS
+import com.yehsung.aingcheck.ui.games.duel.DuelCover
+import com.yehsung.aingcheck.ui.games.duel.DuelCoverView
 import com.yehsung.aingcheck.ui.games.duel.DuelLeaveLayer
+import com.yehsung.aingcheck.ui.games.duel.DuelResultButton
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,12 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -126,11 +125,6 @@ object BumpSoccerDuelTags {
     const val STAKE_CLOSE = "bumpSoccer.duel.stakeClose"
     const val MATCH = "bumpSoccer.duel.match"
     const val CANVAS = "bumpSoccer.duel.canvas"
-    const val COVER_WAITING = "bumpSoccer.duel.cover.waiting"
-    const val COVER_SLOW = "bumpSoccer.duel.cover.slow"
-    const val COVER_CURTAIN = "bumpSoccer.duel.cover.curtain"
-    const val SLOW_CONTINUE = "bumpSoccer.duel.slowContinue"
-    const val SLOW_QUIT = "bumpSoccer.duel.slowQuit"
     const val RESIGN = "bumpSoccer.duel.resign"
     const val RESIGN_SHEET = "bumpSoccer.duel.resignSheet"
     const val RESIGN_CONFIRM = "bumpSoccer.duel.resignConfirm"
@@ -239,22 +233,13 @@ data class BumpSoccerDuelView(
     val scene: BumpSoccerScene,
     val controls: Controls,
     val footer: String?,
-    val cover: Cover,
+    val cover: DuelCover,
 ) {
     data class Person(val name: String, val isMe: Boolean, val trouble: String? = null)
 
     sealed interface Controls {
         data class Buttons(val enabled: Boolean) : Controls
         data class Result(val primary: String, val secondary: String, val unlocked: Boolean, val primaryEnabled: Boolean) : Controls
-    }
-
-    sealed interface Cover {
-        data object None : Cover
-        data class Waiting(val line: String, val subline: String?) : Cover
-        data class Slow(val rtt: String?, val opponent: String, val answered: String?, val deadlineSeconds: Int?) : Cover
-        data class Curtain(val mine: Boolean, val seconds: Int, val score: String) : Cover
-        data object Hint : Cover
-        data object ResultChecking : Cover
     }
 
     companion object {
@@ -329,10 +314,10 @@ data class BumpSoccerDuelView(
             } else {
                 Controls.Buttons(store.takesKeys)
             }
-            val cover: Cover = when (stage) {
-                DuelStage.lobby, DuelStage.finished -> Cover.None
+            val cover: DuelCover = when (stage) {
+                DuelStage.lobby, DuelStage.finished -> DuelCover.None
                 // 다시 켠 앱이 결과 · 기권 답을 기다리는 동안은 '곧 시작해요'가 아니라 '결과 확인 중…'(코어 awaitingResult — 12-08 세 기기 글 ①).
-                DuelStage.waiting -> Cover.Waiting(
+                DuelStage.waiting -> DuelCover.Waiting(
                     BumpSoccerDuelText.waitingLine(match, store.awaitingResult), BumpSoccerDuelText.waitingSubline(match, store.awaitingResult),
                 )
                 DuelStage.slowLink -> {
@@ -348,14 +333,14 @@ data class BumpSoccerDuelView(
                         else -> BumpSoccerDuelText.slowOpponentPicking
                     }
                     val left = slow?.deadlineMs?.let { ceil((it - store.estimatedServerNowMs) / 1000.0).toInt() }
-                    Cover.Slow(BumpSoccerDuelText.slowRTTLine(slow?.rttMs ?: store.readyRTTMs), opponent, answered, left)
+                    DuelCover.Slow(BumpSoccerDuelText.slowRTTLine(slow?.rttMs ?: store.readyRTTMs), opponent, answered, left)
                 }
                 DuelStage.countdown, DuelStage.playing -> when {
                     store.waitLevel == LockstepWaitLevel.curtain ->
-                        Cover.Curtain(store.curtainIsMine, store.curtainSeconds(now), "${store.myGoals} : ${store.theirGoals}")
-                    store.playedOut -> Cover.ResultChecking
-                    store.waitLevel == LockstepWaitLevel.hint -> Cover.Hint
-                    else -> Cover.None
+                        DuelCover.Curtain(store.curtainIsMine, store.curtainSeconds(now), "${store.myGoals} : ${store.theirGoals}")
+                    store.playedOut -> DuelCover.ResultChecking
+                    store.waitLevel == LockstepWaitLevel.hint -> DuelCover.Hint
+                    else -> DuelCover.None
                 }
             }
             return BumpSoccerDuelView(left, right, scene(store, now), controls, BumpSoccerDuelPhoneText.stakeFooter(match.stake), cover)
@@ -666,16 +651,16 @@ private fun DuelColumn(view: BumpSoccerDuelView, sprites: BumpSoccerSprites, pla
                 ) {
                     with(BumpSoccerPainter) { paintSoccer(scene, sprites, players, BumpSoccerPainter.Pen(measurer, font)) }
                 }
-                CoverView(view.cover) { duel.answerSlowLink(it) }
+                DuelCoverView(view.cover) { duel.answerSlowLink(it) }
             }
             Box(Modifier.padding(top = BumpSoccerLayout.buttonGap).fillMaxWidth().height(BumpSoccerLayout.buttonRowHeight)) {
                 when (val c = view.controls) {
                     is BumpSoccerDuelView.Controls.Buttons -> ButtonRow(enabled = c.enabled) { b, pressed -> duelButton(duel, b, pressed) }
                     is BumpSoccerDuelView.Controls.Result -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ResultButton(c.primary, filled = true, enabled = c.unlocked && c.primaryEnabled, tag = BumpSoccerDuelTags.REMATCH, modifier = Modifier.weight(1f)) {
+                        DuelResultButton(c.primary, filled = true, enabled = c.unlocked && c.primaryEnabled, tag = BumpSoccerDuelTags.REMATCH, modifier = Modifier.weight(1f)) {
                             duel.scope.launch { duel.rematch() }
                         }
-                        ResultButton(c.secondary, filled = false, enabled = c.unlocked, tag = BumpSoccerDuelTags.TO_LOBBY, modifier = Modifier.weight(1f)) {
+                        DuelResultButton(c.secondary, filled = false, enabled = c.unlocked, tag = BumpSoccerDuelTags.TO_LOBBY, modifier = Modifier.weight(1f)) {
                             duel.leaveResult()
                         }
                     }
@@ -722,114 +707,6 @@ private fun DuelPeopleRow(left: BumpSoccerDuelView.Person, right: BumpSoccerDuel
             trouble(right.trouble, alignEnd = true)
         }
         Box(Modifier.size(10.dp).clip(CircleShape).background(BumpSoccerInk.opponent))
-    }
-}
-
-/** 캔버스 위 덮개(아이폰 GamesSoccerCoverView) — 준비 기다림 · 느린 연결 · 두 화면 같이 멈춤 · 잠깐 · 결과 확인. 판 안 색은 시안 고정. */
-@Composable
-internal fun CoverView(cover: BumpSoccerDuelView.Cover, onSlowAnswer: (Boolean) -> Unit) {
-    val colors = AingTheme.colors
-    when (cover) {
-        BumpSoccerDuelView.Cover.None -> Unit
-        is BumpSoccerDuelView.Cover.Waiting -> Box(
-            Modifier.fillMaxSize().background(BumpSoccerInk.dim.copy(alpha = 0.55f)).testTag(BumpSoccerDuelTags.COVER_WAITING),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                Modifier.padding(horizontal = 20.dp).clip(RoundedCornerShape(14.dp)).background(BumpSoccerInk.navy.copy(alpha = 0.92f))
-                    .border(1.dp, BumpSoccerInk.me.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(horizontal = 20.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Spinner()
-                Text(cover.line, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
-                cover.subline?.let { Text(it, fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f), textAlign = TextAlign.Center) }
-            }
-        }
-        is BumpSoccerDuelView.Cover.Slow -> Box(
-            Modifier.fillMaxSize().background(BumpSoccerInk.dim.copy(alpha = 0.6f)).testTag(BumpSoccerDuelTags.COVER_SLOW),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(BumpSoccerInk.navy.copy(alpha = 0.95f))
-                    .border(1.dp, colors.pending.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(12.dp).clip(CircleShape).background(colors.pending))
-                    Text(BumpSoccerDuelText.slowTitle, fontSize = 17.sp, fontWeight = FontWeight.Black, color = Color.White, modifier = Modifier.weight(1f))
-                    cover.rtt?.let { Text(it, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.65f)) }
-                }
-                Text(BumpSoccerDuelText.slowBody, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.85f))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(BumpSoccerDuelText.opponentHeading, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.6f))
-                    Text(cover.opponent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        color = if (cover.opponent == BumpSoccerDuelText.slowOpponentContinued) BumpSoccerInk.win else Color.White.copy(alpha = 0.85f))
-                }
-                if (cover.answered != null) {
-                    Box(Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.Center) {
-                        Text(cover.answered, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = BumpSoccerInk.me)
-                    }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SlowButton(BumpSoccerDuelText.slowQuit, prominent = false, tag = BumpSoccerDuelTags.SLOW_QUIT, modifier = Modifier.weight(1f)) { onSlowAnswer(false) }
-                        SlowButton(BumpSoccerDuelText.slowContinue, prominent = true, tag = BumpSoccerDuelTags.SLOW_CONTINUE, modifier = Modifier.weight(1f)) { onSlowAnswer(true) }
-                    }
-                }
-                cover.deadlineSeconds?.let { Text(BumpSoccerDuelText.slowDeadline(it), fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.6f)) }
-            }
-        }
-        is BumpSoccerDuelView.Cover.Curtain -> Box(
-            Modifier.fillMaxSize().background(colors.background.copy(alpha = 0.94f)).testTag(BumpSoccerDuelTags.COVER_CURTAIN),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(38.dp).clip(CircleShape).background(colors.pendingTint), contentAlignment = Alignment.Center) {
-                    Text(if (cover.mine) "!" else "…", fontSize = 18.sp, fontWeight = FontWeight.Black, color = colors.pending)
-                }
-                if (cover.seconds > 0) {
-                    Text(BumpSoccerDuelText.curtainTitle(cover.mine), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.label)
-                    Text("${cover.seconds}", fontSize = 36.sp, fontWeight = FontWeight.Black, color = colors.pending)
-                    Text(BumpSoccerDuelText.curtainBudget, fontSize = 12.sp, color = colors.label2)
-                } else {
-                    Text(BumpSoccerDuelText.judging, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.label)
-                }
-                Text(cover.score, fontSize = 19.sp, fontWeight = FontWeight.Black, color = colors.label2)
-            }
-        }
-        BumpSoccerDuelView.Cover.Hint -> Box(Modifier.fillMaxSize().padding(top = 56.dp), contentAlignment = Alignment.TopCenter) {
-            CoverPill(BumpSoccerDuelText.curtainHint, 11.5f)
-        }
-        BumpSoccerDuelView.Cover.ResultChecking -> Box(Modifier.fillMaxSize().padding(bottom = 28.dp), contentAlignment = Alignment.BottomCenter) {
-            CoverPill(BumpSoccerDuelText.resultChecking, 13f)
-        }
-    }
-}
-
-@Composable
-private fun CoverPill(text: String, size: Float) {
-    Box(Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = size.sp, fontWeight = FontWeight.Bold, color = Color.White)
-    }
-}
-
-@Composable
-private fun SlowButton(title: String, prominent: Boolean, tag: String, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier.height(40.dp).clip(shape).background(if (prominent) BumpSoccerInk.me.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.12f), shape)
-            .clickable(role = Role.Button, onClick = onClick).testTag(tag),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
-    }
-}
-
-/** 작은 돌아가는 고리(무한 애니메이션 대신 그린 고리 — 스냅숏 · 시험 시계가 멈추지 않게). */
-@Composable
-private fun Spinner() {
-    Canvas(Modifier.size(22.dp)) {
-        drawCircle(Color.White.copy(alpha = 0.2f), radius = size.minDimension / 2 - 1.5f, style = Stroke(3f))
-        drawArc(Color.White, -90f, 110f, false, topLeft = Offset(1.5f, 1.5f), size = Size(size.width - 3f, size.height - 3f), style = Stroke(3f, cap = StrokeCap.Round))
     }
 }
 

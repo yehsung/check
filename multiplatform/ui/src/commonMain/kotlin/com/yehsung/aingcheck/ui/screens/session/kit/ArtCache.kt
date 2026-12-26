@@ -116,7 +116,8 @@ class ArtCache<V : Any>(
             mine.complete(loaded)
             return loaded
         }
-        return waiting.await()
+        // 받던 화면이 사라져 그만둔 것이면(실패가 아니다) 기다리던 쪽이 이어 받는다 — 빈손으로 끝내면 보이는 얼굴 · 표지가 그대로 비었다.
+        return waiting.await() ?: if (failed.containsKey(key)) null else get(key)
     }
 
     companion object {

@@ -9,6 +9,7 @@ import com.yehsung.aingcheck.core.stores.now.NowWorkOrigin
 import com.yehsung.aingcheck.core.wire.SupabaseSession
 import com.yehsung.aingcheck.feature.phone.PhoneHarness
 import com.yehsung.aingcheck.feature.phone.Reply
+import com.yehsung.aingcheck.feature.phone.widget.WidgetSnapshotCodec
 import kotlin.test.assertNull
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -398,4 +399,58 @@ class PhoneWorkPressShowsAtOnceTest {
         assertTrue(h.app.work.isMyWorkOpen, "서버가 받아 둔 근무가 보인다")
         assertEquals(null, h.app.now.workNotice, "'시작하지 못했어요'가 남지 않는다")
     }
+
+    // ⑧ 〔판 23〕 위젯은 서버가 받은 근무만 싣는다. 답을 기다리는 사이 다른 일(할 일 체크 · 캐릭터 표)로 스냅숏을 써도 누르기 전 값이다 — 실패한 채
+    //    앱을 나가면 위젯만 '근무 중'(끝내기는 '근무 안 함')으로 남았다. 기준선: 같은 순간 화면의 카드는 누른 대로다.
+    @Test
+    fun theWidgetDoesNotCarryAnUnansweredPress() = runTest {
+        for (starting in listOf(true, false)) {
+            val server = PhoneGroupWorkServer().apply { hasGroup = true; working = !starting }
+            val gate = CompletableDeferred<Unit>()
+            if (starting) server.start = Reply.Gate(gate, Reply.Offline) else server.stop = Reply.Gate(gate, Reply.Offline)
+            val h = groupRig(server)
+            assertEquals(!starting, h.widgetWorking(), "준비")
+            val job = launch { if (starting) h.app.work.clockIn() else h.app.work.clockOut() }
+            runCurrent()
+            assertEquals(starting, h.card().isWorking, "화면은 누른 대로")
+            h.clockShift += 5.0
+            h.app.widgetSink.writeAfterDirectoryChange()
+            assertEquals(!starting, h.widgetWorking(), "시작=$starting — 답도 없는데 위젯이 누른 대로 바뀌었다")
+            val reread = CompletableDeferred<Unit>()
+            holds += reread // 실패 뒤의 새로고침 답은 오지 않는다(앱이 뒤로 갔다)
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(!starting, h.card().isWorking, "준비: 실패해 되돌아갔다")
+            assertEquals(!starting, h.widgetWorking(), "시작=$starting — 실패했는데 위젯만 누른 대로 남았다")
+            server.working = h.widgetWorking() // 매달린 새로고침을 풀어 시험을 끝낸다
+            holds.clear()
+            reread.complete(Unit)
+            advanceUntilIdle()
+            job.join()
+        }
+    }
+
+    // ⑨ 서버가 받으면 뒤따르는 새로고침을 기다리지 않고 위젯이 바뀌고 바로 새로 그린다(누르고 곧바로 홈으로 나가도 맞게).
+    @Test
+    fun theWidgetChangesAsSoonAsTheServerAccepts() = runTest {
+        for (starting in listOf(true, false)) {
+            val server = PhoneGroupWorkServer().apply { hasGroup = true; working = !starting }
+            val h = groupRig(server)
+            val reloads = h.widgetReloads
+            val reread = CompletableDeferred<Unit>()
+            holds += reread // 받은 뒤의 새로고침은 아직 답이 없다
+            val job = launch { if (starting) h.app.work.clockIn() else h.app.work.clockOut() }
+            runCurrent()
+            assertEquals(starting, h.widgetWorking(), "시작=$starting — 서버가 받았는데 위젯은 새로고침을 기다린다")
+            assertTrue(h.widgetReloads > reloads, "시작=$starting — 위젯을 새로 그리지 않았다")
+            server.working = h.widgetWorking() // 매달린 새로고침을 풀어 시험을 끝낸다
+            holds.clear()
+            reread.complete(Unit)
+            advanceUntilIdle()
+            job.join()
+        }
+    }
+
+    private fun PhoneHarness.widgetWorking(): Boolean =
+        assertNotNull(assertNotNull(WidgetSnapshotCodec.decode(assertNotNull(widgetFile.bytes, "스냅숏 파일"))).me, "위젯의 내 카드").working
 }

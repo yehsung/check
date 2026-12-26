@@ -111,6 +111,15 @@ class MessagesPhotoHooks(
 internal fun rememberPhotoBitmap(bytes: ByteArray?): ImageBitmap? =
     remember(bytes) { bytes?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() } }
 
+/**
+ * 보이는 자리가 사진을 받는다 — 설 때 한 번, 그리고 **받은 적 없음으로 돌아갈 때마다** 한 번(보관함에서 밀려남 · 앱이나 망이 돌아와 실패를 잊음).
+ * 예전엔 설 때만 받아, 보이는 채로 상태가 비면 도는 표시가 끝나지 않았다. 겹친 부름 · 기억한 실패는 스토어가 거른다(고리 없음).
+ */
+@Composable
+internal fun RequestPhotoWhileShown(path: String, missing: Boolean, request: (String) -> Unit) {
+    LaunchedEffect(path, missing) { request(path) }
+}
+
 private val PHOTO_CORNER = 14.dp
 
 /** 사진 말풍선 — 그림(받는 중 · 실패면 눌러 다시) · 누르면 크게 · 길게 누르면 [onLongPress](받은 사진의 신고 메뉴). 크기는 코어 규칙(비율 · 하한 60 · 폰 상한 220×260). */
@@ -119,10 +128,12 @@ internal fun MessagesPhotoBubble(photo: MessagePhotoAttachment, hooks: MessagesP
     val colors = AingTheme.colors
     val (w, h) = MessagePhotoLayout.bubbleSize(photo.width, photo.height, MessagePhotoLayout.phoneMaxWidth, MessagePhotoLayout.phoneMaxHeight)
     val state = hooks.state(photo.path)
-    val bitmap = rememberPhotoBitmap(hooks.image(photo.path))
-    LaunchedEffect(photo.path) { hooks.request(photo.path) }
+    val bytes = hooks.image(photo.path)
+    val bitmap = rememberPhotoBitmap(bytes)
+    RequestPhotoWhileShown(photo.path, missing = state == null, hooks.request)
     val shape = RoundedCornerShape(PHOTO_CORNER)
-    val failed = state == MessagesPhotoLoadState.failed && bitmap == null
+    // 받았는데 그림으로 못 읽은 것도 못 보인 칸이다(도는 표시로 남지 않게).
+    val failed = bitmap == null && (state == MessagesPhotoLoadState.failed || bytes != null)
     Box(
         Modifier
             .size(w.dp, h.dp)
@@ -132,7 +143,7 @@ internal fun MessagesPhotoBubble(photo: MessagePhotoAttachment, hooks: MessagesP
             .border(1.dp, colors.stroke, shape)
             .combinedClickable(
                 role = Role.Button,
-                onClick = { if (state == MessagesPhotoLoadState.failed) hooks.retry(photo.path) else hooks.open(photo) },
+                onClick = { if (failed) hooks.retry(photo.path) else hooks.open(photo) },
                 onLongClick = onLongPress,
             )
             .semantics { contentDescription = MessagePhotoText.openLabel }
@@ -141,7 +152,7 @@ internal fun MessagesPhotoBubble(photo: MessagePhotoAttachment, hooks: MessagesP
     ) {
         when {
             bitmap != null -> Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            state == MessagesPhotoLoadState.failed -> MessagesPhotoUnavailableLabel(sf("arrow.clockwise", AppIcon.Refresh))
+            failed -> MessagesPhotoUnavailableLabel(sf("arrow.clockwise", AppIcon.Refresh))
             else -> CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = MessagePhotoText.loadingLabel }, strokeWidth = 2.dp)
         }
     }
@@ -183,10 +194,10 @@ fun MessagesPhotoViewer(
     saver: PhotoSaver? = rememberPhotoSaver(),
     onClose: () -> Unit,
 ) {
-    LaunchedEffect(photo.path) { hooks.request(photo.path) }
     val bytes = hooks.image(photo.path)
     val bitmap = rememberPhotoBitmap(bytes)
     val state = hooks.state(photo.path)
+    RequestPhotoWhileShown(photo.path, missing = state == null, hooks.request)
     val scope = rememberCoroutineScope()
     var notice by remember(photo.path) { mutableStateOf<String?>(null) }
     var saving by remember(photo.path) { mutableStateOf(false) }
@@ -201,7 +212,18 @@ fun MessagesPhotoViewer(
             Box(Modifier.fillMaxSize().semantics { contentDescription = MessagePhotoText.photoAccessibility }, contentAlignment = Alignment.Center) {
                 when {
                     bitmap != null -> ZoomableImage(bitmap, photo.path)
-                    state == MessagesPhotoLoadState.failed -> Text(MessagePhotoText.unavailable, color = Color.White)
+                    // 못 보임 — 말풍선처럼 눌러서 다시 받는다.
+                    state == MessagesPhotoLoadState.failed || bytes != null -> Column(
+                        Modifier
+                            .clickable(role = Role.Button) { hooks.retry(photo.path) }
+                            .padding(24.dp)
+                            .testTag(MessagesTags.PHOTO_VIEWER_RETRY),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AingIcon(sf("arrow.clockwise", AppIcon.Refresh), null, size = 22.dp, tint = Color.White)
+                        Text(MessagePhotoText.unavailable, color = Color.White)
+                    }
                     else -> CircularProgressIndicator(color = Color.White)
                 }
             }

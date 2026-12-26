@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.foundation.ship.likeTheShippedApp
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
@@ -156,45 +157,63 @@ class GroupGameBlocksDesktopTest {
     }
 
     /**
-     * 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 언덕 드라이브 · 박치기 축구를 이미 막아 둔 그룹: 그룹장 목록엔 두 줄이 없고(나머지 여덟 줄),
-     * 다른 게임을 고쳐 저장해도 막아 둔 두 키는 서버 값에 남는다(다시 열 때 그대로) · 그룹원 요약은 두 이름을 말하지 않는다(그것만 막았으면 '막은 게임이 없어요').
-     * 없으면: 두 줄이 서거나 · 저장이 두 키를 지우거나 · 요약에 "언덕 드라이브 · 박치기 축구"가 나온다.
+     * 이 앱에 없는 게임(박치기 축구)을 이미 막아 둔 그룹: 줄이 켜진 채 서고, 다른 게임을 고쳐 저장해도 막기가 남고, 체크를 빼고 저장하면 풀리고 줄이 사라진다.
+     * 그룹원 요약도 이름을 말한다. 없으면: 다른 기기에서 막아 둔 게임을 이 폰에서 풀 길이 없거나 · 다른 게임을 고칠 때 조용히 풀린다.
      */
     @Test
-    fun newThreeAlreadyBlockedStayOnTheServerButNeverShow() = runTest {
-        // 〔판 18〕 언덕은 다시 열어 남은 내린 게임은 박치기 축구 하나다.
-        val owner = rig("owner", blocks = """["bump_soccer"]""")
-        val member = rig("member", blocks = """["bump_soccer"]""")
-        val memberMixed = rig("member", blocks = """["chess","bump_soccer"]""")
-        runComposeUiTest {
-            setContent(editor(owner))
-            waitForIdle()
-            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.bumpSoccer)).assertCountEquals(0)
-            for (key in listOf("tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong")) {
-                onNodeWithTag(GroupGameBlockTags.row(key)).performScrollTo().assertIsOff()
+    fun aGameThisAppLacksCanBeUnblockedWhenAlreadyBlocked() = runTest {
+        likeTheShippedApp {
+            val owner = rig("owner", blocks = """["bump_soccer"]""")
+            val member = rig("member", blocks = """["bump_soccer"]""")
+            val memberMixed = rig("member", blocks = """["chess","bump_soccer"]""")
+            val soccer = GroupGameBlockTags.row(GameBlockKeys.bumpSoccer)
+            runComposeUiTest {
+                setContent(editor(owner))
+                waitForIdle()
+                onNodeWithTag(soccer).performScrollTo().assertIsOn()
+                onNode(hasText("박치기 축구")).assertExists()
+                for (key in listOf("tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong")) {
+                    onNodeWithTag(GroupGameBlockTags.row(key)).performScrollTo().assertIsOff()
+                }
+                onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.gomoku)).performScrollTo().performClick()
+                onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsEnabled().performClick()
+                waitForIdle()
             }
-            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.gomoku)).performScrollTo().performClick()
-            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsEnabled().performClick()
-            waitForIdle()
+            advanceUntilIdle()
+            assertEquals(1, owner.patches().size)
+            assertEquals(true, owner.patches()[0].contains(""""p_patch":{"game_blocks":["gomoku","bump_soccer"]}"""), owner.patches()[0])
+            runComposeUiTest {
+                setContent(editor(owner))
+                waitForIdle()
+                onNodeWithTag(soccer).performScrollTo().assertIsOn().performClick()
+                onNodeWithTag(soccer).performScrollTo().assertIsOff() // 저장 전에는 줄이 그대로 있다
+                onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsEnabled().performClick()
+                waitForIdle()
+            }
+            advanceUntilIdle()
+            assertEquals(true, owner.patches().last().contains(""""p_patch":{"game_blocks":["gomoku"]}"""), owner.patches().last())
+            runComposeUiTest {
+                setContent(editor(owner))
+                waitForIdle()
+                onAllNodesWithTag(soccer).assertCountEquals(0)
+                onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.gomoku)).performScrollTo().assertIsOn()
+            }
+            runComposeUiTest {
+                setContent { frame { GroupSettingsScreen(member.store, actions) }() }
+                waitForIdle()
+                onNodeWithTag(GroupGameBlockTags.SUMMARY).performScrollTo().assertTextEquals("박치기 축구")
+            }
+            runComposeUiTest {
+                setContent { frame { GroupSettingsScreen(memberMixed.store, actions) }() }
+                waitForIdle()
+                onNodeWithTag(GroupGameBlockTags.SUMMARY).performScrollTo().assertTextEquals("체스 · 박치기 축구")
+            }
+            assertEquals(emptyList(), member.patches() + memberMixed.patches())
         }
-        advanceUntilIdle()
-        assertEquals(1, owner.patches().size)
-        assertEquals(true, owner.patches()[0].contains(""""p_patch":{"game_blocks":["gomoku","bump_soccer"]}"""), owner.patches()[0])
-        runComposeUiTest {
-            setContent { frame { GroupSettingsScreen(member.store, actions) }() }
-            waitForIdle()
-            onNodeWithTag(GroupGameBlockTags.SUMMARY).performScrollTo().assertTextEquals(GameBlockText.settingsNone)
-        }
-        runComposeUiTest {
-            setContent { frame { GroupSettingsScreen(memberMixed.store, actions) }() }
-            waitForIdle()
-            onNodeWithTag(GroupGameBlockTags.SUMMARY).performScrollTo().assertTextEquals("체스")
-        }
-        assertEquals(emptyList(), member.patches() + memberMixed.patches())
     }
 
     /**
-     * 〔12-12 내림 검토〕 '모두 막기'를 켰다 끄는 길: 보이는 줄만 비고, 이미 막아 둔 내린 게임 키(언덕 드라이브 · 박치기 축구)는 그대로 남는다.
+     * 〔12-12 내림 검토〕 '모두 막기'를 켰다 끄는 길: 늘 서는 줄만 비고, 이미 막아 둔 이 앱에 없는 게임(박치기 축구)은 그대로 남는다.
      * 없으면(끌 때 빈 값): 내린 키만 막아 둔 그룹은 켰다 끄기만 해도 [저장]이 켜지고, 누르면 그 키가 서버에서 풀린다 —
      * 섞인 그룹(체스 + 언덕 · 축구)은 저장 값이 `[]` 가 된다. 기준선: 보이는 줄(체스)은 끄는 순간 함께 풀린다.
      */
@@ -271,12 +290,12 @@ class GroupGameBlocksDesktopTest {
     }
 
     @Test
-    fun rowSaysHowManyAndNeverCountsTakenDownGames() {
+    fun rowSaysHowManyIncludingGamesThisAppLacks() {
         assertEquals("없음", gameBlocksCount(emptyList()))
         assertEquals("2개", gameBlocksCount(listOf("gomoku", "chess")))
         assertEquals("모두", gameBlocksCount(listOf("all")))
-        assertEquals("없음", gameBlocksCount(listOf("bump_soccer")))
-        assertEquals("1개", gameBlocksCount(listOf("chess", "bump_soccer")))
+        assertEquals("1개", gameBlocksCount(listOf("bump_soccer")))
+        assertEquals("2개", gameBlocksCount(listOf("chess", "bump_soccer")))
     }
 
     /** 막은 게임 화면 + 껍데기의 시스템 뒤로 자리(켜져 있으면 화면이 받고, 아니면 그냥 나간다). */

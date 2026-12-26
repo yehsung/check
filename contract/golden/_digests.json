@@ -435,17 +435,17 @@
         "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportMiniGames.swift": "fe7da13500f4dc4df5480dda6f198b9070b41124afdf02a909cd3aa4df0ad1f7"
       },
       "swiftSources": {
-        "Sources/CheckCore/FlappyGame.swift": "eb2cb3247a98f38c0dd073f19c98de9a292544ac1034d15cbafb74265bdfc8ed",
+        "Sources/CheckCore/FlappyGame.swift": "3d8288dd65da8001ac4000e6eac5bbe02c691ee8010870b214dc0b2139a4aebe",
         "Sources/CheckCore/MiniGameEngine.swift": "7109b7f1cad696af9244da473358296221abbdfabe5daca29127df025b87a792"
       }
     },
     "flappy/scripted": {
-      "file": "69b81d7475520cd0a9287d0a5664828e2f77904afa51146c6ce78976fe8ee786",
+      "file": "bbc6ae46df25b344166c5ab68e0be9e4a69fc4fa1291c976c6bd852fdf7e8082",
       "generator": {
         "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportMiniGames.swift": "fe7da13500f4dc4df5480dda6f198b9070b41124afdf02a909cd3aa4df0ad1f7"
       },
       "swiftSources": {
-        "Sources/CheckCore/FlappyGame.swift": "eb2cb3247a98f38c0dd073f19c98de9a292544ac1034d15cbafb74265bdfc8ed",
+        "Sources/CheckCore/FlappyGame.swift": "3d8288dd65da8001ac4000e6eac5bbe02c691ee8010870b214dc0b2139a4aebe",
         "Sources/CheckCore/MiniGameEngine.swift": "7109b7f1cad696af9244da473358296221abbdfabe5daca29127df025b87a792"
       }
     },
@@ -1179,7 +1179,7 @@
       },
       "swiftSources": {
         "Sources/CheckCore/MiniGameEngine.swift": "7109b7f1cad696af9244da473358296221abbdfabe5daca29127df025b87a792",
-        "Sources/CheckCore/TimingBarGame.swift": "abb570cf37bf667495253b03aa7f360a82e51a137808c73585d9ba554d821883"
+        "Sources/CheckCore/TimingBarGame.swift": "d6a1a85810db7f39c96dff8b3b9f75fff9b0b1249b645252e146f43163f9c485"
       }
     },
     "timing-bar/scripted": {
@@ -1189,7 +1189,7 @@
       },
       "swiftSources": {
         "Sources/CheckCore/MiniGameEngine.swift": "7109b7f1cad696af9244da473358296221abbdfabe5daca29127df025b87a792",
-        "Sources/CheckCore/TimingBarGame.swift": "abb570cf37bf667495253b03aa7f360a82e51a137808c73585d9ba554d821883"
+        "Sources/CheckCore/TimingBarGame.swift": "d6a1a85810db7f39c96dff8b3b9f75fff9b0b1249b645252e146f43163f9c485"
       }
     },
     "todo/rules": {

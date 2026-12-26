@@ -5,7 +5,7 @@
 //   로비: 규칙 한 줄 → 알림 → 받은 신청 → 보낸 신청 → 대기방 → 신청할 사람 → 내 전적 · 하는 법(아이폰과 같은 차례 · 순위 절 없음).
 //   판: 머리 [‹ 게임 · 제목 · 기권] · 사람 줄(얼굴 · 이름 | 점수 · 시계 | 이름 · 얼굴) · 캔버스(판 292×248 + 덮개) ·
 //       조작 띠(왼쪽 이동 막대 · 가운데 지뢰 · 오른쪽 겨눔 막대 — 떼면 발사) 또는 결과 두 단추 · 판돈 줄.
-// 덮개 · 결과 단추는 축구 1:1 과 같은 부품(아이폰도 GamesSoccerCoverView · GamesSoccerResultRow 를 같이 쓴다). 판 그림은 혼자 판 탱크와 같은 붓.
+// 덮개 · 결과 단추는 1:1 공용 부품(ui.games.duel DuelCover — 아이폰도 GamesSoccerCoverView · GamesSoccerResultRow 를 같이 쓴다). 판 그림은 혼자 판 탱크와 같은 붓.
 // 화면 모델([TankDuelView])은 순수 값이다 — 시험이 스토어 상태 하나로 덮개 · 조작 · 결과를 잰다. 어두운 · 밝은 모드는 색 · 질감만 다르다.
 package com.yehsung.aingcheck.ui.games.tankduel
 
@@ -13,7 +13,10 @@ import com.yehsung.aingcheck.ui.games.GamesRematchInviteBand
 import com.yehsung.aingcheck.core.stores.games.requestRematch
 import com.yehsung.aingcheck.core.stores.games.rematching
 import com.yehsung.aingcheck.ui.games.duel.RESIGN_NOTICE_MS
+import com.yehsung.aingcheck.ui.games.duel.DuelCover
+import com.yehsung.aingcheck.ui.games.duel.DuelCoverView
 import com.yehsung.aingcheck.ui.games.duel.DuelLeaveLayer
+import com.yehsung.aingcheck.ui.games.duel.DuelResultButton
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -107,9 +110,6 @@ import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.PortraitSubject
 import com.yehsung.aingcheck.ui.components.RubyIcon
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
-import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerDuelView
-import com.yehsung.aingcheck.ui.games.bumpsoccer.CoverView
-import com.yehsung.aingcheck.ui.games.bumpsoccer.ResultButton
 import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import com.yehsung.aingcheck.ui.games.gomoku.GameConfirmBox
 import com.yehsung.aingcheck.ui.games.minigame.kit.GamesHeaderBar
@@ -330,7 +330,7 @@ data class TankDuelView(
     val scene: TankDuelScene,
     val controls: Controls,
     val footer: String?,
-    val cover: BumpSoccerDuelView.Cover,
+    val cover: DuelCover,
 ) {
     data class Person(val name: String, val isMe: Boolean, val userID: String? = null, val characterID: String? = null, val trouble: String? = null)
 
@@ -366,9 +366,9 @@ data class TankDuelView(
             } else {
                 Controls.Sticks(store.takesKeys)
             }
-            val cover: BumpSoccerDuelView.Cover = when (stage) {
-                DuelStage.lobby, DuelStage.finished -> BumpSoccerDuelView.Cover.None
-                DuelStage.waiting -> BumpSoccerDuelView.Cover.Waiting(
+            val cover: DuelCover = when (stage) {
+                DuelStage.lobby, DuelStage.finished -> DuelCover.None
+                DuelStage.waiting -> DuelCover.Waiting(
                     TankDuelText.waitingLine(match, store.awaitingResult), TankDuelText.waitingSubline(match, store.awaitingResult),
                 )
                 DuelStage.slowLink -> {
@@ -384,14 +384,14 @@ data class TankDuelView(
                         else -> TankDuelText.slowOpponentPicking
                     }
                     val left = slow?.deadlineMs?.let { ceil((it - store.estimatedServerNowMs) / 1000.0).toInt() }
-                    BumpSoccerDuelView.Cover.Slow(TankDuelText.slowRTTLine(slow?.rttMs ?: store.readyRTTMs), opponent, answered, left)
+                    DuelCover.Slow(TankDuelText.slowRTTLine(slow?.rttMs ?: store.readyRTTMs), opponent, answered, left)
                 }
                 DuelStage.countdown, DuelStage.playing -> when {
                     store.waitLevel == LockstepWaitLevel.curtain ->
-                        BumpSoccerDuelView.Cover.Curtain(store.curtainIsMine, store.curtainSeconds(now), "${store.myScore} : ${store.theirScore}")
-                    store.playedOut -> BumpSoccerDuelView.Cover.ResultChecking
-                    store.waitLevel == LockstepWaitLevel.hint -> BumpSoccerDuelView.Cover.Hint
-                    else -> BumpSoccerDuelView.Cover.None
+                        DuelCover.Curtain(store.curtainIsMine, store.curtainSeconds(now), "${store.myScore} : ${store.theirScore}")
+                    store.playedOut -> DuelCover.ResultChecking
+                    store.waitLevel == LockstepWaitLevel.hint -> DuelCover.Hint
+                    else -> DuelCover.None
                 }
             }
             val unknown = store.scoreUnknown
@@ -728,7 +728,7 @@ private fun TankDuelColumn(view: TankDuelView, facts: TankDuelFacts, art: TankAr
                     .clip(RoundedCornerShape(TankDuelLayout.canvasRadius)).background(palette.floor),
             ) {
                 TankDuelCanvas(view.scene, art, palette, board.width)
-                CoverView(view.cover) { duel.answerSlowLink(it) }
+                DuelCoverView(view.cover) { duel.answerSlowLink(it) }
             }
             Box(Modifier.padding(top = TankDuelLayout.controlGap).fillMaxWidth().height(TankLayout.controlsHeight)) {
                 when (val c = view.controls) {
@@ -736,10 +736,10 @@ private fun TankDuelColumn(view: TankDuelView, facts: TankDuelFacts, art: TankAr
                     is TankDuelView.Controls.Result -> Row(
                         Modifier.fillMaxWidth().height(TankDuelLayout.resultRowHeight), horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        ResultButton(c.primary, filled = true, enabled = c.unlocked && c.primaryEnabled && facts.entryBlock() == null, tag = TankDuelTags.REMATCH, modifier = Modifier.weight(1f)) {
+                        DuelResultButton(c.primary, filled = true, enabled = c.unlocked && c.primaryEnabled && facts.entryBlock() == null, tag = TankDuelTags.REMATCH, modifier = Modifier.weight(1f)) {
                             duel.scope.launch { duel.rematching().requestRematch() }
                         }
-                        ResultButton(c.secondary, filled = false, enabled = c.unlocked, tag = TankDuelTags.TO_LOBBY, modifier = Modifier.weight(1f)) {
+                        DuelResultButton(c.secondary, filled = false, enabled = c.unlocked, tag = TankDuelTags.TO_LOBBY, modifier = Modifier.weight(1f)) {
                             duel.leaveResult()
                         }
                     }

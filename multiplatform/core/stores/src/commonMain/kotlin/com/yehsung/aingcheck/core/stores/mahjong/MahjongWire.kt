@@ -7,6 +7,7 @@
 package com.yehsung.aingcheck.core.stores.mahjong
 
 import com.yehsung.aingcheck.core.net.SupabaseWorkService
+import com.yehsung.aingcheck.core.net.duelLobbyRPC
 import com.yehsung.aingcheck.core.rules.mahjong.MahjongDecision
 import com.yehsung.aingcheck.core.rules.mahjong.MahjongFormat
 import com.yehsung.aingcheck.core.rules.mahjong.MahjongMeld
@@ -789,8 +790,9 @@ private suspend fun <B, R> SupabaseWorkService.mahjongCall(
     rpc: MahjongWire.RPC, serializer: kotlinx.serialization.SerializationStrategy<B>, body: B, accessToken: String, response: DeserializationStrategy<R>,
 ): R = duelRPC(rpc.rawValue, encode(serializer, body), accessToken, response, rpc.retriesDeadlockOnce)
 
-suspend fun SupabaseWorkService.mahjongLobby(accessToken: String): MahjongLobbyResponse =
-    mahjongCall(MahjongWire.RPC.lobby, MahjongProtocolRequest.serializer(), MahjongProtocolRequest(), accessToken, MahjongLobbyResponse.Serializer)
+suspend fun SupabaseWorkService.mahjongLobby(accessToken: String, users: Boolean = true): MahjongLobbyResponse =
+    duelLobbyRPC(MahjongWire.RPC.lobby.rawValue, MahjongWire.protocolVersion.toLong(), encode(MahjongProtocolRequest.serializer(), MahjongProtocolRequest()), users,
+        accessToken, MahjongLobbyResponse.Serializer, MahjongWire.RPC.lobby.retriesDeadlockOnce)
 
 suspend fun SupabaseWorkService.mahjongCreate(accessToken: String, stake: Int, isPublic: Boolean, format: String): MahjongActionResponse =
     mahjongCall(MahjongWire.RPC.create, MahjongCreateRequest.serializer(), MahjongCreateRequest(pStake = stake, pPublic = isPublic, pFormat = format), accessToken, MahjongActionResponse.Serializer)

@@ -123,8 +123,14 @@ class TimingBarGame private constructor(
         }
     }
 
-    /** 클릭. 시작 전/끝난 뒤엔 새 판, 진행 중엔 정지, 결과 표시 중엔 무시. */
-    fun tap() {
+    /**
+     * 클릭. 시작 전/끝난 뒤엔 새 판, 진행 중엔 정지, 결과 표시 중엔 무시.
+     *
+     * [offset]: **누른 때 − 마지막으로 그린 때**(초). 판정을 '처리한 때'가 아니라 '누른 때'의 마커 자리로 한다 — 10라운드는 마커가 한 장(1/60초)에
+     * 목표 구간 폭보다 더 움직여, 장 단위로 판정하면 제때 눌러도 갈린다. 0 이면 예전 그대로다. 너무 먼 값([maxTapOffset] 밖 — 시계가 다르거나 앱이
+     * 멈췄던 뒤)은 버리고 그린 자리로 판정한다. 이 라운드가 시작하기 **전에** 누른 것(결과 표시 중의 누름이 늦게 온 것)은 무시한다.
+     */
+    fun tap(offset: Double = 0.0) {
         when (val p = phase) {
             Phase.Ready, is Phase.Finished -> {
                 scores.clear()
@@ -133,7 +139,9 @@ class TimingBarGame private constructor(
                 startRound(1)
             }
             is Phase.Running -> {
-                val pos = markerPosition(p.t, period(p.round))
+                val t = p.t + (if (abs(offset) <= maxTapOffset) offset else 0.0)
+                if (t < 0) return
+                val pos = markerPosition(t, period(p.round))
                 val distance = abs(pos - targetCenter) / (targetWidthValue / 2)
                 val score = roundScore(distance)
                 scores.add(score)
@@ -165,6 +173,9 @@ class TimingBarGame private constructor(
         const val roundCount: Int = 10
         const val resultHold: Double = 0.6
         const val maxStep: Double = 1.0 / 30.0
+
+        /** 누른 때를 되짚는 폭의 상한(초). */
+        const val maxTapOffset: Double = 0.1
 
         /** 라운드 주기(초). 0.42 밑으로는 안 내려간다. */
         fun period(round: Int): Double = swiftMax(0.42, 1.10 - 0.075 * (round - 1).toDouble())

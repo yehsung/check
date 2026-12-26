@@ -194,21 +194,28 @@ fun GamesTugMatchView(tug: TugStore, refreshHz: Int, modifier: Modifier = Modifi
     Column(Modifier.fillMaxSize().padding(horizontal = AingDimens.sideMargin)) {
         TugScoreRow(shot, match?.opponentName ?: TugNoticeText.someone, Modifier.padding(top = 4.dp))
         TugTopBar(shot.position, Modifier.padding(top = 14.dp))
-        Box(
-            Modifier.padding(top = 14.dp).fillMaxWidth().height(330.dp).clip(RoundedCornerShape(20.dp))
-                .border(1.dp, colors.label.copy(alpha = 0.08f), RoundedCornerShape(20.dp)),
-        ) {
-            TugFieldView(shot, art, Modifier.fillMaxSize().testTag(TugTags.FIELD))
-            TugOverlay(tug, shot)
+        // 판의 제 높이는 330. 낮은 화면(360×640)에서는 아래 단추를 두고 남는 높이까지만 — [당기기] · [기권] · [로비로]가 화면 밖으로 밀리지 않게.
+        Column(Modifier.weight(1f).padding(bottom = if (finished) 0.dp else 12.dp)) {
+            Box(
+                Modifier.weight(1f, fill = false).padding(top = 14.dp).fillMaxWidth().height(330.dp).clip(RoundedCornerShape(20.dp))
+                    .border(1.dp, colors.label.copy(alpha = 0.08f), RoundedCornerShape(20.dp)),
+            ) {
+                TugFieldView(shot, art, Modifier.fillMaxSize().testTag(TugTags.FIELD))
+                TugOverlay(tug, shot)
+            }
+            if (!finished) {
+                TugBeatDotsRow(shot.beatGrades, Modifier.padding(top = 12.dp))
+                if (tug.connectionTrouble) {
+                    Text(TugNoticeText.connectionTrouble, style = TextStyle(fontSize = 13.sp), color = colors.label2, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
         }
         if (finished && match?.isPractice == false) {
-            Spacer(Modifier.weight(1f))
             Box(Modifier.padding(vertical = 12.dp)) {
                 GamesRematchBar(remember(tug) { tug.rematching() }, rematchBlocked, rubyBalance, onLobby = { tug.backToLobby() },
                     lobbyTitle = TugNoticeText.backToLobby, lobbyTag = TugTags.BACK_TO_LOBBY, showsNotice = true)
             }
         } else if (finished) {
-            Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AingButton(
                     TugNoticeText.backToLobby, { tug.backToLobby() }, Modifier.weight(1f).testTag(TugTags.BACK_TO_LOBBY),
@@ -222,11 +229,6 @@ fun GamesTugMatchView(tug: TugStore, refreshHz: Int, modifier: Modifier = Modifi
                 }
             }
         } else {
-            TugBeatDotsRow(shot.beatGrades, Modifier.padding(top = 12.dp))
-            if (tug.connectionTrouble) {
-                Text(TugNoticeText.connectionTrouble, style = TextStyle(fontSize = 13.sp), color = colors.label2, modifier = Modifier.padding(top = 6.dp))
-            }
-            Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
             TugPullPad(enabled = shot.screen == TugScreen.playing && !shot.waitingForResult) { tug.press() }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 TextButton(
@@ -416,7 +418,9 @@ private fun TugFieldView(shot: TugSnapshot, art: YutTugSprites, modifier: Modifi
         Text(TugNoticeText.center, style = labelStyle, modifier = Modifier.centerAt(layout.centerX, labelY))
         Text(TugNoticeText.opponentLine, style = labelStyle, modifier = Modifier.centerAt(layout.opponentLineX, labelY))
         if (shot.screen == TugScreen.playing || (shot.screen == TugScreen.countdown && !shot.isRoundBreak)) {
-            TugBeatCircle(shot.beatCloseness, shot.lastGrade, live = shot.screen == TugScreen.playing && !shot.waitingForResult, Modifier.centerAt(layout.centerX, h * 0.17f))
+            // 낮은 판에서도 원(지름 70까지)이 위로 잘리지 않게.
+            val beatY = max(h * 0.17f, with(density) { 37.dp.toPx() })
+            TugBeatCircle(shot.beatCloseness, shot.lastGrade, live = shot.screen == TugScreen.playing && !shot.waitingForResult, Modifier.centerAt(layout.centerX, beatY))
         }
         if (shot.screen == TugScreen.playing) {
             val edge = with(density) { 36.dp.toPx() }
@@ -514,12 +518,22 @@ private fun TugOverlay(tug: TugStore, shot: TugSnapshot) {
     }
 }
 
+/** 덮개 글 자리 — 판 가운데보다 68 위(밧줄과 아잉이를 덜 가리게). 낮은 판에서는 위로 잘리지 않는 데까지만 올린다. */
+private fun Modifier.liftedOnField(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        val center = (constraints.maxHeight - placeable.height) / 2f
+        val y = max(center - 68.dp.toPx(), min(center, 8.dp.toPx()))
+        placeable.place(((constraints.maxWidth - placeable.width) / 2f).roundToInt(), y.roundToInt())
+    }
+}
+
 /** 카운트다운 · 판 사이 쉼 — 쉼이면 '1 : 0' + '이번 판은 이겼어요' 위에 남은 초. 두 모드 모두 어두운 상자(밝은 하늘에서도 흰 글이 보이게). */
 @Composable
 private fun TugCountdown(shot: TugSnapshot) {
     val n = ceil(shot.countdown ?: 0.0).toInt()
     Column(
-        Modifier.padding(bottom = 136.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(22.dp)).padding(horizontal = 26.dp, vertical = 14.dp),
+        Modifier.liftedOnField().background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(22.dp)).padding(horizontal = 26.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (shot.isRoundBreak) {
@@ -546,7 +560,7 @@ private fun TugCountdown(shot: TugSnapshot) {
 @Composable
 private fun TugBanner(title: String, sub: String?) {
     Column(
-        Modifier.padding(bottom = 136.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(16.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
+        Modifier.liftedOnField().background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(16.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(title, style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = Color.White)

@@ -87,6 +87,42 @@ class WidgetSnapshotWriterTest {
         assertEquals(1, rig.file.writes)
     }
 
+    // 〔판 23〕 앱을 연 지 30초 안에 근무를 시작하고 홈으로 나가면, 미룬 새로고침이 앱과 함께 얼어 위젯이 '근무 안 함'에 머문다.
+    @Test
+    fun startingOrEndingWorkReloadsAtOnceEvenInsideTheThrottleWindow() = runTest {
+        val rig = Rig(this)
+        val off = WidgetSnapshot.Me(false, null, 0, 0, 40, WidgetSnapshot.WorkState.off)
+        rig.writer.update { it.copy(me = off) }
+        advanceTimeBy(3_000)
+        rig.writer.update { it.copy(me = me(1)) }
+        assertEquals(2, rig.reloads, "시작은 바로")
+        assertFalse(rig.writer.hasTrailingReload)
+        advanceTimeBy(3_000)
+        rig.writer.update { it.copy(me = me(4)) }
+        assertEquals(2, rig.reloads, "누적만 바뀐 것은 미룬다")
+        assertTrue(rig.writer.hasTrailingReload)
+        rig.writer.update { it.copy(me = off.copy(todaySeconds = 4)) }
+        assertEquals(3, rig.reloads, "종료도 바로")
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(3, rig.reloads, "미뤄 둔 것은 거둔다 — 두 번 그리지 않는다")
+    }
+
+    @Test
+    fun goingToBackgroundPushesThePendingReloadAndNothingElse() = runTest {
+        val rig = Rig(this)
+        rig.writer.update { it.copy(me = me(1)) }
+        rig.writer.flushPendingReload()
+        assertEquals(1, rig.reloads, "미룬 것이 없으면 그대로")
+        advanceTimeBy(5_000)
+        rig.writer.update { it.copy(me = me(6)) }
+        rig.writer.flushPendingReload()
+        assertEquals(2, rig.reloads)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(2, rig.reloads)
+    }
+
     @Test
     fun clearRemovesFileReloadsImmediatelyAndCancelsTrailing() = runTest {
         val rig = Rig(this)

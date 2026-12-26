@@ -115,7 +115,7 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.clas
             /** 착지(착지 직전 세로 속도 cm/s) — 먼지 · 젤리 그림. */
             data class Landing(val centimetersPerSecond: Int) : Kind
 
-            /** 머리 닿음("앗!"). */
+            /** 머리 닿음("머리가 닿았어요") · 빠짐. */
             data object Crash : Kind
 
             /** 1:1 다시 출발(순간이동 — 보간하지 않는다). */
@@ -238,6 +238,11 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.clas
         private set
     var crashCount: Int = 0
         private set
+    /** 1:1: 같은 곳에서 잇달아 넘어진 수(처음 = 0) · 마지막으로 넘어질 때까지 간 가장 먼 x. */
+    var crashStreak: Int = 0
+        private set
+    var crashMaxX: Long = 0L
+        private set
     private val recent: MutableList<Event> = mutableListOf()
     /** 최근 사건(최대 [eventKeep] 개). 지난 것은 [events] 로 꺼낸다. */
     val recentEvents: List<Event> get() = recent.toList()
@@ -246,6 +251,9 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.clas
         private set
     /** 직전 걸음의 그리기 한 장(보간 시작점). 순간이동(다시 출발) 걸음 뒤에는 지금 장과 같다. */
     var previousPose: Pose = Pose(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, HillFixed.one)
+        private set
+    /** 머리가 닿아 끝난 순간의 그리기 한 장(그 밖엔 없다). **그림만 읽는다** — 물리 · 거리 · 판정 · 견줌 지문에 안 들어간다. */
+    var headTouchPose: Pose? = null
         private set
     /** 걸음 누적기(1/120,000초 단위, 0…999 — 다음 걸음까지 모인 몫). */
     var accumulator: Int = 0
@@ -286,10 +294,13 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.clas
         respawnTicksLeft = from.respawnTicksLeft
         respawnX = from.respawnX
         crashCount = from.crashCount
+        crashStreak = from.crashStreak
+        crashMaxX = from.crashMaxX
         recent.clear()
         recent.addAll(from.recent)
         eventCount = from.eventCount
         previousPose = from.previousPose
+        headTouchPose = from.headTouchPose
         accumulator = from.accumulator
     }
 
@@ -528,9 +539,14 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.clas
                     end(EndReason.goal, goalHoldTicks)
                 } else if (carState.crashed || fell) {
                     crashCount += 1
+                    // 같은 곳에서 또 넘어졌나 — 앞 넘어짐 뒤로 10 m 를 못 나아갔으면 한 번 더, 나아갔으면 처음부터.
+                    crashStreak = if (crashCount > 1 && carState.maxX - crashMaxX < duelProgress) crashStreak + 1 else 0
+                    crashMaxX = carState.maxX
                     if (fell && stuntCourse != null && s != null) {
                         respawnX = stuntCourse.respawnX(s, carState)
                         s.pitFall = false
+                    } else if (stuntCourse != null && s != null) {
+                        respawnX = stuntCourse.crashRespawnX(s, carState, minOf(crashStreak, duelSetbackSteps) * duelSetback)
                     } else {
                         respawnX = carState.cx
                     }
@@ -543,6 +559,7 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.clas
             }
         }
         settle()
+        if (endReason == EndReason.crashed) headTouchPose = pose // 카메라까지 이 걸음으로 옮긴 뒤에 적는다
         val nextStage = Stage.forDistance(distance)
         if (nextStage != stage) {
             stage = nextStage
@@ -585,8 +602,6 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.clas
         val preVy = carState.cvy
         val wasAirborne = carState.airborne
         s.preA = carState.a
-        s.preVx = carState.cvx
-        s.preVy = carState.cvy
         carState.step(gas, brake, terrain, burnsFuel = live, tracksDistance = live,
             tiltAccel = HillStunt.AIR_TILT_ACCEL, tiltMax = HillStunt.AIR_TILT_MAX)
         rearSpin = (rearSpin - HillFixed.fmul(carState.rear.psi, wheelSpinPerMeter)) and HillFixed.turnMask
@@ -597,7 +612,6 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.clas
             wobV += HillFixed.fmul(wobbleKick, impact)
             val centimeters = ((impact * 12_000L) shr 24).toInt()
             s.landed = true
-            s.landAirTicks = s.airTicks
             if (centimeters >= landingEventMinCentimetersPerSecond) emit(Event.Kind.Landing(centimeters))
         }
         s.airTicks = if (carState.airborne) s.airTicks + 1 else 0
@@ -663,6 +677,7 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.clas
         wobV = 0L
         stuntMut?.let {
             it.airTicks = 0
+            it.airRot = 0L // 넘어지기 전에 공중에서 돈 각 — 남기면 다시 선 차가 땅에 닿을 때 한 바퀴로 센다
             it.crashCause = null
         }
         emit(Event.Kind.Respawn)
@@ -701,8 +716,9 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.clas
             emptyTicks == other.emptyTicks && stillTicks == other.stillTicks && wob == other.wob && wobV == other.wobV &&
             camX == other.camX && camY == other.camY && zoom == other.zoom && rearSpin == other.rearSpin &&
             frontSpin == other.frontSpin && stage == other.stage && respawnTicksLeft == other.respawnTicksLeft &&
-            respawnX == other.respawnX && crashCount == other.crashCount && recent == other.recent &&
-            eventCount == other.eventCount && previousPose == other.previousPose && accumulator == other.accumulator
+            respawnX == other.respawnX && crashCount == other.crashCount && crashStreak == other.crashStreak &&
+            crashMaxX == other.crashMaxX && recent == other.recent &&
+            eventCount == other.eventCount && previousPose == other.previousPose && headTouchPose == other.headTouchPose && accumulator == other.accumulator
     }
 
     override fun hashCode(): Int = (seed.hashCode() * 31 + tick) * 31 + eventCount
@@ -765,6 +781,10 @@ class HillGame(seed: ULong, mode: Mode = Mode.Solo, course: Course = Course.clas
         /** 1:1 넘어짐 멈춤 3초 · 다시 출발은 넘어진 x 에서 4 m 뒤. */
         const val duelRespawnTicks: Int = 360
         const val duelRespawnBack: Long = 67_108_864L
+        /** 같은 곳(앞 넘어짐 뒤 10 m 안)에서 또 넘어질 때마다 8 m 씩 더 뒤 — 많아야 세 번 몫(24 m). 10 m 넘게 나아가면 처음 거리로. */
+        const val duelProgress: Long = 167_772_160L
+        const val duelSetback: Long = 134_217_728L
+        const val duelSetbackSteps: Int = 3
 
         /** 코스 단계 경계(m): 0 평지 · 200 언덕 · 1,000 가파른 언덕. */
         val stageStartMeters: List<Int> = listOf(0, 200, 1_000)
@@ -815,9 +835,13 @@ object HillCourse {
     /** 새 앱이 쓰는 코스(12-18 묘기 코스 · #d_PZX2vbgQZGea). 옛 앱 · 골든은 classic. */
     val current: HillGame.Course = HillGame.Course.stunt
 
-    /** 1:1 판 번호(서버 `hill_duel_terrain_version()` · `hill_duel_physics_version()` 과 같아야 판이 선다). 고전 1 · 1, 묘기 2 · 2. */
+    /**
+     * 1:1 판 번호(서버 `hill_duel_terrain_version()` · `hill_duel_physics_version()` 과 같아야 판이 선다). 고전 1 · 1, 묘기 2 · 4
+     * (물리 3 = 12-24 넘어진 뒤 다시 서는 자리 · 4 = 12-25 머리가 땅에 닿을 때만 넘어짐 #d_SirxW9zVBNVU — 넘어지는 때가 다르면 한 판이 아니라
+     * 서버가 4 가 되면 옛 앱의 신청 · 수락이 막힌다).
+     */
     val terrainVersion: Int get() = if (current == HillGame.Course.stunt) 2 else 1
-    val physicsVersion: Int get() = if (current == HillGame.Course.stunt) 2 else 1
+    val physicsVersion: Int get() = if (current == HillGame.Course.stunt) 4 else 1
     const val timeZoneIdentifier: String = "Asia/Seoul"
     private const val seoulOffsetSeconds: Long = 9L * 3_600L
 

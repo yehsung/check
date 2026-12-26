@@ -133,6 +133,43 @@ class HillStuntSceneDesktopTest {
         }
     }
 
+    /** 머리가 닿아 끝나면 화면은 닿은 순간에 멈추고 앞의 팝은 비킨다 — 엔진은 그대로 구른다. 새 판 · 커피로 끝난 판에는 멈춘 자세가 없다. */
+    @Test
+    fun frameHoldsWhereTheHeadTouched() {
+        for (day in 1..12) {
+            val g = HillGame((20_261_200 + day).toULong(), HillGame.Mode.Solo, HillGame.Course.stunt)
+            g.action()
+            g.setControls(gas = true, brake = false)
+            while (g.phase == HillGame.Phase.Running) {
+                assertTrue(g.headTouchPose == null && HillCoffeePop(1, g.tick).isVisible(g))
+                g.step()
+            }
+            assertEquals(HillGame.EndReason.crashed, g.endReason)
+            assertEquals(g.pose, g.headTouchPose, "12월 ${day}일")
+            assertTrue(!HillCoffeePop(1, g.tick).isVisible(g), "끝 글이 팝에 가린다")
+            val held = HillFrame(g)
+            val (x, y) = held.world(-0.25f, 0.80f)
+            val gap = y - (g.terrain.ground((x.toDouble() * HillFrame.Q).toLong()) / HillFrame.Q).toFloat()
+            assertTrue(gap > 0f && gap < 0.75f, "12월 ${day}일: 머리 가운데가 땅에서 $gap m")
+            val end = g.pose
+            while (g.phase != HillGame.Phase.Result) {
+                g.step()
+                val f = HillFrame(g)
+                assertTrue(
+                    f.cx == held.cx && f.cy == held.cy && f.angle == held.angle && f.camX == held.camX && f.camY == held.camY && f.ppm == held.ppm,
+                    "끝난 뒤 차가 땅으로 가라앉는다",
+                )
+            }
+            assertTrue(g.pose != end, "엔진은 그대로 구른다")
+            g.action()
+            assertTrue(g.headTouchPose == null, "새 판이 앞 판 자세로 그려진다")
+        }
+        val idle = HillGame(20_261_225uL, HillGame.Mode.Solo, HillGame.Course.stunt)
+        idle.action()
+        while (idle.phase != HillGame.Phase.Result) idle.step()
+        assertTrue(idle.endReason == HillGame.EndReason.outOfCoffee && idle.headTouchPose == null)
+    }
+
     companion object {
         const val W = 390
         const val H = 844

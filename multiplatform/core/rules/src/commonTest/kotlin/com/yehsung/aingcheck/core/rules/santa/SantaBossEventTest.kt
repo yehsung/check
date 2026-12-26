@@ -147,7 +147,21 @@ class SantaBossEventTest {
         assertFalse(CharacterCatalog.isSantaBossReward("aing_reindeer"))
         assertEquals("산타 보스전", CharacterCatalog.missionRewardLockedCaption("aing_santa"))
         assertTrue(SantaBossCopy.lockedHint in CharacterCatalog.missionRewardLockedHints)
-        assertEquals(GameSwitchKeys.santaBoss, GameSwitchKeys.all.last(), "서버 game_switch_keys() 21번째")
+        assertEquals(GameSwitchKeys.santaBoss, GameSwitchKeys.all[20], "서버 game_switch_keys() 21번째")
+    }
+
+    /**
+     * 행사가 끝나면(2027-01-07 00:00 KST) 잠긴 산타 칸이 '잡으면 받아요'라고 하지 않는다 — 이제 얻는 길이 없다(두 폰 같은 글 · 같은 순간).
+     * 빨강 만들기: `CharacterCatalog.missionRewardLockedHint` 의 산타 줄을 `SantaBossCopy.lockedHint` 로 되돌린다.
+     */
+    @Test
+    fun lockedSantaStopsPromisingWhenTheEventIsOver() {
+        assertEquals(1_799_247_600.0, SantaBoss.endsAt.timeIntervalSince1970)
+        assertEquals(SantaBossWire.date("2027-01-07T00:00:00+09:00"), SantaBoss.endsAt)
+        val last = SantaBoss.endsAt.addingTimeInterval(-1.0)
+        assertEquals("산타 보스를 잡으면 받아요", CharacterCatalog.missionRewardLockedHint("aing_santa", last), "1월 6일 밤까지는 지금 글")
+        assertEquals("2026 크리스마스 이벤트 보상이에요", CharacterCatalog.missionRewardLockedHint("aing_santa", SantaBoss.endsAt), "1월 7일 00:00 부터")
+        assertTrue(SantaBossCopy.lockedHintAfter in CharacterCatalog.missionRewardLockedHints)
     }
 
     @Test

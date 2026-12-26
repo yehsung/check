@@ -5,6 +5,8 @@ package com.yehsung.aingcheck.core.stores.messages
 
 import com.yehsung.aingcheck.core.rules.text.ChatUnsendText
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
+import com.yehsung.aingcheck.core.wire.messages.withPhoto
+import com.yehsung.aingcheck.core.wire.models.MessagePhotoAttachment
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import kotlinx.coroutines.CompletableDeferred
@@ -88,6 +90,26 @@ class MessageUnsendStoreTest {
         assertFalse(r.store.canUnsend(r.entry("m-new")), "자리표엔 다시 [지우기]가 없다")
         assertEquals("말 m-old", r.entry("m-old").body, "다른 글은 그대로")
         assertTrue(r.store.unsendingIDs.isEmpty())
+        r.gate.complete(Unit)
+        advanceUntilIdle()
+        r.h.assertClean()
+    }
+
+    // 없으면: 내가 지운 사진이 내 화면에 그대로 남고, 지운 글인데 [지우기]도 다시 선다.
+    @Test
+    fun deletingAPhotoTakesThePictureAwayToo(): Unit = runTest {
+        val r = rig(unsend = { Reply.Json("""{"status":"ok","message_id":"m-new","changed":true,"body":"지운 글이에요"}""") })
+        r.holdHistory = true
+        r.store.absorbPhotoMeta(listOf(r.entry("m-new").wire.withPhoto(MessagePhotoAttachment("a/b.jpg", 800, 600), "바다")), peer)
+        fun shown() = r.store.conversationMessages(peer).single { it.id == "m-new" }
+        assertEquals(800L, shown().wire.photo?.width, "준비: 사진이 보이지 않는다")
+        assertTrue(r.store.canUnsend(shown()))
+        r.store.unsend(peer, "m-new")
+        advanceUntilIdle()
+        assertNull(shown().wire.photo, "지운 사진이 남았다")
+        assertEquals(ChatUnsendText.placeholder, shown().body)
+        assertFalse(r.store.canUnsend(shown()), "자리표엔 다시 [지우기]가 없다")
+        assertNull(r.store.photoMeta[peer]?.get("m-new"), "지운 사진을 표에 들고 있다")
         r.gate.complete(Unit)
         advanceUntilIdle()
         r.h.assertClean()

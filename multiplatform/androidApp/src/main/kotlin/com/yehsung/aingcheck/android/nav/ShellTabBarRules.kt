@@ -7,6 +7,8 @@
 // 탭 막대가 보였다('판 중에 앱을 나가면 져요' 바로 아래). 이제 NavDestination.hasRoute 로 이 표를 직접 맞춘다.
 package com.yehsung.aingcheck.android.nav
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
+import com.yehsung.aingcheck.core.foundation.ship.shipsSoloTank
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import com.yehsung.aingcheck.core.stores.rankings.TabBarPolicy
@@ -38,7 +40,7 @@ object ShellTabBarRules {
     /** 표 한 줄: 목적지 · iOS 화면(없으면 Android 만의 줄) · 판 상태에 따른 숨김. */
     class Row(val route: KClass<*>, val screen: TabBarPolicy.Screen?, val hides: (Play) -> Boolean)
 
-    val rows: List<Row> = listOf(
+    val rows: List<Row> = listOfNotNull(
         Row(Dest.Conversation::class, TabBarPolicy.Screen.conversation) { true },
         // 〔판 10 · WP-03〕 그룹 대화방 — 1:1 대화와 같은 화면 꼴(아래 입력칸이 탭 막대 자리를 쓴다). iOS 표에 따로 없는 Android 줄이라 화면 칸은 비운다.
         Row(Dest.TeamChat::class, null) { true },
@@ -56,9 +58,9 @@ object ShellTabBarRules {
         Row(Dest.HillDuel::class, TabBarPolicy.Screen.miniGamePlay) { it.hillDuelMatch },
         // 아잉 박치기 축구 연습 판(아이폰 GamesSoccerPracticeScreen `.hidesTabBar(for: .miniGamePlay)`) — 판이 프레임 시계로 흐른다.
         // 화면이 알린다(BumpSoccerRoute → onTabBarHidden: 판이 있으면 참 · 로비는 거짓).
-        Row(Dest.BumpSoccer::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides },
+        if (shipsBumpSoccer()) Row(Dest.BumpSoccer::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides } else null,
         // 아잉 탱크 판(시작 카드 · 결과 카드는 보인다) — 판이 프레임 시계로 흐른다. 화면이 알린다(TankRoute → onTabBarHidden: 판이 돌면 참).
-        Row(Dest.Tank::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides },
+        if (shipsSoloTank()) Row(Dest.Tank::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides } else null,
         // 아잉 탱크 1:1 판 · 결과(아이폰 `.hidesTabBar(for: .miniGamePlay)`) — 화면이 알린다(TankDuelRoute → onTabBarHidden: 판이 있으면 참 · 로비는 거짓).
         Row(Dest.TankDuel::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides },
         // 〔판 20〕 아래 다섯이 표에 없어 판 도중에도 아래 탭이 남았다 — [당기기]를 빠르게 누르다 손이 내려가면 다른 탭으로 나가졌다.

@@ -30,12 +30,14 @@ import kotlin.math.roundToLong
  * 규칙: 직전 틱에서 [minimumIntervalNanos] 가 지난 **첫 vsync** 가 다음 틱이다(Swift TimelineView 의 `minimumInterval` 과 같은 뜻 —
  * 스케줄이 "직전 날짜 + 간격" 을 다음 vsync 로 올림한다). 첫 vsync 는 언제나 틱이다(기준을 잡는다).
  */
-class MiniGameFramePacer(val refreshHz: Int) {
-    /** core 표가 고른 목표 fps. */
-    val targetFPS: Int = MiniGameFrameRate.targetFPS(refreshHz)
+class MiniGameFramePacer(
+    val refreshHz: Int,
+    /** 목표 fps. 기본은 core 표(60 가까이), 순간에 맞춰 누르는 두 게임은 폰에서 `MiniGameFrameRate.quickFPS`(120까지). */
+    val targetFPS: Int = MiniGameFrameRate.targetFPS(refreshHz),
+) {
 
     /** 틱 사이 최소 간격(나노초) — core `MiniGameFrameRate.minimumInterval` 를 나노초로(반올림). */
-    val minimumIntervalNanos: Long = (MiniGameFrameRate.minimumInterval(refreshHz) * NANOS_PER_SECOND).roundToLong()
+    val minimumIntervalNanos: Long = (MiniGameFrameRate.minimumInterval(refreshHz, targetFPS) * NANOS_PER_SECOND).roundToLong()
 
     /** 틱 하나가 차지하는 vsync 수(k). 저더 없는 길이면 정수, 폴백(나눠떨어지지 않음 — 저더 감수)이면 null. */
     val vsyncsPerTick: Int? =
@@ -74,11 +76,11 @@ class MiniGameFramePacer(val refreshHz: Int) {
  * [onTick] 을 부른다. 주사율이 바뀌면(창이 다른 화면으로 · 디스플레이 설정) 루프가 새 간격으로 다시 선다.
  */
 @Composable
-fun MiniGameFrameLoop(running: Boolean, refreshHz: Int, onTick: (frameNanos: Long) -> Unit) {
+fun MiniGameFrameLoop(running: Boolean, refreshHz: Int, targetFPS: Int = MiniGameFrameRate.targetFPS(refreshHz), onTick: (frameNanos: Long) -> Unit) {
     val tick by rememberUpdatedState(onTick)
-    LaunchedEffect(running, refreshHz) {
+    LaunchedEffect(running, refreshHz, targetFPS) {
         if (!running) return@LaunchedEffect
-        val pacer = MiniGameFramePacer(refreshHz)
+        val pacer = MiniGameFramePacer(refreshHz, targetFPS)
         while (isActive) {
             withFrameNanos { nanos -> if (pacer.shouldTick(nanos)) tick(nanos) }
         }

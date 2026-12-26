@@ -156,10 +156,11 @@ fun GamesRummyLobbyView(
             // ★ 탭이 **위**다. 큐브 로비는 받은 초대 · 공개 방 · 새 탁자가 더 있어서 절 아래에 두면 [순위]가 첫 화면에서 안 보인다(iOS 실화면).
             // 〔새 디자인 4단계 · 로비 틀 B11f〕 게임 그림 띠(옛 '전적 · 내 루비' 두 칸 — 같은 두 값을 그림 위 딱지로).
             val mine = rummy.lobby?.me
-            val recordText = RummyPhoneText.record(mine?.games, mine?.wins)
+            // 가벼운 로비만 받은 동안은 전적을 모른다 — 0판이라고 말하지 않는다.
+            val recordText = mine?.games?.let { RummyPhoneText.record(it, mine.wins) }
             GamesLobbyHero(
-                "rummy", record = mine?.let { recordText }, ruby = balance,
-                modifier = Modifier.padding(top = AingDimens.rowSpacing), recordAccessibility = "${RummyPhoneText.recordTitle} $recordText",
+                "rummy", record = recordText, ruby = balance,
+                modifier = Modifier.padding(top = AingDimens.rowSpacing), recordAccessibility = recordText?.let { "${RummyPhoneText.recordTitle} $it" },
             )
             val storeNotice = GamesRummyLobbyPlan.storeNotice(rummy.notice, warnings)
             if (storeNotice != null) {
@@ -342,7 +343,7 @@ private fun NewTableCard(rummy: RummyStore, joinIsEmpty: Boolean, entry: GamesRu
         }
     }
     // 아직 모르거나 못 받았는데 "없어요" 쪽으로 말하지 않는다.
-    if (joinIsEmpty && rummy.lobby != null && !rummy.lobbyLoadFailed) {
+    if (joinIsEmpty && rummy.lobby?.publicRooms != null && !rummy.lobbyLoadFailed) {
         Text(
             RummyPhoneText.joinEmpty, style = rowSubtitleStyle(), color = colors.label2,
             modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(top = AingDimens.space2),
@@ -500,7 +501,7 @@ internal fun GamesRummyPeopleSection(rummy: RummyStore, room: RummyRoom?, amHost
             InsetGroup(Modifier.padding(top = AingDimens.space2)) {
                 GroupRow(dividerInset = null) {
                     when {
-                        lobby != null -> Text(RummyPhoneText.emptyUsers, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+                        lobby?.users != null -> Text(RummyPhoneText.emptyUsers, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
                         // 영영 도는 표시로 숨기지 않는다.
                         rummy.lobbyLoadFailed -> LoadFailureRow(RummyLobbyPhoneText.usersLoadFailed, Modifier.weight(1f)) { rummy.reloadLobby() }
                         else -> LoadingRow(RummyPhoneText.loadingUsers)

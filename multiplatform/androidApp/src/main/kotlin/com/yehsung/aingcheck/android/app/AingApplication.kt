@@ -54,6 +54,11 @@ class AingApplication : Application() {
             NotificationChannels.followGroupGate(phone.context.serverGate.stateFlow.map { it.groupsOpen }) { NotificationChannels.ensureGroup(this@AingApplication) }
         }
         // 〔판 14 · B44〕 망 지켜보기 — 끊기면 모든 화면 위 한 줄, 돌아오면 실시간 · 지금 탭을 바로 다시.
+        // 끊겨서 못 받은 대화 사진도 그때 화면에 보이는 것만 한 번 더 받는다(앞으로 올 때는 두 스토어의 appDidBecomeActive 가 한다).
+        phone.connectivity.addReturnListener {
+            phone.messages.retryInterruptedPhotos()
+            phone.teamChat.retryInterruptedPhotos()
+        }
         AndroidNetworkMonitor(this, phone.connectivity::networkDidChange).start()
         // 〔판 16 · 12-18 4번〕 읽은 대화 · 지난 근무 확인 알림을 저절로 지운다.
         com.yehsung.aingcheck.android.push.NotificationSweeper(this, phone, c.lifecycle, c.mainScope).start()

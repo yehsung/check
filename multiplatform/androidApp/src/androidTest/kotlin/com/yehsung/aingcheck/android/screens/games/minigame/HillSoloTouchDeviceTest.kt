@@ -19,6 +19,9 @@ import com.yehsung.aingcheck.android.screens.games.SystemTouchKit
 import com.yehsung.aingcheck.android.screens.messages.StubCall
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillStunt
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillStuntPiece
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillStuntText
 import com.yehsung.aingcheck.core.stores.games.GamesPlayController
 import com.yehsung.aingcheck.ui.games.minigame.MiniGameScreenTags
 import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedalTags
@@ -27,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class HillSoloTouchDeviceTest {
@@ -188,6 +192,135 @@ class HillSoloTouchDeviceTest {
         assertTrue("다시 판의 판 번호가 안 올랐다", l2.roundSerial > serial1)
         assertTrue("다시 판에서 차가 안 간다", l2.cx > l2.originX)
         assertTrue("다 뗐는데 엔진에 가속이 남았다", kit.waitFor(1_000) { !look().gas })
+    }
+
+    /** 화면 모드(영상): `-e dark true` 면 어두운 모드. */
+    private val dark get() = InstrumentationRegistry.getArguments().getString("dark") == "true"
+
+    /** 이 판에서 바퀴가 닿은 채(고리 밖) 45° 넘게 기운 자리(m · 도)와, 그 뒤 바퀴로 다시 서서 5 m 를 더 갔을 때의 기운 각. */
+    private var tilt: Pair<Int, Int>? = null
+    private var stood: Int? = null
+
+    /** [ms] 동안 20 ms 마다 차를 보며 기울었다 다시 섰는지 적는다. */
+    private fun watch(ms: Long) {
+        val until = SystemClock.uptimeMillis() + ms
+        do {
+            kit.onMain {
+                val g = controller().hill
+                val car = g.car
+                val deg = ((((car.a * 360) shr 24) % 360 + 540) % 360 - 180).toInt()
+                val m = g.distanceMeters.toInt()
+                if (g.phase == HillGame.Phase.Running && g.stunt?.loop == null && !car.airborne && car.contacts > 0) {
+                    val t = tilt
+                    if (abs(deg) > 45) {
+                        tilt = m to deg
+                    } else if (t != null && abs(deg) < 30 && m >= t.first + 5) {
+                        stood = t.second
+                        tilt = null
+                    }
+                }
+            }
+            Thread.sleep(20)
+        } while (SystemClock.uptimeMillis() < until)
+    }
+
+    /**
+     * 〔12-25 · 대표 #d_SirxW9zVBNVU〕 머리가 땅에 닿을 때만 끝난다 — 사람처럼 여러 판(최대 8), 가속을 톡톡 끊어 밟아 다섯을 다 볼 때까지 둔다.
+     * ① 첫 골짜기를 넘어 내린 뒤 이어 달림 ② 공중 브레이크의 누름 · 뗌 ③ 바퀴가 닿은 채 45° 넘게 기울었다가 다시 서서 5 m 더 감
+     * ④ 가속을 쥐고 있다 머리가 닿아 끝남('머리가 닿았어요') ⑤ 마지막 판: 가속 1초 뒤 손을 놓고 30초 — 커피가 떨어져 끝남('커피가 떨어졌어요').
+     * '가속 0.4초 · 뗌 1.5초' 는 엔진에 늦음을 흔들어 넣어 고른 손이다(③이 두세 판에 한 번쯤 나온다 · head-1225/tilt.js).
+     */
+    @Test
+    fun onlyTheHeadOrTheCoffeeEndsTheRun() {
+        val a = AssembledStubApp(instrumentation.targetContext.filesDir, duelsEnabled = false, extra = ::routes)
+        app = a
+        scenario = ShellTouchLauncher.launch(a, dark = dark) { activity = it }
+        ShellTouchLauncher.signInByTouch(kit)
+        a.requests.trySend(RouteRequest(AingRoute.MiniGame(AingMiniGame.HILL), accept = false))
+        kit.waitTag(HillPedalTags.GAS)
+        kit.waitTag(MiniGameScreenTags.CANVAS)
+        val hub = a.phone.games.miniGames
+        assertTrue("판 토큰을 못 받았다", kit.waitFor(20_000) { kit.onMain { hub.roundToken != null } })
+        Thread.sleep(1_500)
+        controller = { requireNotNull(hub.controller) }
+        val gas = kit.center(HillPedalTags.GAS)
+        val brake = kit.center(HillPedalTags.BRAKE)
+        val canvas = kit.center(MiniGameScreenTags.CANVAS)
+        fun running() = look().phase == HillGame.Phase.Running
+        fun bubble() = kit.onMain { HillStuntText.endBubble(controller().hill) }
+        fun again() {
+            Thread.sleep(1_500)
+            kit.tap(canvas)
+            assertTrue("[다시]가 안 됐다", kit.waitFor(3_000) { look().phase == HillGame.Phase.Ready })
+        }
+        val landing = kit.onMain {
+            val kicker = controller().hill.terrain.stunt!!.zones.first { it.piece == HillStuntPiece.kicker }
+            HillStunt.floorDivInt(kicker.landN - HillStunt.X0N, 2)
+        }
+
+        var crossed = false
+        var airBraked = false
+        var head: String? = null
+        var round = 0
+        while (round < 8 && !(crossed && airBraked && stood != null && head != null)) {
+            if (round > 0) again()
+            round += 1
+            tilt = null
+            kit.tap(canvas)
+            assertTrue("출발하지 않았다", kit.waitFor(3_000) { running() })
+            var taps = 0
+            while (running() && taps < 45 && !(crossed && airBraked && stood != null)) {
+                taps += 1
+                kit.fingers.press(GAS, gas)
+                watch(400)
+                kit.fingers.lift(GAS)
+                if (!airBraked && kit.waitFor(600) { kit.onMain { controller().hill.car.airborne } }) {
+                    kit.fingers.press(BRAKE, brake)
+                    val held = kit.waitFor(400) { kit.onMain { controller().hill.let { it.brakeHeld && it.car.airborne } } }
+                    watch(250)
+                    kit.fingers.lift(BRAKE)
+                    airBraked = held && kit.waitFor(400) { !look().brake }
+                }
+                watch(1_500)
+                val l = look()
+                if (!crossed && l.phase == HillGame.Phase.Running && l.meters >= landing + 3) {
+                    crossed = true
+                    kit.shot("6-crossed")
+                }
+            }
+            kit.report("round-$round", "끊어 밟기 $taps 번 · ${look().meters} m · 골짜기(받이 $landing m) $crossed · 공중 브레이크 $airBraked · 다시 선 각 $stood")
+            if (running()) kit.fingers.press(GAS, gas)
+            assertTrue("가속을 쥐고 120초 동안 안 끝났다", kit.waitFor(120_000) { !running() })
+            val said = bubble()
+            kit.shot("7-end-$round")
+            val end = look()
+            kit.fingers.liftAll()
+            kit.report("end-$round", "끝 ${end.endReason} · ${end.meters} m · 글 '$said'")
+            if (end.endReason == "crashed") {
+                assertTrue("머리가 안 닿았는데 넘어져 끝났다", kit.onMain { controller().hill.car.crashed })
+                head = said ?: head
+            }
+            assertTrue("결과가 안 섰다", kit.waitFor(5_000) { look().phase == HillGame.Phase.Result })
+        }
+        assertTrue("첫 골짜기를 넘어 달리는 것을 못 봤다", crossed)
+        assertTrue("공중에서 브레이크를 쥐었다 떼는 것을 못 봤다", airBraked)
+        assertTrue("45° 넘게 기울었다가 다시 서서 달리는 것을 못 봤다", stood != null)
+        assertEquals("머리 닿음과 그 글을 못 봤다", "머리가 닿았어요", head)
+
+        // ⑤ 가속 1초 → 손을 놓는다. 커피 30초가 다 떨어진 뒤에야 끝나고 간 거리가 남는다.
+        again()
+        kit.fingers.press(GAS, gas)
+        Thread.sleep(1_000)
+        kit.fingers.lift(GAS)
+        assertTrue("가속을 밟았는데 출발하지 않았다", running())
+        assertTrue("손을 놓고 60초 동안 안 끝났다", kit.waitFor(60_000) { !running() })
+        val coffee = bubble()
+        kit.shot("8-coffee")
+        val l = look()
+        kit.report("coffee", "손 놓고 → ${l.endReason} · 걸음 ${l.tick} · ${l.meters} m · 글 '$coffee'")
+        assertEquals("커피가 떨어져 끝나야 한다", "outOfCoffee", l.endReason)
+        assertEquals("커피가 떨어졌어요", coffee)
+        assertTrue("커피가 남았는데 끝났거나 간 거리가 안 남았다(걸음 ${l.tick} · ${l.meters} m)", l.tick >= 3_600 && l.meters > 0)
     }
 
     private companion object {

@@ -47,6 +47,13 @@ class PhoneConnectivity(
     /** 끊겼다가 돌아온 순간(앱 모델이 실시간 · 지금 탭을 바로 다시 붙인다). */
     var onReturn: (() -> Unit)? = null
 
+    /** 돌아온 순간 함께 할 일([onReturn] 은 앱 모델 한 자리다). */
+    private val returnListeners = mutableListOf<() -> Unit>()
+
+    fun addReturnListener(listener: () -> Unit) {
+        returnListeners += listener
+    }
+
     private var graceJob: Job? = null
 
     fun networkDidChange(online: Boolean) {
@@ -57,7 +64,10 @@ class PhoneConnectivity(
             graceJob?.cancel()
             graceJob = null
             showsOfflineLine = false
-            if (was == false) onReturn?.invoke()
+            if (was == false) {
+                onReturn?.invoke()
+                returnListeners.forEach { it() }
+            }
         } else {
             graceJob?.cancel()
             graceJob = scope.launch {

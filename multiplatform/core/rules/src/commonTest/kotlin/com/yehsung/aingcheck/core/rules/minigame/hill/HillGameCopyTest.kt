@@ -21,7 +21,7 @@ class HillGameCopyTest {
         val car = g.car
         return listOf(
             g.fingerprintFields, g.seed, g.mode, g.terrain, g.phase, g.accumulator, g.gasHeld, g.brakeHeld, g.endReason, g.stage,
-            g.respawnX, g.crashCount, listOf(car.tick, car.contacts, car.airborne, car.crashed, car.originX),
+            g.respawnX, g.crashCount, g.crashStreak, g.crashMaxX, listOf(car.tick, car.contacts, car.airborne, car.crashed, car.originX),
             poseFields(g.previousPose), poseFields(g.pose), g.recentEvents, g.eventCount,
         )
     }

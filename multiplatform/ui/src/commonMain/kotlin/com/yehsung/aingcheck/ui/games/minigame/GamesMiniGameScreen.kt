@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameCanvas
+import com.yehsung.aingcheck.core.rules.minigame.MiniGameFrameRate
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.rules.minigame.MiniGamePoint
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameSize
@@ -94,6 +96,7 @@ import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
 import com.yehsung.aingcheck.core.stores.games.MobileLoadKnowledge
 import com.yehsung.aingcheck.ui.games.minigame.hill.HillCanvas
 import com.yehsung.aingcheck.ui.games.minigame.hill.HillDrawing
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedalLayout
 import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedals
 import com.yehsung.aingcheck.ui.games.minigame.kit.ChampionRow
 import com.yehsung.aingcheck.ui.games.minigame.kit.GamesBoardScopePicker
@@ -168,6 +171,8 @@ fun GamesMiniGameScreen(
         hub.openScreen(kind)
         onDispose { hub.closeScreen(kind) }
     }
+    // 켜 둔 채 자정을 넘기면 오늘 순위를 다시 받는다(판이 끝난 뒤).
+    LaunchedEffect(hub) { hub.keepTodayBoards() }
     val colors = AingTheme.colors
     Column(modifier.fillMaxSize().background(colors.background)) {
         val headerController = hub.controller
@@ -186,36 +191,65 @@ fun GamesMiniGameScreen(
                 }
             } else null,
         )
-        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = AingDimens.sideMargin)) {
-            // 캔버스는 **폭이 정한다**(좌우 16 여백 안 폭 × 302/292). 아래 순위 스크롤과 높이를 나눠 갖게 두면 비율 맞춤이 캔버스를 좁혀
-            // 양옆에 빈 띠가 생긴다(데모 스크린샷 실측).
-            val width = maxWidth
-            Column(Modifier.fillMaxSize().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
-                MiniGameHeader(store, kind)
-                val controller = hub.controller
-                if (controller != null && controller.kind == kind) {
-                    // 〔판 15 · 게임 스위치〕 쉬는 중이면 판 밖 입력이 새 판을 켜지 않는다(돌던 판은 끝까지).
-                    val newRoundsOff = com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff.current
-                    androidx.compose.runtime.SideEffect { controller.newRoundsAllowed = !newRoundsOff }
-                    val surface = Modifier.width(width).aspectRatio((MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight).toFloat())
-                    if (isPhone) MiniGamePhonePlaySurface(store, controller, refreshHz, art, reduceMotion, surface)
-                    else MiniGamePlaySurface(store, controller, refreshHz, art, windowFocused, reduceMotion, surface, pauseToggleSerial, onFrozenChanged, isPhone)
-                    // 테트리스는 버튼 줄이 붙는다 — 끌기로 표현할 수 없는 셋(홀드 · 반시계 회전 · 즉시 내리기)이다.
-                    if (kind == MiniGameKind.tetris) TetrisControls(controller, width, frozen = controller.isFrozen)
-                    // 언덕 드라이브는 같은 자리에 페달 둘(설계서 §5.3 — 누르고 있기. 얼림 · 결과에선 죽는다).
-                    if (kind == MiniGameKind.hill) HillPedals(controller, width, frozen = controller.isFrozen)
-                } else {
-                    Box(
-                        Modifier.width(width).aspectRatio((MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight).toFloat())
-                            .clip(RoundedCornerShape(14.dp)).background(GamesCanvasColors.panel),
-                    )
-                }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space6)) {
-                    if (!hub.isPublic) InlineNotice(GamesMiniGameText.privateNotice, Modifier.padding(bottom = AingDimens.space2), NoticeKind.Info)
-                    MiniGameRankings(store, kind, myUserID, isPhone)
+        Column(Modifier.fillMaxSize().padding(horizontal = AingDimens.sideMargin).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
+            MiniGameHeader(store, kind)
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                // 캔버스는 **폭이 정한다**(좌우 16 여백 안 폭 × 302/292). 아래 순위 스크롤과 높이를 나눠 갖게 두면 비율 맞춤이 캔버스를 좁혀
+                // 양옆에 빈 띠가 생긴다(데모 스크린샷 실측). 폰만: 판과 조작 줄이 높이에 다 안 들어가는 큰 화면에서는 [MiniGameBoardSize] 가 줄인다.
+                val width = if (isPhone) MiniGameBoardSize.width(kind, maxWidth, maxHeight) else maxWidth
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val controller = hub.controller
+                    if (controller != null && controller.kind == kind) {
+                        // 〔판 15 · 게임 스위치〕 쉬는 중이면 판 밖 입력이 새 판을 켜지 않는다(돌던 판은 끝까지).
+                        val newRoundsOff = com.yehsung.aingcheck.ui.games.LocalGamesNewRoundsOff.current
+                        androidx.compose.runtime.SideEffect { controller.newRoundsAllowed = !newRoundsOff }
+                        val surface = Modifier.width(width).aspectRatio((MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight).toFloat())
+                        if (isPhone) MiniGamePhonePlaySurface(store, controller, refreshHz, art, reduceMotion, surface)
+                        else MiniGamePlaySurface(store, controller, refreshHz, art, windowFocused, reduceMotion, surface, pauseToggleSerial, onFrozenChanged, isPhone)
+                        // 테트리스는 버튼 줄이 붙는다 — 끌기로 표현할 수 없는 셋(홀드 · 반시계 회전 · 즉시 내리기)이다.
+                        if (kind == MiniGameKind.tetris) TetrisControls(controller, width, frozen = controller.isFrozen)
+                        // 언덕 드라이브는 같은 자리에 페달 둘(설계서 §5.3 — 누르고 있기. 얼림 · 결과에선 죽는다).
+                        if (kind == MiniGameKind.hill) HillPedals(controller, width, frozen = controller.isFrozen)
+                    } else {
+                        Box(
+                            Modifier.width(width).aspectRatio((MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight).toFloat())
+                                .clip(RoundedCornerShape(14.dp)).background(GamesCanvasColors.panel),
+                        )
+                    }
+                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space6)) {
+                        if (!hub.isPublic) InlineNotice(GamesMiniGameText.privateNotice, Modifier.padding(bottom = AingDimens.space2), NoticeKind.Info)
+                        MiniGameRankings(store, kind, myUserID, isPhone)
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * 판 폭. **폭이 정한다**(좌우 16 여백 안 폭 — 폰 세로는 늘 이쪽이라 전과 같다). 다만 그 폭의 판 아래로 조작 줄(테트리스 단추 · 언덕 페달)이 다 안 들어가는
+ * 화면(펼친 폴드 · 가로로 든 태블릿 — 최소 폭 600 이상은 세로로 묶지 않는다, RummyOrientationDriver)에서는 남는 높이가 판 높이를 정하고 폭은 비율대로
+ * 줄여 가운데 둔다(탱크 1:1 `TankDuelBoardSize` 와 같은 규칙). 조작 줄은 늘 판과 같은 폭이다. 두 모드 같은 자리.
+ */
+internal object MiniGameBoardSize {
+    /** 테트리스 버튼 줄 높이([TetrisControlButton]). */
+    val tetrisControls: Dp = 48.dp
+    /** 이보다 낮게는 안 줄인다(아주 낮은 분할 창 — 판이 점이 되지 않게). */
+    private val leastHeight: Dp = 120.dp
+
+    /** 판 아래 세로 몫 — 조작 줄과 그 위 틈 · 순위 위 틈. */
+    fun below(kind: MiniGameKind): Dp = AingDimens.rowSpacing + when (kind) {
+        MiniGameKind.tetris -> AingDimens.rowSpacing + tetrisControls
+        MiniGameKind.hill -> AingDimens.rowSpacing + HillPedalLayout.height
+        else -> 0.dp
+    }
+
+    /** 머리 줄 아래 몸의 [maxWidth] × [maxHeight] → 판 폭. */
+    fun width(kind: MiniGameKind, maxWidth: Dp, maxHeight: Dp): Dp {
+        val ratio = (MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight).toFloat()
+        val room = maxHeight - below(kind)
+        if (maxHeight == Dp.Infinity || maxWidth / ratio <= room) return maxWidth
+        return minOf(maxWidth, room.coerceAtLeast(leastHeight) * ratio)
     }
 }
 
@@ -499,7 +533,10 @@ fun GamesMiniGameCanvasHost(
 ) {
     val density = LocalDensity.current.density
     val kind = controller.kind
-    MiniGameFrameLoop(running = controller.isPlaying && !frozen, refreshHz = refreshHz) { nanos ->
+    // 순간에 맞춰 누르는 두 게임만 폰의 빠른 화면에서 120장까지. 나머지는 전처럼 60 가까이.
+    val quick = isPhone && (kind == MiniGameKind.timingBar || kind == MiniGameKind.flappy)
+    val targetFPS = if (quick) MiniGameFrameRate.quickFPS(refreshHz) else MiniGameFrameRate.targetFPS(refreshHz)
+    MiniGameFrameLoop(running = controller.isPlaying && !frozen, refreshHz = refreshHz, targetFPS = targetFPS) { nanos ->
         controller.tick(MiniGameFramePacer.tickDate(nanos))
     }
     MiniGameHaptics(controller)
@@ -519,7 +556,7 @@ fun GamesMiniGameCanvasHost(
         LaunchedEffect(controller, widthDp) { controller.updateCellWidth(TetrisLayout.cell * widthDp / TetrisLayout.logicalSize.width) }
         when (kind) {
             MiniGameKind.timingBar -> GamesTimingBarCanvas(controller.timing, bestScore, reduceMotion, Modifier.fillMaxSize())
-            MiniGameKind.flappy -> GamesFlappyCanvas(controller.flappy, bestScore, reduceMotion, art, Modifier.fillMaxSize())
+            MiniGameKind.flappy -> GamesFlappyCanvas(controller.flappyShown, bestScore, reduceMotion, art, Modifier.fillMaxSize())
             MiniGameKind.tetris -> GamesTetrisCanvas(controller.tetris, bestScore, reduceMotion, Modifier.fillMaxSize())
             // 길건너 아잉이(v0.3.67): 그림은 ui crossy/ 한 벌(맥·iOS 의 3D 대신 Windows 와 같은 2.5D), 마스코트는 플래피와 같은 그림 경로(art).
             MiniGameKind.crossy -> CrossyCanvas(controller.crossy, bestScore, reduceMotion, art, Modifier.fillMaxSize(), touchControls = isPhone)
@@ -553,6 +590,22 @@ private fun Modifier.canvasGesture(controller: GamesPlayController, density: Flo
     fun toPoints(px: Float): Double = px / density.toDouble()
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
+        // 순간에 맞춰 한 번 누르는 두 게임은 **닿는 손가락마다** 듣는다 — 두 엄지로 번갈아 치면 앞 손가락을 떼기 전에 다음 손가락이 닿는다.
+        if (controller.kind == MiniGameKind.timingBar || controller.kind == MiniGameKind.flappy) {
+            val wasPlaying = controller.isPlaying
+            controller.tap(touchedAt = SwiftDate.fromReferenceDate(down.uptimeMillis / 1000.0))
+            down.consume()
+            // 타이밍 바: 판을 켠 누름이면 손을 다 뗄 때까지 다른 손가락을 안 듣는다 — 두 엄지로 같이 누르면 둘째가 첫 라운드를 0초 자리에서 멈춘다.
+            val startedRound = controller.kind == MiniGameKind.timingBar && !wasPlaying && controller.isPlaying
+            do {
+                val event = awaitPointerEvent()
+                event.changes.forEach { change ->
+                    if (!startedRound && change.changedToDownIgnoreConsumed()) controller.tap(touchedAt = SwiftDate.fromReferenceDate(change.uptimeMillis / 1000.0))
+                    change.consume()
+                }
+            } while (event.changes.any { it.pressed })
+            return@awaitEachGesture
+        }
         val start = MiniGamePoint(toPoints(down.position.x), toPoints(down.position.y))
         val startMillis = down.uptimeMillis
         fun date(millis: Long): SwiftDate = SwiftDate.fromReferenceDate(millis / 1000.0)
@@ -646,7 +699,10 @@ internal fun accessibilityValue(controller: GamesPlayController, isPhone: Boolea
 @Composable
 private fun MiniGameHaptics(controller: GamesPlayController) {
     val haptics = LocalHapticFeedback.current
-    SerialHaptic(controller.tapSerial) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    DisposableEffect(controller, haptics) {
+        controller.onTapLanded = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+        onDispose { controller.onTapLanded = null }
+    }
     SerialHaptic(controller.hardDropSerial) { haptics.performHapticFeedback(HapticFeedbackType.ContextClick) }
     SerialHaptic(controller.lineClearSerial) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     SerialHaptic(controller.gameOverSerial) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
@@ -747,7 +803,7 @@ internal fun TetrisControlButton(
     Column(
         Modifier
             .width(width)
-            .height(48.dp)
+            .height(MiniGameBoardSize.tetrisControls)
             .clip(CircleShape)
             .background(if (isSpent) androidx.compose.ui.graphics.Color.Transparent else colors.accentTint)
             .then(if (isSpent) Modifier.border(1.dp, colors.separator, CircleShape) else Modifier)

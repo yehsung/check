@@ -2,6 +2,7 @@
 // 셸(W1-g)이 둔다.
 package com.yehsung.aingcheck.android.screens.games
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
 import androidx.compose.runtime.Composable
 import com.yehsung.aingcheck.android.nav.Dest
 import com.yehsung.aingcheck.android.nav.GameSection
@@ -69,7 +70,10 @@ fun TugPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.tug.T
 fun YutPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.yut.YutNoticeText.title, "윷놀이")
 
 @Composable
-fun BumpSoccerPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName, "12-06")
+fun BumpSoccerPlaceholder() {
+    // 붙잡는 값이 없는 화면 조각은 파일마다 한 묶음에 모인다 — 부르는 곳이 지워져도 남을 수 있어 여기서도 묻는다(내는 앱엔 이름 글도 없다).
+    if (shipsBumpSoccer()) PlaceholderScreen(com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName, "12-06")
+}
 
 @Composable
 fun TankPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.tank.TankPhoneText.title, "12-07")

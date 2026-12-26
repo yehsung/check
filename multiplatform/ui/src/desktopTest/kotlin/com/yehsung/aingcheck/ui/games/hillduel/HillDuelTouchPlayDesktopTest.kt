@@ -57,7 +57,7 @@ class HillDuelTouchPlayDesktopTest {
     private fun stateJson(nowMs: Double, startMs: Double?, status: String = "active", result: String? = null, winner: String? = null, reason: String? = null): String {
         fun q(v: String?) = v?.let { "\"$it\"" } ?: "null"
         val final = if (status == "finished") """{"me_m":0,"opponent_m":0}""" else "null"
-        return """{"match_id":"$MATCH","status":"$status","stake":0,"seed":$SEED,"terrain_version":2,"physics_version":2,"goal_m":1000,"limit_s":180,""" +
+        return """{"match_id":"$MATCH","status":"$status","stake":0,"seed":$SEED,"terrain_version":2,"physics_version":4,"goal_m":1000,"limit_s":180,""" +
             """"server_now_ms":${nowMs.toLong()},"start_at_ms":${startMs?.toLong()},"report_ms":1000,"checkpoint_ms":3000,"frame_ms":200,""" +
             """"me":{"id":"$ME","display_name":"나","ready":true,"seq":1,"dist_m":0,"out_at_ms":null},""" +
             """"opponent":{"id":"$PEER","display_name":"비","character":"fox","ready":true,"seq":1,"dist_m":0,"goal_at_ms":null,"out_at_ms":null},""" +

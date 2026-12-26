@@ -22,6 +22,7 @@ import com.yehsung.aingcheck.core.net.fetchMessagePhotoData
 import com.yehsung.aingcheck.core.net.sendPhotoMessage
 import com.yehsung.aingcheck.core.net.uploadMessagePhoto
 import com.yehsung.aingcheck.core.rules.text.AingStickerText
+import com.yehsung.aingcheck.core.rules.text.ChatUnsendRules
 import com.yehsung.aingcheck.core.rules.text.MessageBody
 import com.yehsung.aingcheck.core.rules.text.MessageBodyValidation
 import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
@@ -37,6 +38,8 @@ import com.yehsung.aingcheck.core.wire.models.MessageHistoryEntry
 import com.yehsung.aingcheck.core.wire.models.MessagePhotoAttachment
 import com.yehsung.aingcheck.core.wire.models.MessageSendOutcome
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.uuid.ExperimentalUuidApi
@@ -63,7 +66,8 @@ enum class MessagesPhotoLoadState { loading, loaded, failed }
 
 /**
  * 메시지 사진 그림 캐시(맥 0.3.86 MessagePhotoImageCache · 아이폰 MessagesPhotoImageCache 의 짝). **경로가 열쇠**이고 디스크에 남기지 않는다(메모리만 —
- * JPEG 바이트를 들고 화면이 그릴 때 푼다). 계정이 바뀌면 통째로 비운다. 경로마다 받기는 하나만 날고, 실패는 이 세션 동안 기억한다(사람이 실패 칸을 누를 때만 다시).
+ * JPEG 바이트를 들고 화면이 그릴 때 푼다). 계정이 바뀌면 통째로 비운다. 경로마다 받기는 하나만 날고, 실패는 기억한다(사람이 실패 칸을 누르거나, 앱 · 망이
+ * 돌아왔을 때만 다시 — [forgetInterrupted]).
  */
 class MessagesPhotoImageCache(private val capacity: Int = 60) {
     var states: Map<String, MessagesPhotoLoadState> by mutableStateOf(emptyMap())
@@ -72,6 +76,9 @@ class MessagesPhotoImageCache(private val capacity: Int = 60) {
         private set
     private val bytes = LinkedHashMap<String, ByteArray>(16, 0.75f, true)
     private val tasks = HashMap<String, Job>()
+
+    /** 앱 · 망이 돌아온 순간 날고 있던 경로 — 끊겨서 실패하면 한 번만 더 받는다. */
+    private val retryOnce = HashSet<String>()
     private var epoch = 0
 
     val inFlightCount: Int get() = tasks.size
@@ -93,6 +100,7 @@ class MessagesPhotoImageCache(private val capacity: Int = 60) {
     fun insert(jpeg: ByteArray, path: String, owner: String) {
         adopt(owner)
         tasks.remove(path)?.cancel()
+        retryOnce.remove(path)
         put(path, jpeg)
         if (states[path] != MessagesPhotoLoadState.loaded) states = states + (path to MessagesPhotoLoadState.loaded)
     }
@@ -108,27 +116,43 @@ class MessagesPhotoImageCache(private val capacity: Int = 60) {
         if (tasks.containsKey(path)) return
         states = states + (path to MessagesPhotoLoadState.loading)
         val myEpoch = epoch
-        tasks[path] = launch {
+        val task = launch {
             val fetched = try {
                 fetch().takeIf { it.isNotEmpty() }
             } catch (e: Throwable) {
-                if (AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled && myEpoch != epoch) return@launch
                 null
             }
-            if (myEpoch != epoch) return@launch
+            // 비웠거나([wipe]) 그 사진이 이미 들어와([insert]) 그만둔 받기 — 늦은 실패가 덮지 않는다.
+            if (myEpoch != epoch || !currentCoroutineContext().isActive) return@launch
             tasks.remove(path)
+            val again = retryOnce.remove(path)
             if (fetched != null) {
                 put(path, fetched)
                 states = states + (path to MessagesPhotoLoadState.loaded)
             } else {
-                states = states + (path to MessagesPhotoLoadState.failed)
+                states = if (again) states - path else states + (path to MessagesPhotoLoadState.failed)
             }
         }
+        // 띄우자마자 끝난 받기는 적지 않는다 — 적으면 '날고 있다'로 남아 그 사진을 다시는 못 받는다.
+        if (task.isActive) tasks[path] = task
     }
 
-    /** 실패 기억을 지운다(사람이 실패 칸을 눌렀을 때만). */
-    fun forgetFailure(path: String) {
-        if (states[path] == MessagesPhotoLoadState.failed) states = states - path
+    /**
+     * 앱이 앞으로 왔거나 망이 돌아왔다. 실패를 잊는다 — 화면에 보이는 말풍선만 상태가 빈 것을 보고 스스로 한 번 받는다(먼 것은 다가갈 때 받는다).
+     * 멈춰 있던 받기의 실패는 돌아온 뒤에야 오기도 해서, 날고 있던 것은 실패하면 한 번 더 받게 둔다. 그래도 못 받으면 실패로 남는다(고리 없음).
+     */
+    fun forgetInterrupted() {
+        retryOnce.clear()
+        retryOnce += tasks.keys
+        val kept = states.filterValues { it != MessagesPhotoLoadState.failed }
+        if (kept.size != states.size) states = kept
+    }
+
+    /** 그 그림 · 실패 기억을 버린다(지운 글의 사진 · 사람이 못 보인 칸을 눌렀을 때). 받는 중이면 그대로 둔다. */
+    fun forget(path: String) {
+        if (tasks.containsKey(path)) return
+        bytes.remove(path)
+        if (path in states) states = states - path
     }
 
     /** 통째로 비운다(로그아웃 · 계정 바뀜). 날던 받기의 결과는 순번으로 버린다. */
@@ -136,6 +160,7 @@ class MessagesPhotoImageCache(private val capacity: Int = 60) {
         epoch += 1
         for (task in tasks.values) task.cancel()
         tasks.clear()
+        retryOnce.clear()
         bytes.clear()
         if (states.isNotEmpty()) states = emptyMap()
         owner = null
@@ -190,14 +215,33 @@ fun MessagesStore.canSendPhoto(peerID: String): Boolean =
 /** 그 대화의 고른 사진(다른 사람에게 고른 사진은 이 대화에 안 선다). */
 fun MessagesStore.photoDraft(peerID: String): MessagesPhotoDraft? = photoDraft?.takeIf { it.peer == peerID }
 
-/** 그릴 줄에 사진을 얹는다(①). 머리 줄은 사진 칸 표에서, 지난 쪽 줄은 이미 실려 있다. id · 순서 · 읽음은 그대로다. */
+/** 그릴 줄에 사진을 얹는다(①). 머리 줄은 사진 칸 표에서, 지난 쪽 줄은 이미 실려 있다. id · 순서 · 읽음은 그대로다.
+ *  〔A06〕 지운 글(머리의 본문이 자리표)에는 얹지 않는다 — 지우기 전에 떠난 사진 칸 답이 늦게 와 표에 다시 들어와도. */
 fun MessagesStore.photoDisplayed(entries: List<MessageEntry>, peer: String): List<MessageEntry> {
     val meta = photoMeta[peer]
     if (meta.isNullOrEmpty()) return entries
     return entries.map { entry ->
         val known = meta[entry.id]
-        if (entry.wire.photo != null || known == null) entry else MessageEntry(entry.wire.withPhoto(known.attachment, known.caption))
+        if (entry.wire.photo != null || known == null || isUnsent(entry)) entry else MessageEntry(entry.wire.withPhoto(known.attachment, known.caption))
     }
+}
+
+/** 머리 줄이 지운 글인가. 머리는 사진 칸이 없어 본문만 본다(사진 글의 본문은 설명 또는 '📷 사진'). */
+private fun isUnsent(entry: MessageEntry): Boolean = ChatUnsendRules.isPlaceholder(entry.wire.body, hasPhoto = false)
+
+/** 〔A06〕 다시 읽은 머리에서 지운 글이 된 줄의 사진을 표와 그림 캐시에서 버린다(내가 지웠든 상대가 지웠든). */
+internal fun MessagesStore.forgetUnsentPhotos() {
+    if (photoMeta.isEmpty()) return
+    val gone = history.filter(::isUnsent).mapTo(HashSet()) { it.id }
+    if (gone.isEmpty()) return
+    var next = photoMeta
+    for ((peer, rows) in photoMeta) {
+        val dropped = rows.filterKeys { it in gone }
+        if (dropped.isEmpty()) continue
+        for (meta in dropped.values) photoImages.forget(meta.attachment.path)
+        next = next + (peer to (rows - dropped.keys))
+    }
+    if (next != photoMeta) photoMeta = next
 }
 
 /** 사진 칸 조회가 쉬고 있는가(시험). */
@@ -249,6 +293,7 @@ internal fun MessagesStore.resetPhotoState() {
 
 /** 열린 대화의 머리가 바뀌었다(이력 응답 · 실시간 도착). 사진 칸을 모르는 줄이 있으면 합쳐서 한 번 묻는다. */
 internal fun MessagesStore.noteHeadChangedForPhotos() {
+    forgetUnsentPhotos()
     val peer = photoRuntime.armedPeer ?: return
     if (!isSignedIn || openConversationPeerID != peer || photoMetaAvailable == false) return
     if (uncoveredPhotoCandidates(peer).isEmpty()) return
@@ -614,8 +659,8 @@ fun MessagesStore.requestPhotoImage(path: String) {
     }
 }
 
-/** 실패 칸을 사람이 눌렀다 — 한 번 다시 받는다. */
+/** 못 보인 칸(받기 실패 · 받았지만 그림으로 못 읽음)을 사람이 눌렀다 — 한 번 다시 받는다. */
 fun MessagesStore.retryPhotoImage(path: String) {
-    photoImages.forgetFailure(path)
+    photoImages.forget(path)
     requestPhotoImage(path)
 }

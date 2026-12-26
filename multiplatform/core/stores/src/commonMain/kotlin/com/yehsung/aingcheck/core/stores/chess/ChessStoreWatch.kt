@@ -371,12 +371,14 @@ fun chessSpectateState(
         "black_win" -> ChessColor.black
         else -> null // 무승부 또는 아직 진행 중
     }
+    val position = ChessPosition.fromFen(fen)
+    val endReason = ChessEndReason.fromRawValue(row.endReason)
     val next = previous.copy(
         black = black,
         white = white,
         stake = row.stake ?: previous.stake,
         fen = fen,
-        position = ChessPosition.fromFen(fen),
+        position = position,
         plyCount = serverPly,
         appliedSeq = applied,
         moves = merged.toList(),
@@ -388,12 +390,12 @@ fun chessSpectateState(
             incrementMs = row.incrementMs ?: previous.clock.incrementMs,
             turnStartedAt = if (isFinished) null else turnStartedAt,
             running = turn,
-        ),
+        ).flagFallen(if (isFinished) endReason else null, ChessColor.fromRawValue(row.turn ?: "") ?: position?.sideToMove),
         isInCheck = response.inCheck ?: false,
         startedAt = startedAt,
         isFinished = isFinished,
         winner = winner,
-        endReason = ChessEndReason.fromRawValue(row.endReason),
+        endReason = endReason,
     )
     return next to false
 }

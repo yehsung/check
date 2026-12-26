@@ -11,13 +11,16 @@ package com.yehsung.aingcheck.core.stores.rooms
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.session.app.GroupGates
 import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.session.outlivingTheScreen
+import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText
 import com.yehsung.aingcheck.core.stores.games.DuelStakes
 import com.yehsung.aingcheck.core.stores.games.resolveNotice
+import com.yehsung.aingcheck.core.stores.tankduel.TankDuelText
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoom
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoomCall
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame
@@ -126,6 +129,16 @@ class DuelRoomStore(
     /** 서버가 `game_off` 로 거절했다(status — 축구 몫이 `room_gone` + reason 으로 와도 같다). */
     private fun isSwitchedOff(response: DuelRoomsResponse): Boolean =
         response.status == DuelRoomStatus.gameOff || response.reason == com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchText.status
+
+    /** 방 참가 실패가 '방이 닫힘'인가(`host_…` 또는 사유 없음) — 게임을 가리지 않는 공용 규칙. */
+    private fun roomGoneClosesRoom(reason: String?): Boolean = reason.isNullOrEmpty() || reason.startsWith("host_")
+
+    /** 그 게임 몫 거절(`room_gone` + `reason`)의 한 줄 — 글은 그 게임의 상태 글 한 곳에서 읽는다. null = 띄울 글 없음(공용 한 줄로). */
+    private fun ownRefusalLine(game: DuelRoomGame, reason: String?): String? = when (game) {
+        DuelRoomGame.tankDuel -> TankDuelText.roomGoneReason(reason)
+        DuelRoomGame.bumpSoccer -> if (shipsBumpSoccer()) BumpSoccerDuelText.roomGoneReason(reason) else null
+        else -> null
+    }
 
     private fun blockKey(game: DuelRoomGame): String = when (game) {
         DuelRoomGame.crossyDuel -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.crossy
@@ -254,10 +267,10 @@ class DuelRoomStore(
         // 열려 있다**(계약 §9 · 아이폰 DuelRoomStore.join). 그 까닭 문구를 띄우고 방 줄은 지우지 않는다. `host_…` 이면 방이 닫혔다(공용 '방이 닫혔어요').
         // 〔12-18〕 탱크 1:1 도 같은 문(서버 tank_duel 몫 거절도 `room_gone` + `reason` — 아이폰 DuelRoomStore.join 과 같은 조건).
         if (response.status == DuelRoomStatus.roomGone && (game == DuelRoomGame.bumpSoccer || game == DuelRoomGame.tankDuel) &&
-            !com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText.roomGoneClosesRoom(response.reason)
+            !roomGoneClosesRoom(response.reason)
         ) {
             // 〔판 14 · GGL v2〕 축구 몫 `game_blocked` 도 같은 문 — 그룹 이름을 붙이고 그룹 목록을 다시 읽는다(이름 없는 줄로 남지 않게).
-            notice = gameBlockHook.resolveNotice(blockKey(game), com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText.roomGoneReason(response.reason))
+            notice = gameBlockHook.resolveNotice(blockKey(game), ownRefusalLine(game, response.reason))
                 ?: DuelRoomText.notice(DuelRoomStatus.invalid, room.stake)
             refresh(game)
             return

@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 // 언덕 묘기 코스(12-18 · #d_PZX2vbgQZGea) — JS 시험판 · 맥 Swift 와 비트까지 같은지.
-// 골든 `contract/hill-stunt/hill-stunt.json` ← `.claude/games-fb-1212/hill/golden-stunt-1218.js`(맥 HillStuntGoldenTests 와 같은 파일).
+// 골든 `contract/hill-stunt/hill-stunt.json` ← `.claude/games-fb-1212/hill/head-1225/golden-stunt-1225.js`(맥 HillStuntGoldenTests 와 같은 파일).
 class HillStuntGoldenTest {
     private val golden: JsonObject by lazy {
         val mpRoot = File(requireNotNull(System.getProperty("aingcheck.mpRoot")) { "aingcheck.mpRoot 가 없다 — Gradle 시험 작업으로 돌린다" })
@@ -106,9 +106,9 @@ class HillStuntGoldenTest {
     }
 
     @Test
-    fun sixtyFiveRunsReplayBitExact() {
+    fun eightyOneRunsReplayBitExact() {
         val runs = golden["runs"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(65, runs.size)
+        assertEquals(83, runs.size)
         for (run in runs) {
             val seed = run.text("seed").toULong()
             val modeObj = run["mode"]!!.jsonObject
@@ -155,6 +155,8 @@ class HillStuntGoldenTest {
             assertEquals(run.int("score"), game.score, "$label 점수")
             val wantEnd = run["endReason"]?.let { if (it is JsonNull) -1 else it.jsonPrimitive.long.toInt() } ?: -1
             assertEquals(wantEnd, game.endReason?.rawValue ?: -1, "$label 끝난 까닭")
+            // 화면이 멈춰 그릴 자세는 머리가 닿아 끝난 판에만 있다(빠짐 · 커피 · 1:1 다시 서기에는 없다).
+            assertEquals(game.endReason == HillGame.EndReason.crashed, game.headTouchPose != null, "$label 닿은 자세")
             assertEquals(run["events"]!!.jsonArray.map { r -> r.jsonArray.map { it.jsonPrimitive.long.toInt() } }, events, "$label 사건")
             assertEquals(run["causes"]!!.jsonArray.map { r -> r.jsonArray.map { it.jsonPrimitive.long.toInt() } }, causes, "$label 넘어진 까닭")
         }
@@ -172,11 +174,11 @@ class HillStuntGoldenTest {
         assertEquals(s, copy)
     }
 
-    /** 앱이 묘기 코스를 쓴다 — 혼자 판 · 1:1 판 번호 2 · 2(서버 hill_duel_*_version 과 같은 값으로 올린다). */
+    /** 앱이 묘기 코스를 쓴다 — 혼자 판 · 1:1 판 번호 2 · 4(서버 hill_duel_*_version 과 같은 값으로 올린다). */
     @Test
     fun appsUseTheStuntCourse() {
         assertEquals(HillGame.Course.stunt, HillCourse.current)
-        assertTrue(HillCourse.terrainVersion == 2 && HillCourse.physicsVersion == 2, "고전 코스(옛 앱) 1 · 1 과는 한 판을 못 한다")
+        assertTrue(HillCourse.terrainVersion == 2 && HillCourse.physicsVersion == 4, "넘어지는 때가 다른 옛 앱(2 · 3)과는 한 판을 못 한다")
         assertTrue(HillGame(20_261_218uL, course = HillCourse.current).terrain.stunt != null)
         assertEquals("공중에서 한 바퀴 돌면 커피 +20%", HillStuntText.startLine(HillGame.Course.stunt))
         assertEquals(null, HillStuntText.startLine(HillGame.Course.classic))

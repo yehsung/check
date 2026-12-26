@@ -163,6 +163,8 @@ class MeStore(
         internal set
     var purchasingID by mutableStateOf<String?>(null)
         internal set
+    /** 답을 못 받고 끊긴 캐릭터 구매의 확인(MeStorePurchaseCheck). */
+    internal val characterPurchaseCheck = MePurchaseCheck()
 
     // MARK: 오목알 스킨(판 8 — 폰 1.0.18 MeStore.omokSkins…)
     /** 상점 '오목알' 절의 서버 상태. null = 아직 모른다. */
@@ -177,6 +179,8 @@ class MeStore(
         internal set
     var omokSkinNotice by mutableStateOf<String?>(null)
         internal set
+    /** 답을 못 받고 끊긴 오목알 구매의 확인(MeStorePurchaseCheck). */
+    internal val omokSkinPurchaseCheck = MePurchaseCheck()
 
     /**
      * 상점 RPC(`shop_state`·`buy_character`·뽑기·선물)에 싣는 능력 번호의 **재료**: 이 번들에 초상이 있는 캐릭터 id.
@@ -639,11 +643,13 @@ class MeStore(
         shopGachaHintID = null
         shopGiftHintID = null
         purchasingID = null
+        characterPurchaseCheck.reset()
         omokSkins = null
         omokSkinsUnavailable = false
         omokSkinsLoading = false
         omokSkinBusy = null
         omokSkinNotice = null
+        omokSkinPurchaseCheck.reset()
         equippedServerID = null
         equippedLoaded = false
         equippedLoadFailed = false

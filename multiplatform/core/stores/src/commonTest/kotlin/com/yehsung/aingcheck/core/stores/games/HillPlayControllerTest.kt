@@ -9,6 +9,7 @@ import com.yehsung.aingcheck.core.stores.minigame.MiniGamePauseState
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillCar
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillFixed
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillStuntText
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,6 +86,51 @@ class HillPlayControllerTest {
         r.c.setHillPedals(gas = false, brake = true)
         assertFalse(r.c.hill.gasHeld)
         assertTrue(r.c.hill.brakeHeld, "한쪽 뗌이 다른 쪽까지 놓았다")
+    }
+
+    /** 12월 25일 묘기 코스를 가속만 쥐고 달리다 떠오른 지 0.1초가 지난 장까지. */
+    private fun airborneRig(): Rig {
+        val r = rig()
+        r.c.replaceForTesting(hill = HillGame(20_261_225u, course = HillGame.Course.stunt))
+        r.c.setHillPedals(gas = true, brake = false)
+        r.c.tick(at(0.0))
+        r.drive(3_000) { it.hill.phase != HillGame.Phase.Running || (it.hill.stunt?.airTicks ?: 0) >= 12 }
+        r.c.setHillPedals(gas = false, brake = false)
+        assertTrue(r.c.hill.phase == HillGame.Phase.Running && r.c.hill.car.airborne, "떠오른 장을 못 만들었다")
+        return r
+    }
+
+    private fun degrees(r: Rig): Double = (r.c.hill.car.a and HillFixed.turnMask).let { if (it > HillFixed.turn / 2) it - HillFixed.turn else it } * 360.0 / HillFixed.turn
+
+    /** 〔12-25 · #d_SirxW9zVBNVU〕 공중에서 브레이크: 누르면 엔진 브레이크가 서고 앞으로 숙는다 · 떼면 풀린다 — 손 놓은 판과 견줌. */
+    @Test
+    fun theAirBrakeReachesTheEngine() {
+        val coast = airborneRig()
+        val brake = airborneRig()
+        assertEquals(coast.c.hill, brake.c.hill, "두 판의 앞부분이 같아야 견줄 수 있다")
+        brake.c.setHillPedals(gas = false, brake = true)
+        assertTrue(brake.c.hill.brakeHeld && !brake.c.hill.gasHeld)
+        coast.drive(6)
+        brake.drive(6)
+        assertTrue(degrees(brake) < degrees(coast) - 3, "공중 브레이크 0.1초가 차를 앞으로 숙이지 않았다: ${degrees(coast)} → ${degrees(brake)}")
+        brake.c.setHillPedals(gas = false, brake = false)
+        assertFalse(brake.c.hill.brakeHeld, "뗌이 엔진에 안 닿았다")
+    }
+
+    /** 〔12-25〕 가속만 쥔 판: 머리가 닿는 장에 끝나고 그 거리가 한 번 확정된다. */
+    @Test
+    fun gasOnlyEndsWhenTheHeadTouches() {
+        val r = rig()
+        r.c.replaceForTesting(hill = HillGame(20_261_225u, course = HillGame.Course.stunt))
+        r.c.setHillPedals(gas = true, brake = false)
+        r.c.tick(at(0.0))
+        r.drive(6_000) { it.hill.phase != HillGame.Phase.Running }
+        assertTrue(r.c.hill.endReason == HillGame.EndReason.crashed && r.c.hill.car.crashed && r.c.hill.crashCause == null, "끝 ${r.c.hill.endReason}")
+        assertEquals("머리가 닿았어요", HillStuntText.endBubble(r.c.hill))
+        val score = r.c.score
+        r.drive(3_000) { it.hill.phase == HillGame.Phase.Result }
+        assertEquals(listOf(score), r.finished)
+        assertEquals(null, HillStuntText.endBubble(r.c.hill))
     }
 
     /** 얼림: 얼리는 순간 둘 다 놓는다 · 얼어 있는 동안 누름은 버리고 뗌은 받는다 · 풀려도 다시 누르기 전엔 안 밟힌다. */

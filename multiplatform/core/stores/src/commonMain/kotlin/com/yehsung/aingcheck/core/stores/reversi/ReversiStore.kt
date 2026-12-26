@@ -377,6 +377,8 @@ class ReversiStore(
     private var lobbyInFlight = false
     /** 로비 조회가 도는 중에 또 불렸다 — 끝난 뒤 **한 번 더** 읽는다(앞 조회는 그 뒤에 생긴 신청·수락을 모른다). */
     private var lobbyAgain = false
+    /** 합쳐진 부름 가운데 사람 목록을 원한 것이 있다 — 다음 한 바퀴가 전체 로비다(읽으면 내린다). */
+    private var lobbyWantsUsers = false
     /** 마지막으로 "내 차례가 왔다" 를 본 (판 id#move_count). 같은 차례에 말풍선이 두 번 뜨지 않게 한다. */
     private var attentionKey: String? = null
     /** 서버가 말한 내 진행 중 대국 id(로비 `me.active_match_id`). 시험이 심는다. */
@@ -531,8 +533,10 @@ class ReversiStore(
     // MARK: - 조회
 
     /** 로비를 읽는다. 도는 중에 또 불리면 끝난 뒤 **한 번 더** 읽는다(`lobbyAgain`). 합친 한 바퀴에는 진행 판 꼬리까지 들어간다. */
-    suspend fun refreshLobby() {
+    suspend fun refreshLobby(users: Boolean = true) {
         if (host?.session == null) return
+        // 가벼운 로비(users 거짓)는 받은 신청 · 내 판만 읽는다. 합친 부름 중 하나라도 사람 목록을 원했으면 그 한 바퀴는 전체다.
+        if (users) lobbyWantsUsers = true
         if (lobbyInFlight) {
             lobbyAgain = true
             return
@@ -542,15 +546,18 @@ class ReversiStore(
         try {
             do {
                 lobbyAgain = false
-                lastLobbyRequestAt = clock()
+                val full = lobbyWantsUsers
+                lobbyWantsUsers = false
+                // 사람 목록을 읽은 때만 적는다 — 가벼운 로비가 창 열기 · 창 폴링의 전체 로비를 미루지 않게.
+                if (full) lastLobbyRequestAt = clock()
                 val revision = outgoingRevision
                 val writes = writeRevision
-                val result = perform { service, token -> service.reversiLobby(token) } ?: return
+                val result = perform { service, token -> service.reversiLobby(token, full) } ?: return
                 when (result) {
                     is CallResult.Success -> {
                         val response = result.value
                         lobbyRequestOutgoingRevision = revision
-                        applyLobby(response, predatesWrite = writes != writeRevision)
+                        applyLobby(response, predatesWrite = writes != writeRevision, full = full)
                         // 서버가 진행 중이라 말하는 판을 들고 있지 않다(다른 기기에서 수락 · 재시작) — 그 판을 읽어 세운다.
                         // 쓰기보다 먼저 나간 응답이라 `activeMatchID` 를 안 덮었어도, 그 순간 판이 서 있었다는 사실은 쓴다(VR-01).
                         val active = activeMatchID ?: response.me?.activeMatchId?.lowercase()
@@ -573,7 +580,7 @@ class ReversiStore(
                         } else {
                             log("lobby request failed")
                         }
-                        if (!lobbyLoadFailed) lobbyLoadFailed = true
+                        if (full && !lobbyLoadFailed) lobbyLoadFailed = true
                     }
                 }
             } while (lobbyAgain && generation == resetGeneration)
@@ -583,13 +590,13 @@ class ReversiStore(
     }
 
     /** 로비 응답을 화면 상태로 옮긴다(받은 신청은 통째로 갈아 끼운다). 시험이 픽스처 원문을 이 문으로 넣는다. */
-    fun applyLobby(response: ReversiLobbyResponse) = applyLobby(response, predatesWrite = false)
+    fun applyLobby(response: ReversiLobbyResponse, users: Boolean = true) = applyLobby(response, predatesWrite = false, full = users)
 
     /**
      * [predatesWrite] — 이 응답은 그 뒤에 받은 쓰기 응답보다 **먼저** 나갔다(`writeRevision`). 잔액·진행 판 id 는 쓰기 응답이 더 새 사실이라
-     * 덮지 않는다. 나머지(사람·대결 중·신청)는 그대로 옮긴다 — 신청은 `answeredInviteIDs`·`outgoingRevision` 이 따로 지킨다.
+     * 덮지 않는다. [full] 거짓(가벼운 로비)이면 사람 목록 · 전적 · 관전 목록은 읽지 않은 것이라 들고 있던 값을 그대로 둔다. 나머지(사람·대결 중·신청)는 그대로 옮긴다 — 신청은 `answeredInviteIDs`·`outgoingRevision` 이 따로 지킨다.
      */
-    private fun applyLobby(response: ReversiLobbyResponse, predatesWrite: Boolean) {
+    private fun applyLobby(response: ReversiLobbyResponse, predatesWrite: Boolean, full: Boolean) {
         if (response.status != ReversiRPCStatus.ok) {
             log("lobby refused status=${response.status.rawValue}")
             when (response.status) {
@@ -597,13 +604,13 @@ class ReversiStore(
                 ReversiRPCStatus.unauthorized -> setNotice(ReversiNoticeText.signInAgain)
                 else -> Unit
             }
-            if (!lobbyLoadFailed) lobbyLoadFailed = true
+            if (full && !lobbyLoadFailed) lobbyLoadFailed = true
             return
         }
         noteServerNow(response.serverNowMs)
         if (availability != ReversiAvailability.available) availability = ReversiAvailability.available
-        if (lobbyLoadFailed) lobbyLoadFailed = false
-        if (!hasLoadedLobby) hasLoadedLobby = true
+        if (full && lobbyLoadFailed) lobbyLoadFailed = false
+        if (full && !hasLoadedLobby) hasLoadedLobby = true
         duelGroup.noteServerStakes(response.stakes)
         response.turnSeconds?.let { if (it > 0) turnSeconds = it.toInt() }
         response.turnGraceSeconds?.let { if (it >= 0) graceMs = it * 1000 }
@@ -613,16 +620,16 @@ class ReversiStore(
         if (me != null) {
             if (!predatesWrite) applyRuby(me.rubyBalance)
             val fresh = ReversiRecord(wins = (me.wins ?: 0).toInt(), losses = (me.losses ?: 0).toInt(), draws = (me.draws ?: 0).toInt())
-            if (record != fresh) record = fresh
+            if (full && record != fresh) record = fresh
             // ★ 신청을 옮기기 **전에** 적는다 — 보낸 신청이 판으로 이어졌는지(becameMatch)를 이 값으로 가른다.
             if (!predatesWrite) activeMatchID = me.activeMatchId?.lowercase()
         }
-        response.users?.let { rows ->
+        if (full) response.users?.let { rows ->
             val mapped = sortedForLobby(rows.mapNotNull(::user))
             if (users != mapped) users = mapped
         }
         // **서버 순서 그대로**. 키가 아예 없으면(옛 서버) 들고 있던 목록을 지우지 않는다.
-        response.matches?.let { rows ->
+        if (full) response.matches?.let { rows ->
             val live = rows.mapNotNull(::liveMatch)
             if (liveMatches != live) liveMatches = live
         }
@@ -1216,12 +1223,12 @@ class ReversiStore(
     /** 신호 한 번의 조회: 진행 중 1:1 판이 있으면 그 판, 아니면 로비(받은·보낸 신청 + 진행 중 판 id). AI 판 동안 온 신호는 로비로 본다. */
     suspend fun syncOnce() {
         val current = match
-        if (current != null && !current.isFinished && !current.isAI) refreshMatch(current.id) else refreshLobby()
+        if (current != null && !current.isFinished && !current.isAI) refreshMatch(current.id) else refreshLobby(users = isWindowVisible)
     }
 
     /** 조인 직후·깨어남의 따라잡기: 로비 한 번(+ 그 응답이 가리키는 판). 진행 중 판만 읽으면 그 사이 온 신청을 모른다. */
     suspend fun catchUp() {
-        refreshLobby()
+        refreshLobby(users = isWindowVisible)
     }
 
     fun realtimeDidJoin() {
@@ -1235,12 +1242,13 @@ class ReversiStore(
     }
 
     /** 허브 열림·앱 깨어남(30초 스로틀). 탭 배지·카드 칩의 신선도가 이 계기와 소켓 신호에 달려 있다. */
-    fun refreshLobbyIfStale() {
+    fun refreshLobbyIfStale(users: Boolean = false) {
         if (host?.session == null) return
         val now = clock()
-        if (now.timeIntervalSince(lastMenuLobbyAt) < menuLobbyThrottleSeconds) return
+        if (now.timeIntervalSince(if (users) lastLobbyRequestAt else lastMenuLobbyAt) < menuLobbyThrottleSeconds) return
         lastMenuLobbyAt = now
-        launch { refreshLobby() }
+        if (users) lastLobbyRequestAt = now
+        launch { refreshLobby(users) }
     }
 
     // MARK: - 폴링 (창이 보일 때만)
@@ -1329,6 +1337,7 @@ class ReversiStore(
         stateAgain = false
         lobbyInFlight = false
         lobbyAgain = false
+        lobbyWantsUsers = false
         stateInFlightID = null
         pendingStateID = null
         if (phase != ReversiPhase.lobby) phase = ReversiPhase.lobby

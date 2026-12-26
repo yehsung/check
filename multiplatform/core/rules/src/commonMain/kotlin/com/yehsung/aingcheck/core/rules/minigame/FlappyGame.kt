@@ -201,7 +201,11 @@ class FlappyGame private constructor(
         }
     }
 
-    fun step(dt: Double) {
+    /**
+     * [onSixtyPath]: 장 수가 60 이 아니어도 **60장일 때와 똑같은 길**을 지나게 한다(폰이 90 · 120장으로 그릴 때). 이 판의 적분은 한 걸음마다 g·h/2 만큼
+     * 더 내려가서, 그냥 촘촘히 밀면 뛰는 높이가 34.3 → 35.6 으로 높아진다. 그 몫을 60장 걸음의 것으로 못박으면 1/60초마다 같은 자리다.
+     */
+    fun step(dt: Double, onSixtyPath: Boolean = false) {
         val d = swiftMin(swiftMax(0.0, dt), maxStep)
         when (val p = phase) {
             Phase.Ready, Phase.Result -> return
@@ -216,8 +220,9 @@ class FlappyGame private constructor(
 
         elapsed += d
 
+        val fall = if (onSixtyPath) swiftMin(bird.vy + gravity * d / 2 + gravity / 120, maxFallSpeed) else nextVelocity(bird.vy, d)
         var vy = nextVelocity(bird.vy, d)
-        var y = bird.y + vy * d
+        var y = bird.y + fall * d
         if (y - hitboxSize / 2 < 0) {
             y = hitboxSize / 2
             vy = 0.0
@@ -230,7 +235,7 @@ class FlappyGame private constructor(
             var pipe = pipeList[i].let { it.copy(x = it.x - speed * d) }
             val delay = pipe.shiftDelay
             if (delay != null && pipe.shiftAt == null && pipe.x <= width) {
-                pipe = pipe.copy(shiftAt = elapsed + delay)
+                pipe = pipe.copy(shiftAt = elapsed + shiftDelay(delay, pipe.x, score))
             }
             if (!pipe.passed && bird.x > pipe.x + pipeWidth) {
                 pipe = pipe.copy(passed = true)
@@ -301,6 +306,9 @@ class FlappyGame private constructor(
         const val shiftDelayMax: Double = 1.10
         const val shiftDuration: Double = 0.12
 
+        /** 튀기를 **마친 뒤 아잉이에게 닿기까지** 남기는 최소 시간(초). 대표 답 "닿기 전에 움직임을 마치게 고치기"(12-25) — 까닭은 [shiftDelay]. */
+        const val shiftClearance: Double = 0.20
+
         /** 튀기를 마친 뒤 붉은 예고가 빠지는 시간(초). 바로 끄면 "깜빡"으로 읽히고, 길면 다음 기둥 예고와 섞인다. */
         const val warningFade: Double = 0.35
 
@@ -312,6 +320,18 @@ class FlappyGame private constructor(
 
         /** 기둥 사이 수평 간격: 150 에서 점수당 2 좁아지고 115 에서 멈춘다. */
         fun spacing(forScore: Int): Double = swiftMax(115.0, 150.0 - (2 * maxOf(0, forScore)).toDouble())
+
+        /**
+         * 화면에 들어온 기둥이 실제로 튀기까지의 지연. 뽑은 값([raw])을 **닿기 전에 마칠 수 있는 범위**로 비례해 옮긴다 — 점수가 높아 기둥이 빨리 오면
+         * [0.45, 1.10]초 그대로는 아잉이가 틈에 들어간 뒤에 튀어 피할 수가 없었다(20점 3% · 34점부터 11%). 끝에 몰아 자르면 모두 닿기 직전에 튀어
+         * 오히려 피하기 어렵다. 빠르기는 닿을 때까지 더 오를 수 있는 만큼(앞 기둥 둘) 앞당겨 본다. 여유가 있으면 뽑은 값 그대로다.
+         */
+        fun shiftDelay(raw: Double, pipeX: Double, score: Int): Double {
+            val arrival = (pipeX - (birdX + hitboxSize / 2)) / speed(forScore = score + pipeCount - 1)
+            val limit = swiftMax(shiftDelayMin, arrival - shiftDuration - shiftClearance)
+            if (limit >= shiftDelayMax) return raw
+            return shiftDelayMin + (raw - shiftDelayMin) / (shiftDelayMax - shiftDelayMin) * (limit - shiftDelayMin)
+        }
 
         /** 중력 적분 뒤 속도(최대 낙하 574 클램프). */
         fun nextVelocity(vy: Double, dt: Double): Double = swiftMin(vy + gravity * dt, maxFallSpeed)

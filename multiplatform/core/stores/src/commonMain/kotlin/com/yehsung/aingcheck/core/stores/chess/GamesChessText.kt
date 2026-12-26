@@ -1,6 +1,7 @@
 // 원본: Sources/CheckMobileKit/Games/GamesChessText.swift @ 1b8260d
 package com.yehsung.aingcheck.core.stores.chess
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.rules.chess.ChessClock
 import com.yehsung.aingcheck.core.rules.chess.ChessColor
@@ -177,7 +178,7 @@ object ChessPhoneText {
                 tug -> com.yehsung.aingcheck.core.stores.tug.TugNoticeText.title
                 yut -> com.yehsung.aingcheck.core.stores.yut.YutNoticeText.title
                 hillDuel -> com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title
-                bumpSoccer -> com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName
+                bumpSoccer -> if (shipsBumpSoccer()) com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName else rawValue
                 tankDuel -> com.yehsung.aingcheck.core.stores.tankduel.TankDuelNoticeText.gameName
             }
 
@@ -195,7 +196,7 @@ object ChessPhoneText {
                 tug -> "$gameName 대결"
                 yut -> "$gameName 판"
                 hillDuel -> "$gameName 대결"
-                bumpSoccer -> "${com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName} 대결"
+                bumpSoccer -> if (shipsBumpSoccer()) "${com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName} 대결" else rawValue
                 tankDuel -> "${com.yehsung.aingcheck.core.stores.tankduel.TankDuelNoticeText.gameName} 대결"
             }
     }

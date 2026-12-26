@@ -47,7 +47,7 @@ import com.yehsung.aingcheck.core.wire.games.TankDuelUserRow
 import com.yehsung.aingcheck.ui.components.DesktopSnapshots
 import com.yehsung.aingcheck.ui.components.PixelImage
 import com.yehsung.aingcheck.ui.components.SnapshotCompare
-import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerDuelView
+import com.yehsung.aingcheck.ui.games.duel.DuelCover
 import com.yehsung.aingcheck.ui.games.tank.TankArt
 import com.yehsung.aingcheck.ui.games.tank.TankArtResponse
 import com.yehsung.aingcheck.ui.games.tank.TankArtSource
@@ -146,7 +146,7 @@ class TankDuelScreenDesktopTest {
             scene = TankDuelScene(picture = picture, clockText = hud.clockText),
             controls = TankDuelView.Controls.Sticks(true),
             footer = null,
-            cover = BumpSoccerDuelView.Cover.None,
+            cover = DuelCover.None,
         )
     }
 
@@ -169,14 +169,14 @@ class TankDuelScreenDesktopTest {
     fun viewModelCoversEachStage() {
         val now = NOW_MS / 1000
         val waiting = assertNotNull(TankDuelView.of(facts(Shot.waiting).store, now))
-        assertIs<BumpSoccerDuelView.Cover.Waiting>(waiting.cover, "준비 기다림은 '곧 시작해요' 덮개")
+        assertIs<DuelCover.Waiting>(waiting.cover, "준비 기다림은 '곧 시작해요' 덮개")
         assertEquals(TankDuelView.Controls.Sticks(false), waiting.controls, "준비 중 막대는 흐리다(키를 안 듣는다)")
         assertEquals(0L, waiting.myScore)
 
         val slowFacts = facts(Shot.waiting)
         slowFacts.store.stagePreview(match = baseMatch().copy(meReady = true, slowLink = TankDuelSlowLink(rttMs = 666, deadlineMs = NOW_MS + 15_000)), slowAnswer = true)
         val slow = assertNotNull(TankDuelView.of(slowFacts.store, now))
-        val cover = assertIs<BumpSoccerDuelView.Cover.Slow>(slow.cover)
+        val cover = assertIs<DuelCover.Slow>(slow.cover)
         assertEquals(TankDuelText.slowMineContinued, cover.answered)
         assertEquals(TankDuelPhoneText.slow, slow.left.trouble, "느린 연결이면 내 이름 밑 '연결 느림'")
 

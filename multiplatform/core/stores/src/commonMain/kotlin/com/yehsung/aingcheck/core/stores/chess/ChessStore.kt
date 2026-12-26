@@ -436,6 +436,8 @@ class ChessStore(
     private var stateAgain = false
     private var lobbyInFlight = false
     private var lobbyAgain = false
+    /** 합쳐진 부름 가운데 사람 목록을 원한 것이 있다 — 다음 한 바퀴가 전체 로비다(읽으면 내린다). */
+    private var lobbyWantsUsers = false
     private var attentionKey: String? = null
     var shownResultIDs: Set<String> = emptySet()
         private set
@@ -603,8 +605,10 @@ class ChessStore(
 
     // MARK: - 조회
 
-    suspend fun refreshLobby() {
+    suspend fun refreshLobby(users: Boolean = true) {
         if (host?.session == null) return
+        // 가벼운 로비(users 거짓)는 받은 신청 · 내 판만 읽는다. 합친 부름 중 하나라도 사람 목록을 원했으면 그 한 바퀴는 전체다.
+        if (users) lobbyWantsUsers = true
         // 〔판 22〕 도는 중 온 부름(신호)은 끝난 뒤 한 번 더 — 그냥 돌아가면 판이 끝난 직후의 [다시 신청]이 다음 계기까지 안 보인다(뒤집기와 같은 꼴).
         if (lobbyInFlight) {
             lobbyAgain = true
@@ -615,11 +619,14 @@ class ChessStore(
         try {
             do {
                 lobbyAgain = false
-                lastLobbyRequestAt = clock()
+                val full = lobbyWantsUsers
+                lobbyWantsUsers = false
+                // 사람 목록을 읽은 때만 적는다 — 가벼운 로비가 창 열기 · 창 폴링의 전체 로비를 미루지 않게.
+                if (full) lastLobbyRequestAt = clock()
                 lobbyRequestOutgoingRevision = outgoingRevision
-                when (val result = perform { service, token -> service.chessLobby(token) }) {
+                when (val result = perform { service, token -> service.chessLobby(token, full) }) {
                     null -> Unit
-                    is CallResult.Success -> applyLobby(result.value)
+                    is CallResult.Success -> applyLobby(result.value, full)
                     is CallResult.Failure -> {
                         if (isSchemaMissing(result.error)) {
                             log("lobby unavailable — chess functions missing on server")
@@ -627,7 +634,7 @@ class ChessStore(
                         } else {
                             log("lobby request failed")
                         }
-                        if (!lobbyLoadFailed) lobbyLoadFailed = true
+                        if (full && !lobbyLoadFailed) lobbyLoadFailed = true
                     }
                 }
             } while (lobbyAgain && generation == resetGeneration)
@@ -636,16 +643,18 @@ class ChessStore(
         }
     }
 
-    suspend fun applyLobby(response: ChessLobbyResponse) {
+    /** [users] 거짓(가벼운 로비)이면 사람 목록 · 전적 · 관전 목록은 읽지 않은 것이라 들고 있던 값을 그대로 둔다. 잔액 · 신청 · 진행 판은 늘 옮긴다. */
+    suspend fun applyLobby(response: ChessLobbyResponse, users: Boolean = true) {
+        val full = users
         if (response.status != ChessRPCStatus.ok) {
             log("lobby refused status=${response.status.rawValue}")
             if (response.status == ChessRPCStatus.unsupportedClient) setNotice(ChessNoticeText.updateMine)
-            if (!lobbyLoadFailed) lobbyLoadFailed = true
+            if (full && !lobbyLoadFailed) lobbyLoadFailed = true
             return
         }
         noteServerNow(response.serverNowMs)
-        if (lobbyLoadFailed) lobbyLoadFailed = false
-        if (!hasLoadedLobby) hasLoadedLobby = true
+        if (full && lobbyLoadFailed) lobbyLoadFailed = false
+        if (full && !hasLoadedLobby) hasLoadedLobby = true
         duelGroup.noteServerStakes(response.stakes)
         response.initialMs?.let { if (it > 0 && initialMs != it) initialMs = it }
         response.incrementMs?.let { if (it >= 0 && incrementMs != it) incrementMs = it }
@@ -655,15 +664,15 @@ class ChessStore(
         if (me != null) {
             applyRuby(me.rubyBalance)
             val fresh = ChessRecord(me.wins ?: 0, me.losses ?: 0, me.draws ?: 0)
-            if (record != fresh) record = fresh
+            if (full && record != fresh) record = fresh
             activeMatchID = me.activeMatchId?.lowercase()
         }
-        response.users?.let { rows ->
+        if (full) response.users?.let { rows ->
             val mapped = sortedForLobby(rows.mapNotNull(::user))
-            if (users != mapped) users = mapped
+            if (this.users != mapped) this.users = mapped
         }
         // **서버 순서 그대로**. 키가 아예 없으면(옛 서버) 들고 있던 목록을 지우지 않는다.
-        response.matches?.let { rows ->
+        if (full) response.matches?.let { rows ->
             val live = rows.mapNotNull(::liveMatch)
             if (liveMatches != live) liveMatches = live
         }
@@ -837,6 +846,9 @@ class ChessStore(
             incrementMs = row.incrementMs ?: incrementMs,
             turnStartedAt = if (isFinished) null else deviceDate(row.turnStartedMs),
             running = turn,
+        ).flagFallen(
+            endReason = if (isFinished) ChessEndReason.fromRawValue(row.endReason) else null,
+            turn = ChessColor.fromRawValue(row.turn ?: "") ?: position?.sideToMove,
         )
         val outcome = when (row.result) {
             "draw" -> ChessMatchOutcome.draw
@@ -1448,7 +1460,7 @@ class ChessStore(
     /** 신호 한 번의 조회: 진행 중 1:1 판이 있으면 그 판, 아니면 로비(신청 둘 + 진행 중 판 id). */
     suspend fun syncOnce() {
         val current = match
-        if (current != null && !current.isFinished && !isAIMatch) refreshMatch(current.id) else refreshLobby()
+        if (current != null && !current.isFinished && !isAIMatch) refreshMatch(current.id) else refreshLobby(users = isWindowVisible)
     }
 
     /** 조인 직후·깨어남의 따라잡기: 로비 한 번(+ 그 응답이 가리키는 판). **`syncOnce` 가 아니다** — 그 사이 온 신청을 영영 모른다. */
@@ -1456,7 +1468,7 @@ class ChessStore(
         // 〔판 22〕 끊긴 사이 상대가 기권하면 로비의 진행 중 판이 비어 아래 조회가 안 나가고, 내 차례라 폴링도 안 묻는다 — 들고 있던 판이 그대로면 그 판을
         // 한 번 읽는다(오목 `catchUp` 과 같은 꼴 · AI 판은 `refreshMatch` 가 막는다).
         val held = match
-        refreshLobby()
+        refreshLobby(users = isWindowVisible)
         val current = match
         if (held != null && !held.isFinished && current != null && current.id == held.id && !current.isFinished) refreshMatch(held.id)
     }
@@ -1472,12 +1484,13 @@ class ChessStore(
     }
 
     /** 팝오버 열림(30초 스로틀). */
-    fun refreshLobbyIfStale() {
+    fun refreshLobbyIfStale(users: Boolean = false) {
         if (host?.session == null) return
         val now = clock()
-        if (now.timeIntervalSince(lastMenuLobbyAt) < menuLobbyThrottleSeconds) return
+        if (now.timeIntervalSince(if (users) lastLobbyRequestAt else lastMenuLobbyAt) < menuLobbyThrottleSeconds) return
         lastMenuLobbyAt = now
-        launch { refreshLobby() }
+        if (users) lastLobbyRequestAt = now
+        launch { refreshLobby(users) }
     }
 
     // MARK: - 폴링 (창이 보일 때만)
@@ -1566,6 +1579,7 @@ class ChessStore(
         stateAgain = false
         lobbyInFlight = false
         lobbyAgain = false
+        lobbyWantsUsers = false
         stateInFlightID = null
         pendingStateID = null
         if (phase != ChessPhase.lobby) phase = ChessPhase.lobby

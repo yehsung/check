@@ -40,6 +40,7 @@ suspend fun MeStore.loadShop() {
     val generation = context.generation
     // 루비 미러에 쓴 횟수를 **떠날 때** 찍는다 — 도착했을 때 그 사이 누가 썼으면 이 조회는 그 쓰기보다 옛 서버를 말한다.
     val rubyWriteAtDeparture = context.ruby.rubyWriteSerial
+    var didRead = false
     shopState.isLoading = true
     shopState.hasFailed = false
     try {
@@ -58,8 +59,13 @@ suspend fun MeStore.loadShop() {
         applyShopState(state)
         shopState.hasLoaded = true
         shopState.loadedAt = context.clock.now()
+        didRead = state.characters != null
     } finally {
-        if (isCurrent("shop", serial)) shopState.isLoading = false
+        if (isCurrent("shop", serial)) {
+            shopState.isLoading = false
+            // 끊긴 구매를 확인하던 중이면 이 읽기의 끝이 답이다.
+            if (generation == context.generation) settleCharacterPurchaseCheck(didRead)
+        }
     }
 }
 
@@ -229,6 +235,7 @@ fun MeStore.isShardOnly(id: String): Boolean = CharacterCatalog.isShardOnlyBuilt
 /** 카드를 눌렀을 때. **고르기만 한다.** 가진 것은 고르지 않고 그 사실을 말한다. 같은 것을 다시 누르면 선택을 푼다. */
 fun MeStore.selectShopItem(id: String) {
     if (purchasingID != null) return
+    characterPurchaseCheck.forgetRetry()
     shopGachaHintID = null
     shopGiftHintID = null
     if (isOwned(id)) {
@@ -258,7 +265,7 @@ fun MeStore.selectShopItem(id: String) {
         return
     }
     shopSelection = if (shopSelection == id) null else id
-    shopNotice = null
+    shopNotice = purchaseCheckNoticeForSelection
 }
 
 val MeStore.shopSelectionPrice: Long? get() = shopSelection?.let { price(it) }
@@ -266,7 +273,10 @@ val MeStore.shopSelectionPrice: Long? get() = shopSelection?.let { price(it) }
 /** 지금 고른 것을 살 수 있는가. 잔량이나 값을 **모르면 false**. */
 val MeStore.canConfirmPurchase: Boolean
     get() {
-        if (purchasingID != null || shopSelection == null) return false
+        val id = shopSelection
+        if (purchasingID != null || id == null || characterPurchaseCheck.readingID != null) return false
+        // 샀는지 모르는 것은 루비가 이미 빠져 모자라 보여도 누를 수 있다 — 누르면 먼저 읽는다.
+        if (characterPurchaseCheck.needsReadFirst(id)) return true
         val have = rubyBalance ?: return false
         val price = shopSelectionPrice ?: return false
         return have >= price
@@ -287,9 +297,20 @@ val MeStore.shopBarDetail: String?
 /** INV-MeStoreCharacters-42a6fefb 이식: **실제 구매는 여기 하나뿐이다**(확인 대화상자의 [구매하기]만 부른다). */
 fun MeStore.confirmPurchase() {
     val id = shopSelection ?: return
-    if (purchasingID != null || !context.sessionStore.isSignedIn) return
+    if (purchasingID != null || characterPurchaseCheck.readingID != null || !context.sessionStore.isSignedIn) return
+    // 확인 창을 연 사이 가진 것으로 밝혀졌다 — 사는 요청을 내지 않는다.
+    if (isOwned(id)) {
+        shopSelection = null
+        shopNotice = MeText.alreadyOwned
+        return
+    }
     val have = rubyBalance
     val price = shopSelectionPrice
+    // 샀는지 모르는 것을 다시 눌렀다 — 먼저 읽고, 안 가진 것이 확실할 때만 이어서 산다.
+    if (characterPurchaseCheck.needsReadFirst(id)) {
+        checkCharacterPurchase(id, retryPrice = price)
+        return
+    }
     if (have == null || price == null) {
         launch { loadShop() }
         return
@@ -309,8 +330,7 @@ fun MeStore.confirmPurchase() {
                 context.withSessionRetry { s -> service.buyCharacter(s.accessToken, id, protocolVersion) }
             } catch (e: Throwable) {
                 if (generation != context.generation) return@launch
-                if (AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled) return@launch
-                shopNotice = MeText.buyFailed
+                if (isPurchaseOutcomeUnknown(e)) checkCharacterPurchase(id) else shopNotice = MeText.buyFailed
                 return@launch
             }
             applyPurchaseResponse(response, id, generation)
@@ -424,6 +444,8 @@ fun MeStore.charactersDidAppear() {
 }
 
 fun MeStore.shopDidDisappear() {
+    characterPurchaseCheck.release()
+    omokSkinPurchaseCheck.release()
     omokSkinNotice = null
     shopNotice = null
     shopGachaHintID = null

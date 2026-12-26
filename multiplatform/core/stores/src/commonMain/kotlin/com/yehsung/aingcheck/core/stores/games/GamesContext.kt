@@ -58,8 +58,14 @@ interface GamesBoardGameLink {
     fun stopWatching()
     suspend fun catchUp()
 
-    /** 로비 30초 스로틀 조회(체스 — 받은함 RPC 가 없다). 오목은 받은함([GamesGomokuLink.refreshInboxIfStale])을 쓴다. */
-    fun refreshLobbyIfStale()
+    /** 내 전적을 이미 안다(체스 카드의 전적 줄). 모르면 허브가 한 번 전체 로비로 읽는다. 로비에서 전적을 안 읽는 게임(오목)은 늘 참. */
+    val knowsRecord: Boolean get() = true
+
+    /**
+     * 로비 30초 스로틀 조회(체스 — 받은함 RPC 가 없다). 오목은 받은함([GamesGomokuLink.refreshInboxIfStale])을 쓴다.
+     * [users] 거짓이면 가벼운 로비(받은 신청 · 내 판만), 참이면 사람 목록 · 전적까지.
+     */
+    fun refreshLobbyIfStale(users: Boolean = false)
 }
 
 /** 오목 쪽에만 있는 문(받은함 · 탭 배지 · AI 선택기). */

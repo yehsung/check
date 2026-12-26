@@ -489,8 +489,11 @@ fun GamesHillDuelMatchView(
     CompositionLocalProvider(LocalDensity provides Density(density.density, min(density.fontScale, HillPedalLayout.MAX_FONT_SCALE))) {
         Box(modifier) {
             BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = AingDimens.sideMargin)) {
-                val width = maxWidth
-                Column(Modifier.fillMaxSize().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val width = HillDuelBoardSize.width(maxWidth, maxHeight)
+                Column(
+                    Modifier.fillMaxSize().padding(top = HillDuelBoardSize.top), verticalArrangement = Arrangement.spacedBy(HillDuelBoardSize.gap),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     HillDuelMatchHeader(duel, match?.stake)
                     HillDuelProgressCard(shot, match?.opponentName ?: HillDuelNoticeText.someone, match?.opponentCharacter, match?.limitS ?: 180)
                     HillDuelStage(duel, shot, art, Modifier.width(width).aspectRatio((MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight).toFloat()))
@@ -540,7 +543,7 @@ fun GamesHillDuelMatchView(
 /** 머리 줄 — 한 줄 규칙 · (판 중) 판돈 칩 또는 알림(맥 `HillDuelHeader` 의 오른쪽). 제목은 위 머리 막대가 말한다. */
 @Composable
 private fun HillDuelMatchHeader(duel: HillDuelStore, stake: Long?) {
-    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(HillDuelBoardSize.header), verticalAlignment = Alignment.CenterVertically) {
         Text(
             HillDuelNoticeText.tagline, style = TextStyle(fontSize = 11.sp), color = HillDuelPalette.secondary, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
@@ -571,7 +574,7 @@ private fun HillDuelMatchHeader(duel: HillDuelStore, stake: Long?) {
 internal fun HillDuelProgressCard(shot: HillDuelSnapshot, opponentName: String, opponentCharacter: String?, limitS: Int) {
     val tnum = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Black, fontFeatureSettings = TNUM)
     Row(
-        Modifier.fillMaxWidth().height(48.dp).background(HillDuelPalette.card, RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().height(HillDuelBoardSize.progress).background(HillDuelPalette.card, RoundedCornerShape(12.dp))
             .border(1.dp, HillDuelPalette.cardLine, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -760,6 +763,29 @@ internal fun HillDuelPedals(duel: HillDuelStore, width: Dp, enabled: Boolean, ga
             accessibility = GamesMiniGameText.hillGasPedalAccessibility, forward = true,
             pressed = gasLit && enabled, enabled = enabled, tag = HillPedalTags.GAS, width = pedalWidth,
         ) { down -> duel.pedal(gas = true, down = down) }
+    }
+}
+
+/**
+ * 판 폭. 폰 세로는 좌우 여백 안 폭 그대로다. 머리 · 진행 막대 · 페달 · [기권]이 설 자리가 높이에 안 남는 화면(펼친 폴드 · 가로로 든 태블릿)에서는
+ * 남는 높이가 판 높이를 정하고 폭은 비율대로 줄여 가운데 둔다(혼자 하는 판 `MiniGameBoardSize` 와 같은 규칙).
+ */
+internal object HillDuelBoardSize {
+    val top: Dp = 4.dp
+    val gap: Dp = 10.dp
+    val header: Dp = 30.dp
+    val progress: Dp = 48.dp
+    /** 아래 카드 줄의 가장 작은 높이 — [기권](40)과 그 아래 여백이 보인다. */
+    private val cards: Dp = 40.dp + AingDimens.space6
+    private val leastHeight: Dp = 120.dp
+
+    private val chrome: Dp get() = top + header + gap + progress + gap + gap + HillPedalLayout.height + gap + cards
+
+    fun width(maxWidth: Dp, maxHeight: Dp): Dp {
+        val ratio = (MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight).toFloat()
+        val room = maxHeight - chrome
+        if (maxHeight == Dp.Infinity || maxWidth / ratio <= room) return maxWidth
+        return minOf(maxWidth, room.coerceAtLeast(leastHeight) * ratio)
     }
 }
 

@@ -421,7 +421,7 @@ class TankRoundRecorder(
 
     companion object {
         /** 인편의 기기 키 — **계정별**(남의 점수를 내 이름으로 올리지 않는다). 허브 키(`aing.minigame.pending.`)와 따로다. */
-        fun pendingKey(userID: String): String = "aing.tank.pending.$userID"
+        fun pendingKey(userID: String): String = GamesMiniGameHub.tankPendingKey(userID)
 
         private val pendingJson = Json { ignoreUnknownKeys = true }
 

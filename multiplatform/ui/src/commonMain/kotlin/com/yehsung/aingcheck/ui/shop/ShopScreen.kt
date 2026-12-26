@@ -8,7 +8,7 @@ package com.yehsung.aingcheck.ui.shop
 
 import com.yehsung.aingcheck.core.rules.santa.SantaBoss
 import com.yehsung.aingcheck.core.rules.santa.SantaBossCopy
-import com.yehsung.aingcheck.core.stores.me.santaBossRow
+import com.yehsung.aingcheck.core.stores.me.offersSantaPlayInShop
 import com.yehsung.aingcheck.ui.components.kit.AingButtonFrame
 import com.yehsung.aingcheck.ui.components.kit.ButtonKind
 import com.yehsung.aingcheck.ui.components.kit.ButtonSize
@@ -168,7 +168,9 @@ fun MeShopScreen(
     }
     if (showsOdds) MeGachaOddsSheetHost(store) { showsOdds = false }
     if (showsExchange) MeGachaExchangeSheetHost(store) { showsExchange = false }
-    if (confirming) {
+    // 창을 연 사이 이미 산 것으로 밝혀지면 고른 것이 풀린다 — 이름 없는 창을 남기지 않는다.
+    LaunchedEffect(store.shopSelection) { if (store.shopSelection == null) confirming = false }
+    if (confirming && store.shopSelection != null) {
         val price = store.shopSelectionPrice
         val balance = store.rubyBalance
         ConfirmSheet(
@@ -310,7 +312,7 @@ fun PurchaseBar(store: MeStore, onPlaySanta: (() -> Unit)? = null, onBuy: () -> 
             }
             if (giftHint == null) {
                 BuyButton(store, onBuy)
-            } else if (giftHint == SantaBoss.characterID && onPlaySanta != null && store.santaBossRow != null) {
+            } else if (giftHint == SantaBoss.characterID && onPlaySanta != null && store.offersSantaPlayInShop) {
                 // 〔12-23 · 대표 #d_V4bzaYoVdSR2〕 미션 화면 산타 줄이 설 때만 — 행사가 끝났거나 꺼졌으면 얻는 길 글만 남는다.
                 AingButtonFrame(
                     Modifier.testTag(ShopTags.SANTA_PLAY), ButtonKind.Primary, ButtonSize.Sm, fillsWidth = false, enabled = true,

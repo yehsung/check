@@ -743,7 +743,8 @@ sealed interface MessagesConversationItem {
         override val isMine: Boolean get() = line.entry.isMine
     }
 
-    data class pending(val item: MessagesPendingOutgoing) : MessagesConversationItem {
+    /** [opensGap] — 위를 묶음 사이만큼 띄운다([MessagesConversationRules.opensGap]). [timeText] — 곁에 서는 시각(보내지 못한 줄 · 같은 분에 이어진 줄은 null). */
+    data class pending(val item: MessagesPendingOutgoing, val opensGap: Boolean = false, val timeText: String? = null) : MessagesConversationItem {
         override val id: String get() = "pending-${item.id}"
         override val isMine: Boolean get() = true
     }
@@ -765,6 +766,8 @@ data class MessagesBubbleLine(
     val startsGroup: Boolean,
     /** 내 말풍선 옆 **1**(서버가 읽음을 알고 · 내 말이고 · readByPeer == false). */
     val showsUnreadOne: Boolean,
+    /** 위를 묶음 사이만큼 띄운다([MessagesConversationRules.opensGap]). */
+    val opensGap: Boolean,
 )
 
 data class MessagesEmptyState(val symbol: String, val title: String, val hint: String?, val showsRetry: Boolean)
@@ -789,6 +792,23 @@ object MessagesConversationRules {
 
     fun showsUnreadOne(entry: MessageEntry, receiptsAvailable: Boolean): Boolean =
         receiptsAvailable && entry.isMine && entry.readByPeer == false
+
+    /**
+     * 이 말 위를 묶음 사이만큼 띄우는가 — 묶음의 첫 말([startsRun])이거나, 바로 윗말에 시각이 보인다([timeAbove]). 같은 사람이 이어 보낸 말이라도
+     * 시각 글자와 아래 사진이 붙어 보이지 않게 한다. 말의 종류(글 · 이모티콘 · 사진)는 보지 않는다. 1:1 과 그룹 대화방이 이 하나를 쓴다(아이폰 · 맥과 같은 규칙).
+     */
+    fun opensGap(startsRun: Boolean, timeAbove: Boolean): Boolean = startsRun || timeAbove
+
+    /** 바로 윗줄이 시각을 찍은 말인가(날짜 · 찌르기 줄은 아니다 — 제 여백이 따로 있다). */
+    private fun showsTime(item: MessagesConversationItem?): Boolean = when (item) {
+        is MessagesConversationItem.bubble -> item.line.showsTime
+        is MessagesConversationItem.pending -> item.timeText != null
+        else -> false
+    }
+
+    /** 보내는 중인 [item] 이 윗말([clock])의 시각을 넘겨받는가 — 같은 분이면 그렇다. 보내지 못한 줄은 시각이 없어 넘겨받지 않는다. */
+    private fun takesTime(item: MessagesPendingOutgoing?, clock: String, zone: TimeZone): Boolean =
+        item != null && item.state != MessagesPendingOutgoing.State.failed && MessageThreadBuilder.clockText(item.createdAt.timeIntervalSince1970, zone) == clock
 
     /** 찌르기 줄 한 줄(글자·아이콘은 코어). 달력을 **반드시 넘긴다**(KST — 기기 시간대가 다른 사람만 말풍선과 갈리지 않게). */
     fun pokeLine(entry: MessagePokeLogEntry, zone: TimeZone = MessagesTime.kst): MessagesPokeLogLine =
@@ -823,13 +843,15 @@ object MessagesConversationRules {
                     val previous = if (index > 0) bubbleEntry(timeline[index - 1]) else null
                     val next = if (index + 1 < timeline.size) bubbleEntry(timeline[index + 1]) else null
                     val continuesToNext = next?.let { it.isMine == entry.isMine && MessageThreadBuilder.clockText(it.createdAt, zone) == clock } ?: false
+                    val startsGroup = previous?.let { it.isMine != entry.isMine } ?: false
                     items += MessagesConversationItem.bubble(
                         MessagesBubbleLine(
                             entry = entry,
                             clockText = clock,
                             showsTime = !continuesToNext,
-                            startsGroup = previous?.let { it.isMine != entry.isMine } ?: false,
+                            startsGroup = startsGroup,
                             showsUnreadOne = showsUnreadOne(entry, receiptsAvailable),
+                            opensGap = opensGap(startsRun = startsGroup, timeAbove = showsTime(items.lastOrNull())),
                         ),
                     )
                 }
@@ -841,7 +863,18 @@ object MessagesConversationRules {
             val todayKey = MessageThreadBuilder.dayKey(n, zone)
             val lastDayKey = items.lastOrNull { it is MessagesConversationItem.day }?.let { (it as MessagesConversationItem.day).key }
             if (lastDayKey != todayKey) items += MessagesConversationItem.day(todayKey, MessageThreadBuilder.dayLabel(n, n, zone))
-            pending.mapTo(items) { MessagesConversationItem.pending(it) }
+            // 보내는 중인 말도 다 보내졌을 때와 같은 자리에 시각을 세운다 — 같은 분에 이어 보내면 윗말의 시각이 처음부터 새 말로 옮겨 간다(보내질 때 줄이 튀지 않게).
+            val above = (items.lastOrNull() as? MessagesConversationItem.bubble)?.line
+            if (above != null && above.entry.isMine && takesTime(pending.first(), above.clockText, zone)) {
+                items[items.lastIndex] = MessagesConversationItem.bubble(above.copy(showsTime = false))
+            }
+            for ((index, item) in pending.withIndex()) {
+                val clock = MessageThreadBuilder.clockText(item.createdAt.timeIntervalSince1970, zone)
+                val shows = item.state != MessagesPendingOutgoing.State.failed && !takesTime(pending.getOrNull(index + 1), clock, zone)
+                items += MessagesConversationItem.pending(
+                    item, opensGap(startsRun = false, timeAbove = showsTime(items.lastOrNull())), timeText = if (shows) clock else null,
+                )
+            }
         }
         return items
     }

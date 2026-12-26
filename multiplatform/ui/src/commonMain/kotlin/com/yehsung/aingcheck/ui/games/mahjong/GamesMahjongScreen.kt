@@ -200,7 +200,7 @@ private fun Lobby(store: GamesStore, mahjong: MahjongStore, myUserID: String?, o
     ) {
         // 〔새 디자인 4단계 · 로비 틀 B11f〕 그림 띠(전적 + 내 루비) → 받은 초대 → 방 → 공개 방 → 연습 상대 → 사람 → 순위. 규칙은 머리 책.
         GamesLobbyHero(
-            "mahjong", record = GamesMahjongText.record(mahjong.record?.avgRank, mahjong.record?.games ?: 0), ruby = store.rubyBalance,
+            "mahjong", record = mahjong.record?.let { GamesMahjongText.record(it.avgRank, it.games ?: 0) }, ruby = store.rubyBalance,
         )
         Text(GamesMahjongText.subtitle, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin))
         mahjong.notice?.let { InlineNotice(it, kind = NoticeKind.Info) }

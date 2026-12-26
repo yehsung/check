@@ -44,6 +44,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlin.math.floor
 
 /** 서비스 오류 → W1-c 판정 재료(함수 없음 = 스키마 없음 또는 HTTP 404). 허브와 순위 탭이 같은 표를 쓴다. */
@@ -247,6 +248,9 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         const val longOutageAfterAttempts: Int = 10
         val longOutageDelaysSeconds: List<Double> = listOf(120.0, 300.0)
 
+        /** 다시 닿은 신호(앱 복귀 · 망 돌아옴 · 실시간 재연결)가 백오프를 푸는 가장 짧은 간격(초) — 끊겼다 붙기를 거듭해도 이보다 자주 두드리지 않는다. */
+        const val reconnectPushGapSeconds: Double = 10.0
+
         /** n번째 실패 뒤 기다릴 초. */
         fun pendingRetryDelay(attempts: Int): Double = when {
             attempts > longOutageAfterAttempts * 2 -> longOutageDelaysSeconds[1]
@@ -257,6 +261,12 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         /** 토큰이 죽어 **그 판은 영영 못 올리는** 거절. 문구가 "다시 해 주세요"(복구된다는 뜻)와 갈린다. */
         val deadTokenStatuses: Set<String> = setOf("no_token", "token_expired")
 
+        /** 자정이 지났는데 판이 도는 중이면 이만큼씩 기다렸다 다시 본다(초). */
+        const val boardWaitForRoundSeconds: Double = 5.0
+
+        /** 자정을 기다리며 한 번에 자는 가장 긴 시간(초) — 폰이 깊이 잠든 동안 기다리기가 흐르지 않아, 길게 한 번 자면 그만큼 늦게 깬다. */
+        const val boardDayNapSeconds: Double = 60.0
+
         internal const val TAG: String = "minigame"
 
         /** 로컬 최고 키 — **계정별**(같은 폰을 다른 계정이 쓰면 남의 최고를 물려받지 않는다). */
@@ -264,6 +274,9 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
 
         /** 제출 인편의 영속 키. **계정별**이다(남의 점수를 내 이름으로 올리지 않는다). */
         fun pendingKey(userID: String): String = "aing.minigame.pending.$userID"
+
+        /** 혼자 하는 아잉 탱크의 인편 키(계정별 — 글자를 바꾸면 기기에 남은 점수를 잃는다). 쓰는 곳은 TankRoundRecorder, 지우는 곳은 [forgetPendingSubmits]. */
+        fun tankPendingKey(userID: String): String = "aing.tank.pending.$userID"
 
         /** 화면을 닫아 둔 사이에 인편이 TTL 로 죽었다는 표식(다음에 화면을 열 때 한 번 말한다). 계정별. */
         fun lostNoticeKey(userID: String): String = "aing.minigame.lostnotice.$userID"
@@ -280,8 +293,8 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
             store.remove(pendingKey(owner))
             store.remove(pauseDraftKey(owner))
             store.remove(lostNoticeKey(owner))
-            // 아잉 탱크의 인편(허브 밖 한 칸 — TankRoundRecorder)도 같은 자리에서 지운다.
-            store.remove(com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder.pendingKey(owner))
+            // 혼자 하는 아잉 탱크의 인편(허브 밖 한 칸)도 같은 자리에서 지운다 — 그 게임이 없는 앱에서도 지난 앱이 남긴 값은 지운다.
+            store.remove(tankPendingKey(owner))
         }
 
         private val pendingJson = Json { ignoreUnknownKeys = true }
@@ -432,10 +445,33 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
     /** 백오프 타이머 한 개 — 가장 먼저 돌아오는 인편에 맞춘다. */
     private var pendingRetryJob: Job? = null
 
+    /** 다시 닿은 신호가 마지막으로 백오프를 푼(또는 풀기로 당겨 둔) 시각과, 지금까지 온 신호의 수([retryPendingSubmitAfterReconnect]). */
+    private var lastReconnectPushAt: SwiftDate? = null
+    private var reconnectSignals = 0
+
     /** 출구에서 세운 안내("앱을 나가서 …")를 **비동기 제출 성공이 지우지 않게** 붙든다. */
     private var exitNoticeIsSticky = false
     private var resetGeneration = 0
     private var lastSummaryAt: SwiftDate? = null
+
+    // 오늘 순위가 **어느 날의 것인가**(12-25) — 화면을 켜 둔 채 한국 자정을 넘기면 어제 등수가 '오늘'로 남던 것.
+    /** [boards] 를 받기 시작한 한국 날(그 날의 0시). */
+    private var boardDay: SwiftDate? = null
+
+    /** 날이 바뀌어 비운 뒤 첫 화면 카드의 순위를 아직 다시 받지 않았다. */
+    private var summariesOwed = false
+
+    /** 날이 바뀌어 비운 어제 1등을 다시 받아야 할 게임(그때 열려 있던 것). */
+    private var winnerOwed: MiniGameKind? = null
+
+    /** [boardDay] 의 순위를 이미 물은 게임. */
+    private val boardAsked = HashSet<MiniGameKind>()
+
+    /** 오늘 순위를 그리는 화면이 지금 몇 개 서 있는가([keepTodayBoards]). 0 이면 아무것도 받지 않는다. */
+    private var boardWatchers = 0
+
+    /** 자정 뒤 다시 받기를 사람마다 어긋나게 하는 초(모두가 한꺼번에 부르지 않게 · 기기 시계가 조금 빨라도 서버의 새 날에 닿게). */
+    var boardDaySpread: () -> Double = { kotlin.random.Random.nextDouble(5.0, 45.0) }
 
     // MARK: 일시정지(관찰 대상 아님 — 화면은 `controller.pauseState` 를 본다)
 
@@ -613,7 +649,12 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         submittingKinds.clear()
         pendingRetryJob?.cancel()
         pendingRetryJob = null
+        lastReconnectPushAt = null
         lastSummaryAt = null
+        boardDay = null
+        summariesOwed = false
+        winnerOwed = null
+        boardAsked.clear()
         // 역대 순위도 남의 행이라 계정에 묶인다. 보기 선택([boardScope])은 앱 실행의 것이라 그대로 둔다(맥과 같다).
         clearAllTime(invalidate = true)
         allTimeLoading = false
@@ -627,14 +668,73 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
      */
     fun refreshSummariesIfStale() {
         if (!isSignedIn) return
+        rollBoardDay()
         val now = context.clock.now()
         val last = lastSummaryAt
         if (last != null && now.timeIntervalSince(last) < summaryThrottleSeconds) return
         lastSummaryAt = now
+        summariesOwed = false
         for (kind in visibleKinds) {
             loadLocalBest(kind)
             context.scope.launch { loadBoard(kind, withWinner = false) }
         }
+    }
+
+    /** 한국 날이 바뀌었으면 어제 순위를 비운다(어제 등수를 '오늘'로 그리지 않는다). 비웠으면 true. */
+    private fun rollBoardDay(): Boolean {
+        val today = TeamWeeklyGoal.koreanDayStart(context.clock.now())
+        val before = boardDay
+        if (before == today) return false
+        boardDay = today
+        if (before == null) return false
+        boards = emptyMap()
+        lastSummaryAt = null
+        boardAsked.clear()
+        summariesOwed = true
+        winnerOwed = activeKind
+        return true
+    }
+
+    /**
+     * 오늘 순위를 그리는 화면(게임 탭 · 무리 화면 · 게임 화면)이 서 있는 동안 돈다 — 한국 자정을 넘기면 조금 뒤([boardDaySpread]) 새 날의 순위를 받는다.
+     * 판이 도는 중이면 끝날 때까지 미룬다. 뒤에 가 있으면 받지 않는다(앞으로 올 때 [refreshBoardsOnReturn] 이 받는다).
+     */
+    suspend fun keepTodayBoards() {
+        boardWatchers += 1
+        try {
+            // 게임 화면에서 자정을 넘기고 돌아왔다 — 그 화면은 자기 게임 순위만 받았으므로 나머지 칸을 여기서 채운다.
+            if (summariesOwed) refreshSummariesIfStale()
+            while (true) {
+                // 깰 시각은 날마다 한 번 정하고, 짧게 끊어 자며 벽시계로 다시 본다.
+                val due = TeamWeeklyGoal.koreanDayStart(context.clock.now()).addingTimeInterval(86_400.0 + boardDaySpread())
+                while (true) {
+                    val left = due.timeIntervalSince(context.clock.now())
+                    if (left <= 0.0) break
+                    sleep(left.coerceIn(1.0, boardDayNapSeconds))
+                }
+                while (controller?.let { it.isPlaying && !it.isFrozen } == true) sleep(boardWaitForRoundSeconds)
+                if (!isInBackground) loadVisibleBoards(rolled = rollBoardDay())
+            }
+        } finally {
+            boardWatchers -= 1
+        }
+    }
+
+    /** 앱으로 돌아왔다: 순위를 그리는 화면이 서 있고 **날이 바뀌었을 때만** 다시 받는다(아이폰과 같다 — 오갈 때마다 부르지 않는다). */
+    fun refreshBoardsOnReturn() {
+        if (boardWatchers == 0 || !isSignedIn) return
+        loadVisibleBoards(rolled = rollBoardDay())
+    }
+
+    /** 날이 바뀌어 비운 순위 가운데 지금 화면이 그리는 것을 받는다. 비운 적이 없으면 아무것도 안 부른다. */
+    private fun loadVisibleBoards(rolled: Boolean) {
+        if (!isSignedIn) return
+        val kind = activeKind
+        if (kind == null) {
+            if (rolled || summariesOwed) refreshSummariesIfStale()
+            return
+        }
+        if (rolled || (summariesOwed && kind !in boardAsked)) context.scope.launch { loadBoard(kind, withWinner = false) }
     }
 
     /** 오늘 내 순위(1부터). 순위표에 없으면 null. */
@@ -762,6 +862,7 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
     }
 
     suspend fun performStartRound(kind: MiniGameKind, requested: Int) {
+        val signalsBefore = reconnectSignals
         try {
             if (!isSignedIn) return
             val sessionGeneration = context.generation
@@ -801,7 +902,7 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
                 if (requested != roundGeneration) return
                 log("round token request failed game=${kind.rawValue}")
                 // 토큰이 없는 채로 둔다. 토큰을 기다리는 인편이 있으면 백오프 뒤 다시 받는다(망 실패 — 끊김이 길면 간격을 늘린다).
-                deferPendingTokenWait(kind, outage = true)
+                deferPendingTokenWait(kind, outage = signalsBefore == reconnectSignals)
             }
         } finally {
             if (requested == roundGeneration) roundTokenInFlightKind = null
@@ -896,6 +997,38 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         schedulePendingRetry()
     }
 
+    /**
+     * 서버에 다시 닿았을 신호(앱 복귀 · 망 돌아옴 · 실시간 재연결) — **백오프 기다림까지 풀고** 바로 민다(맥 `retryMiniGamePendingSubmitAfterReconnect` ·
+     * 아이폰의 방아쇠). 끊김이 길면 백오프가 5분까지 늘어, 풀지 않으면 다시 이어진 뒤에도 그만큼 늦게 올라간다. 화면 열기 · 판 시작 같은 방아쇠는 풀지 않는다.
+     * 끊겼다 붙기를 거듭하면 [reconnectPushGapSeconds] 에 한 번만 풀고, 그 사이 온 신호는 버리지 않고 그 간격이 끝나는 때로 당겨 둔다.
+     * 두 번 올라가지 않는다: 떠 있는 제출은 건너뛰고, 다시 보내도 같은 토큰이다.
+     */
+    fun retryPendingSubmitAfterReconnect() {
+        reconnectSignals += 1
+        loadPendingIfNeeded()
+        val now = context.clock.now()
+        val waiting = pendingSubmits.any { it.heldUntilTrigger || it.isBackingOff(now) }
+        if (waiting) {
+            // 앞서 푼 때(또는 이미 당겨 둔 때)에서 이만큼은 띄운다. 기기 시계가 뒤로 가서 그 때가 터무니없이 멀면 무시한다.
+            val last = lastReconnectPushAt
+            val nextPushAt = when {
+                last == null || abs(now.timeIntervalSince(last)) >= reconnectPushGapSeconds -> null
+                last > now -> last
+                else -> last.addingTimeInterval(reconnectPushGapSeconds)
+            }
+            lastReconnectPushAt = nextPushAt ?: now
+            pendingSubmits = pendingSubmits.map {
+                when {
+                    !it.heldUntilTrigger && !it.isBackingOff(now) -> it
+                    // 이미 더 일찍 돌아올 인편은 그대로 둔다.
+                    nextPushAt != null && !it.heldUntilTrigger && it.nextRetryAt?.let { at -> at <= nextPushAt } == true -> it
+                    else -> it.copy(heldUntilTrigger = false, nextRetryAt = nextPushAt)
+                }
+            }
+        }
+        retryPendingSubmitIfAny(fromTrigger = false)
+    }
+
     private fun GamesPendingSubmit.isBackingOff(now: SwiftDate): Boolean = nextRetryAt?.let { it > now } == true
 
     /** 디스크에서 되살린 인편이 있는데 이번 로그인의 공개 여부를 아직 못 들었으면 먼저 묻고 **이번 밀기를 멈춘다**. 못 들으면 다음 방아쇠가 다시 묻는다. */
@@ -929,9 +1062,12 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         // ★ 다른 계정 인편을 제출하지 않는다: 지금 세션의 주인과 인편 목록의 주인이 같고 목록에 그 인편이 그대로 있을 때만 — 아래 첫 왕복까지 멈춤점이 없다.
         val owner = myUserID
         if (owner == null || pendingOwner != owner || pendingSubmits.none { it.id == entry.id && it.token == token }) return
+        // 어제 순위와 견줘 앞질렀다고 말하지 않게, 날이 바뀌었으면 먼저 비운다.
+        rollBoardDay()
         // 〔판 16 · 16번〕 제출 전 오늘 순위(화면이 쥐고 있던 것) — 제출 뒤 다시 읽은 순위와 견줘 앞지른 사람을 찾는다. 못 읽은 표면 견주지 않는다.
         val boardBefore = boards[kind]?.takeIf { it.loaded && !it.failed }?.entries
         submittingKinds += kind
+        val signalsBefore = reconnectSignals
         val sessionGeneration = context.generation
         val generation = resetGeneration
         // 한 번만 내린다 — 꼬리가 띄운 다음 제출의 깃발을 뒤늦은 finally 가 내리면 같은 토큰이 두 번 동시에 나간다. 계정이 바뀌었으면 건드리지 않는다.
@@ -1031,7 +1167,8 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
             release()
             log("submit failed (network) game=${kind.rawValue}")
             // 네트워크 실패는 인편을 **남긴다** — 백오프 뒤, 그리고 다음 방아쇠에 같은 토큰으로 한 번 더 보낸다(끊김이 길면 간격을 늘린다).
-            deferPendingRetry(entry.id, outage = true)
+            // 보내는 사이 다시 닿은 신호가 왔으면(끊긴 연결에 매달려 있던 요청) 긴 끊김으로 치지 않는다 — 그 신호가 이 인편을 건너뛰었다.
+            deferPendingRetry(entry.id, outage = signalsBefore == reconnectSignals)
             showRetrying()
             exitNoticeIsSticky = false
             // 인편이 살아 있으면 새 토큰은 안 받는다. 인편이 방금 TTL 로 버려졌을 때만 다음 판의 토큰을 미리 받는다.
@@ -1511,11 +1648,18 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         val sessionGeneration = context.generation
         val generation = resetGeneration
         val service = context.service
+        rollBoardDay()
+        val day = boardDay
+        boardAsked += kind
+        // 어제 1등은 날이 바뀔 때만 바뀐다 — 비운 뒤 처음 받을 때 함께 받는다.
+        val wantsWinner = withWinner || winnerOwed == kind
+        if (wantsWinner && winnerOwed == kind) winnerOwed = null
         val state = boards[kind] ?: GamesMiniGameBoard()
         if (!state.loading) boards = boards + (kind to state.copy(loading = true, failed = false))
         try {
             val entries = context.withSessionRetry { session -> service.fetchMiniGameBoard(session.accessToken, kind.rawValue, null) }
-            if (sessionGeneration != context.generation || generation != resetGeneration) return
+            // 묻는 사이 날이 바뀌어 비웠으면 이 응답은 어제 것이다 — 버린다(새 날의 받기가 따로 있다).
+            if (sessionGeneration != context.generation || generation != resetGeneration || day != boardDay) return
             val next = (boards[kind] ?: GamesMiniGameBoard()).copy(
                 entries = entries.sortedForMiniGameBoard(context.collation), loaded = true, loading = false, failed = false,
             )
@@ -1525,7 +1669,7 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         } catch (e: Exception) {
             if (e is CancellationException && !AuthErrorRules.isTransport(e)) throw e
             if (AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled) return
-            if (sessionGeneration != context.generation || generation != resetGeneration) return
+            if (sessionGeneration != context.generation || generation != resetGeneration || day != boardDay) return
             val base = boards[kind] ?: GamesMiniGameBoard()
             // 표·함수가 아직 없는 서버: 실패가 아니라 "아직 기록이 없다"로 조용히 접는다(맥과 같다).
             val next = if (e == SupabaseWorkServiceError.DatabaseSchemaMissing) base.copy(loading = false, loaded = true)
@@ -1533,14 +1677,14 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
             boards = boards + (kind to next)
             return
         }
-        if (!withWinner) return
+        if (!wantsWinner) return
         val winner = try {
             context.withSessionRetry { session -> service.fetchMiniGameYesterdayWinner(session.accessToken, kind.rawValue) }
         } catch (e: Exception) {
             if (e is CancellationException && !AuthErrorRules.isTransport(e)) throw e
             null
         }
-        if (sessionGeneration != context.generation || generation != resetGeneration) return
+        if (sessionGeneration != context.generation || generation != resetGeneration || day != boardDay) return
         val current = boards[kind] ?: return
         if (current.yesterdayWinner != winner) boards = boards + (kind to current.copy(yesterdayWinner = winner))
     }

@@ -818,6 +818,36 @@ class TeamChatStoreTest {
         e.h.assertClean()
     }
 
+    // 없으면: 받는 도중 뒤로 갔다 왔거나 인터넷이 끊겼다 이어져도 그룹 사진이 누를 때까지 '못 보임'이다 — 또는 못 받는 사진을 끝없이 다시 묻는다.
+    @Test
+    fun interruptedPhotosAreAskedOnceMoreAfterReturn(): Unit = runTest {
+        val path = "$TEAM_A/$OTHER/$FILE.jpg"
+        val e = make(route = { r ->
+            when {
+                r.method == "POST" && r.path == "/storage/v1/object/sign/team-chat-photos/$path" -> Reply.Json("""{"message":"boom"}""", 500)
+                r.rpcName == "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[]}""")
+                else -> null
+            }
+        })
+        fun asks() = e.h.server.requests.count { it.path.endsWith(path) }
+        // ① 날고 있는 사이 앱이 앞으로 왔고, 실패는 그 뒤에 온다.
+        e.store.requestPhoto(path)
+        assertEquals(TeamChatPhotoState.loading, e.store.photoState(path))
+        e.store.appDidBecomeActive()
+        advanceUntilIdle()
+        assertNull(e.store.photoState(path), "보이는 말풍선이 다시 부탁할 수 있어야 한다")
+        val one = asks()
+        e.store.requestPhoto(path)
+        advanceUntilIdle()
+        assertEquals(TeamChatPhotoState.failed, e.store.photoState(path), "두 번째도 못 받았으면 실패로 남는다(고리 없음)")
+        assertEquals(2 * one, asks())
+        // ② 망이 돌아왔다 — 실패만 잊고, 스토어가 혼자 묻지는 않는다.
+        e.store.retryInterruptedPhotos()
+        advanceUntilIdle()
+        assertNull(e.store.photoState(path))
+        assertEquals(2 * one, asks())
+    }
+
     // ---------------------------------------------------------------- 줄 모양
 
     // 없으면: 탈퇴한 사람 글에 빈 이름 · 남의 사진이 서거나, 가린 글 본문이 그대로 보이거나, 사진 없는 사람이 빈 동그라미가 된다.

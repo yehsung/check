@@ -153,6 +153,19 @@ data class ChessServerClock(
         return if (raw > 0.0) raw else 0.0
     }
 
+    /**
+     * 시간이 다 돼 끝난 판(`timeout` · `timeout_insufficient`)이면 시간이 떨어진 쪽(끝난 국면의 차례)을 0 으로 한 시계.
+     * 서버는 그 판의 `*_ms_left` 를 마지막 수 때 값으로 남긴다 — 그대로 그리면 시간이 다 돼 진 쪽 시계에 몇 초 · 몇 분이 남아 보였다.
+     */
+    fun flagFallen(endReason: ChessEndReason?, turn: ChessColor?): ChessServerClock {
+        if (endReason != ChessEndReason.timeout && endReason != ChessEndReason.timeoutInsufficient) return this
+        return when (turn) {
+            ChessColor.white -> copy(whiteMsLeft = 0)
+            ChessColor.black -> copy(blackMsLeft = 0)
+            null -> this
+        }
+    }
+
     /** 차례 마감(기기 시계). 시계가 멈춰 있으면 null. 서버 `deadline_ms` 와 **같은 값**이라 그 키를 읽지 않는다. */
     val deadline: SwiftDate?
         get() {

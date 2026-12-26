@@ -35,7 +35,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
-import com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockRows
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingField
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
@@ -63,14 +63,14 @@ object GroupGameBlockTags {
 internal fun gameBlocksSummary(keys: List<String>): String {
     val shown = GameBlockKeys.normalized(keys)
     if (shown == listOf(GameBlockKeys.all)) return GameBlockText.settingsAllOn
-    // 〔12-11 내림〕 내린 게임은 이름을 말하지 않는다(GamesTakedown).
-    val names = shown.filterNot { GamesTakedown.hides(it) }.mapNotNull { GameBlockKeys.name(it) }
+    // 이 앱에 없는 게임도 이미 막아 둔 것이면 이름을 말한다(GameBlockRows).
+    val names = shown.mapNotNull { GameBlockRows.name(it) }
     return if (names.isEmpty()) GameBlockText.settingsNone else names.joinToString(" · ")
 }
 
-/** 그룹 설정 '막은 게임' 줄의 오른쪽 글: 없음 · 3개 · 모두. 내린 게임은 세지 않는다(두 폰 같은 글). */
+/** 그룹 설정 '막은 게임' 줄의 오른쪽 글: 없음 · 3개 · 모두. 이 앱에 없는 게임도 이미 막아 둔 것이면 센다(두 폰 같은 글). */
 internal fun gameBlocksCount(keys: List<String>): String {
-    val shown = GameBlockKeys.normalized(keys).filterNot { GamesTakedown.hides(it) }
+    val shown = GameBlockKeys.normalized(keys)
     return when {
         shown == listOf(GameBlockKeys.all) -> "모두"
         shown.isEmpty() -> "없음"
@@ -119,13 +119,13 @@ internal fun GroupGameBlocksEditor(store: GroupSettingsStore) {
                 }
             }
             GameBlockCheckRow(GameBlockText.settingsAll, GameBlockText.settingsAllDetail, allOn, enabled = !saving, tag = GroupGameBlockTags.ALL) { on ->
-                // 〔12-12 내림 검토〕 '모두 막기'를 끄면 보이는 줄만 비운다 — 내린 게임(GamesTakedown)을 이미 막아 둔 키는 남긴다(줄이 없어 되살릴 길이 없다).
+                // 〔12-12 내림 검토〕 '모두 막기'를 끄면 늘 서는 줄만 비운다 — 이 앱에 없는 게임을 이미 막아 둔 키는 남긴다(풀고 나면 다시 막을 줄이 없다 · 풀려면 그 줄의 체크를 뺀다).
                 // 빈 값으로 두면 켰다 끄기만 해도 [저장]이 켜지고, 누르면 맥 · 아이폰에서 막아 둔 게임이 조용히 풀린다.
-                groups.editGameBlocks(store.teamID, if (on) listOf(GameBlockKeys.all) else saved.filter { GamesTakedown.hides(it) })
+                groups.editGameBlocks(store.teamID, if (on) listOf(GameBlockKeys.all) else saved.filter { GameBlockRows.onlyWhenBlocked(it) })
             }
             // '모두 막기'면 낱개 체크를 모두 켠 채 흐리게(§2) — 풀려면 '모두 막기'를 먼저 끈다.
-            // 〔12-11 내림〕 내린 게임은 줄이 없다 — 이미 막아 둔 값은 서버에 그대로 남는다(저장해도 지우지 않는다).
-            val rows = GamesTakedown.shownBlockKeys
+            // 이 앱에 없는 게임은 이미 막아 둔 때만 줄이 선다 — 풀 수는 있고 새로 막을 수는 없다(GameBlockRows).
+            val rows = GameBlockRows.rows(saved)
             rows.forEachIndexed { i, (key, name) ->
                 GameBlockCheckRow(
                     name, null, allOn || key in current, enabled = !saving && !allOn, tag = GroupGameBlockTags.row(key),

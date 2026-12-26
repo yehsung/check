@@ -5,6 +5,8 @@
 // 값을 그대로 읽고 자리만 옮긴다(클라 게이트는 짝 — 딥링크 쪽은 GamesStore.routeStep). Windows 는 옛 GamesHubScreen 을 그대로 쓴다(v1 동결).
 package com.yehsung.aingcheck.ui.games.minigame.hub
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
+import com.yehsung.aingcheck.core.foundation.ship.shipsSoloTank
 import androidx.compose.ui.semantics.testTag
 import com.yehsung.aingcheck.ui.screens.session.kit.PersonAvatar
 import com.yehsung.aingcheck.core.wire.games.AlkkagiPlayerWire
@@ -147,7 +149,7 @@ data class PhoneHubTile(
         if (badge !is GamesHubBadge.TodayRank) return null
         val text = when (val d = destination) {
             is GamesDestination.MiniGame -> d.kind.scoreText(badge.score).takeIf { it != "${badge.score}점" }
-            GamesDestination.Tank -> TankScoreText.score(badge.score)
+            GamesDestination.Tank -> if (shipsSoloTank()) TankScoreText.score(badge.score) else null
             else -> null
         } ?: return null
         return badge.rank to text
@@ -234,7 +236,7 @@ fun hubLiveOpponent(store: GamesStore, id: String): GamesLiveOpponent? {
         } ?: c.yut?.opponentToReturnTo?.let { of(it.displayName, it.userId, it.avatarUrl, it.character) } // 내가 나온 판 — 서버가 대신 두니 '내 차례'는 안 붙인다
         "tug" -> c.tug?.match?.takeIf { !it.isPractice && !it.isFinished }?.let { of(it.opponentName, it.opponentID, null, it.opponentCharacter) }
         "hill.duel" -> c.hillDuel?.match?.takeIf { !it.isFinished }?.let { of(it.opponentName, it.opponentID, it.opponentAvatarURL, it.opponentCharacter) }
-        "bump_soccer" -> c.bumpSoccer?.match?.takeIf { !it.isFinished }?.let { of(it.opponentName, it.opponentID, it.opponentAvatarURL, it.opponentCharacter) }
+        "bump_soccer" -> store.bumpSoccer?.match?.takeIf { !it.isFinished }?.let { of(it.opponentName, it.opponentID, it.opponentAvatarURL, it.opponentCharacter) }
         "tank.duel" -> c.tankDuel?.match?.takeIf { !it.isFinished }?.let { of(it.opponentName, it.opponentID, it.opponentAvatarURL, it.opponentCharacter) }
         else -> null
     }
@@ -306,7 +308,7 @@ private fun phoneHubTile(store: GamesStore, board: GamesHubBoardFacts, e: GamesH
             duel(GamesBusyGame.mahjong, GamesDestination.Mahjong, store.mahjongEntryBlock, store.hasLiveMahjongSeat, if (it.duelsEnabled) it.visibleInvites.size else 0)
         }
         // 박치기 축구(12-06): 연습 판은 서버 없이 늘 열린다 · 1:1 받은 신청 · 대국 중은 서버 문이 열렸을 때만(옛 카드 칩과 같은 규칙).
-        "bump_soccer" -> bumpSoccer?.let {
+        "bump_soccer" -> if (!shipsBumpSoccer()) null else bumpSoccer?.let {
             val door = store.bumpSoccerEntryVisible
             val facts = GamesHubTileFacts(
                 mine = door && store.hasLiveBumpSoccerMatch,
@@ -320,7 +322,7 @@ private fun phoneHubTile(store: GamesStore, board: GamesHubBoardFacts, e: GamesH
             duel(GamesBusyGame.tankDuel, GamesDestination.TankDuel, store.tankDuelEntryBlock, store.hasLiveTankDuelMatch, it.visibleInvites.size, it.outgoing != null)
         }
         // 아잉 탱크(12-07): 혼자 판 · 오늘 순위표 내 줄이 있으면 기록 딱지('1위 · 13번째 판 · 1:23.4' — 아이폰과 같은 칸 글).
-        "tank" -> tank?.let { t ->
+        "tank" -> if (!shipsSoloTank()) null else tank?.let { t ->
             PhoneHubTile(e, GamesDestination.Tank, GamesHubTileFacts(todayRank = t.todayRank(), todayScore = t.todayBest()))
         }
         else -> null
@@ -355,13 +357,15 @@ fun PhoneGamesHub(
     santa: GamesHubSanta? = null,
 ) {
     LaunchedEffect(store) { store.hubDidAppear() }
+    // 켜 둔 채 자정을 넘기면 오늘 순위를 다시 받는다.
+    LaunchedEffect(store) { store.miniGames.keepTodayBoards() }
     // 〔12-23〕 산타 상태는 앱이 앞에 올 때 이미 읽는다 — 그때 못 읽었을 때만 여기서 한 번(되풀이해 묻지 않는다).
     LaunchedEffect(Unit) { santa?.readIfUnknown?.invoke() }
     val fingers = remember { HubFingers() }
     val scroll = rememberScrollState()
     val santaRow = rememberSettledSantaRow(santa?.row?.invoke(), busy = fingers.down || scroll.isScrollInProgress)
     // 〔12-12 내림〕 내린 게임(탱크)이면 칸이 없으니 오늘 순위도 받지 않는다(셸도 재료를 주지 않지만 화면이 한 번 더 막는다).
-    LaunchedEffect(tank) { if (!GamesTakedown.hidesSolo(TankGroupBlock.key)) tank?.refresh?.invoke() }
+    LaunchedEffect(tank) { if (shipsSoloTank() && !GamesTakedown.hidesSolo(TankGroupBlock.key)) tank?.refresh?.invoke() }
     HubArtLoad()
     val colors = AingTheme.colors
     val tiles = phoneHubTiles(store, facts, bumpSoccer, tank, today = GamesHubCatalog.seoulDay(now().timeIntervalSince1970))
@@ -406,6 +410,7 @@ fun PhoneGamesHubGroupScreen(
     bumpSoccer: GamesHubBumpSoccer? = null,
     tank: GamesHubTank? = null,
 ) {
+    LaunchedEffect(store) { store.miniGames.keepTodayBoards() }
     HubArtLoad()
     val colors = AingTheme.colors
     val today = GamesHubCatalog.seoulDay(now().timeIntervalSince1970)

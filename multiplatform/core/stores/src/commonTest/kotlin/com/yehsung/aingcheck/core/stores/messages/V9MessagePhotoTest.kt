@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.core.wire.messages.MessagePhotoSendOutcome
 import com.yehsung.aingcheck.core.wire.messages.MessagePhotoText
 import com.yehsung.aingcheck.core.wire.messages.SendPhotoMessageRequest
 import com.yehsung.aingcheck.core.wire.messages.SendPhotoMessageResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -108,6 +109,39 @@ class V9MessagePhotoTest {
         assertNull(store.history.first { it.id == "ph-1" }.wire.photo, "24시간 머리를 바꿨다")
         store.conversationDidDisappear("t1")
         assertTrue(store.photoMeta.isEmpty())
+        h.assertClean()
+    }
+
+    /** 〔A06〕 없으면: 상대가 지운 사진이 대화를 펴 둔 화면에 그대로 남는다(나갔다 들어올 때까지). */
+    @Test
+    fun aPhotoThePeerDeletedLeavesTheOpenConversation() = runTest {
+        val server = MessagesServer()
+        server.received("ph-1", peer, at = 10, body = "📷 사진")
+        server.received("ph-2", peer, at = 20, body = "📷 사진")
+        val base = server.base
+        // 사진 칸 답은 지운 뒤에도 옛 값 그대로 준다 — 지우기 전에 떠난 답이 늦게 온 것과 같다.
+        val h = StoreHarness(this) { r ->
+            if (r.rpcName == "message_page") Reply.Json("[" + photoRow("ph-2", base + 20, null) + "," + photoRow("ph-1", base + 10, "바다") + "]") else server.route(r)
+        }
+        h.signIn(me)
+        val store = photoStore(h)
+        store.appDidBecomeActive()
+        store.conversationDidAppear(peer, "t1")
+        advanceUntilIdle()
+        fun shown(id: String) = store.conversationMessages(peer).first { it.id == id }.wire
+        assertEquals(800L, shown("ph-1").photo?.width, "준비: 사진이 보이지 않는다")
+        val at = server.rows.indexOfFirst { it.id == "ph-1" }
+        server.rows[at] = server.rows[at].let { MessagesServer.Row(it.id, it.peer, it.name, "지운 글이에요", it.at, it.mine, it.readByPeer, it.unread, it.kind) }
+        store.realtimeMessageUpdate()
+        advanceUntilIdle()
+        assertNull(shown("ph-1").photo, "상대가 지운 사진이 남았다")
+        assertEquals("지운 글이에요", shown("ph-1").body)
+        assertNull(store.photoMeta[peer]?.get("ph-1"), "지운 사진을 표에 들고 있다")
+        assertEquals(800L, shown("ph-2").photo?.width, "안 지운 사진까지 사라졌다")
+        // 늦게 온 사진 칸 답이 표에 다시 넣어도 그리지 않는다.
+        store.absorbPhotoMeta(listOf(shown("ph-2").copy(id = "ph-1")), peer)
+        assertNotNull(store.photoMeta[peer]?.get("ph-1"), "준비: 늦은 답이 표에 들어가지 않았다")
+        assertNull(shown("ph-1").photo, "늦은 사진 칸 답이 지운 사진을 되살렸다")
         h.assertClean()
     }
 
@@ -315,5 +349,59 @@ class V9MessagePhotoTest {
         advanceUntilIdle()
         assertEquals(2, calls)
         h.assertClean()
+    }
+
+    // 없으면: 받는 도중 앱이 뒤로 갔다 와 끊긴 사진이 '못 보임'으로 굳어, 누르기 전에는 다시 안 온다 — 또는 못 받는 사진을 끝없이 다시 묻는다.
+    @Test
+    fun photoCutOffWhileAwayIsAskedOnceMore() = runTest {
+        val server = MessagesServer()
+        val h = StoreHarness(this) { r -> if (r.rpcName == "message_page") Reply.Json("[]") else server.route(r) }
+        h.signIn(me)
+        val store = photoStore(h)
+        val path = "$peer/0f8fad5b-d9cb-469f-a165-70867728950e.jpg"
+        val gate = CompletableDeferred<ByteArray>()
+        var calls = 0
+        store.photoDataLoader = { calls += 1; if (calls == 1) gate.await() else error("또 끊김") }
+        store.requestPhotoImage(path)
+        advanceUntilIdle()
+        assertEquals(MessagesPhotoLoadState.loading, store.photoLoadState(path))
+        store.appDidBecomeActive()
+        gate.completeExceptionally(IllegalStateException("뒤에 있는 사이 끊김"))
+        advanceUntilIdle()
+        assertNull(store.photoLoadState(path), "보이는 말풍선이 다시 부탁할 수 있어야 한다")
+        assertEquals(1, calls, "스토어가 보이지도 않는 사진을 혼자 다시 받았다")
+        store.requestPhotoImage(path)
+        advanceUntilIdle()
+        assertEquals(MessagesPhotoLoadState.failed, store.photoLoadState(path), "두 번째도 못 받았으면 실패로 남는다(고리 없음)")
+        store.requestPhotoImage(path)
+        advanceUntilIdle()
+        assertEquals(2, calls)
+    }
+
+    // 없으면: 인터넷이 끊긴 사이 못 받은 사진이 이어진 뒤에도 누를 때까지 '못 보임'이다.
+    @Test
+    fun failedPhotosAreForgottenWhenTheNetworkReturns() = runTest {
+        val server = MessagesServer()
+        val h = StoreHarness(this) { r -> if (r.rpcName == "message_page") Reply.Json("[]") else server.route(r) }
+        h.signIn(me)
+        val store = photoStore(h)
+        val path = "$peer/0f8fad5b-d9cb-469f-a165-70867728950e.jpg"
+        var online = false
+        var calls = 0
+        store.photoDataLoader = { calls += 1; if (online) "img".encodeToByteArray() else error("끊김") }
+        store.requestPhotoImage(path)
+        advanceUntilIdle()
+        assertEquals(MessagesPhotoLoadState.failed, store.photoLoadState(path))
+        online = true
+        store.retryInterruptedPhotos()
+        advanceUntilIdle()
+        assertNull(store.photoLoadState(path))
+        assertEquals(1, calls, "스토어가 보이지도 않는 사진을 혼자 다시 받았다")
+        store.requestPhotoImage(path)
+        advanceUntilIdle()
+        assertNotNull(store.photoImage(path))
+        store.retryInterruptedPhotos()
+        assertNotNull(store.photoImage(path), "받아 둔 사진까지 버렸다")
+        assertEquals(2, calls)
     }
 }

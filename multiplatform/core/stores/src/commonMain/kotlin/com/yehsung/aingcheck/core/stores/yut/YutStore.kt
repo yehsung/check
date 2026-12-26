@@ -598,8 +598,9 @@ class YutStore(
         if (id != null && practice == null) refreshState(id)
     }
 
-    suspend fun refreshLobby() {
-        val result = perform { service, token -> service.yutLobby(token) } ?: return
+    /** 가벼운 로비([users] 거짓)는 받은 초대 · 내 방과 판만 읽는다 — 사람 목록 · 공개 방 · 전적은 들고 있던 값을 이어 붙인다(없으면 null = 아직 모름). */
+    suspend fun refreshLobby(users: Boolean = true) {
+        val result = perform { service, token -> service.yutLobby(token, users) } ?: return
         when (result) {
             is DuelCall.Failure -> noteFailure(result.error)
             is DuelCall.Success -> {
@@ -612,7 +613,10 @@ class YutStore(
                 }
                 if (response.status != YutRPCStatus.ok) return
                 serverMissing = false
-                lobby = response
+                val before = lobby
+                lobby = if (users) response else response.copy(
+                    users = before?.users, publicRooms = before?.publicRooms, me = response.me?.copy(record = before?.me?.record),
+                )
                 pruneExpiredInvites()
                 // 처음 본 초대만 알린다(살아 있는 것만 — 만료 · 내가 앉은 방은 본 것으로만 적는다).
                 for (room in response.invites ?: emptyList()) {
@@ -644,13 +648,14 @@ class YutStore(
         }
     }
 
-    /** 허브가 열릴 때(20초 스로틀) — 받은 초대를 따라잡는다. */
+    /** 허브가 열릴 때(20초 스로틀) — 받은 초대를 가벼운 로비로 따라잡는다. 화면이 떠 있으면 사람 목록까지 읽는다. */
     fun refreshLobbyIfStale() {
         if (host?.session == null) return
         val last = lastLobbyAt
         if (last != null && clock().timeIntervalSince(last) <= lobbyPollSeconds) return
         lastLobbyAt = clock()
-        scope.launch { refreshLobby() }
+        val users = isWindowVisible
+        scope.launch { refreshLobby(users) }
     }
 
     suspend fun loadRanking(scope: String? = null) {
@@ -1109,7 +1114,7 @@ class YutStore(
                 do {
                     signalAgain = false
                     val m = match
-                    if (m != null && (m.isForming || m.isActive)) refreshState() else refreshLobby()
+                    if (m != null && (m.isForming || m.isActive)) refreshState() else refreshLobby(users = isWindowVisible)
                 } while (signalAgain)
             } finally {
                 signalRunning = false

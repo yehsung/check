@@ -96,9 +96,9 @@ class HillDuelScreenDesktopTest {
     }
 
     private fun lobbyJson(nowMs: Double): String =
-        """{"status":"ok","server_now_ms":${nowMs.toLong()},"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":2,"physics_version":2,""" +
+        """{"status":"ok","server_now_ms":${nowMs.toLong()},"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":2,"physics_version":4,""" +
             """"me":{"ruby_balance":20,"wins":0,"losses":0,"draws":0,"active_match_id":null,"incoming":[{"match_id":"eeeeeeee-0000-4000-8000-000000000001",""" +
-            """"from":{"id":"$PEER","display_name":"비"},"stake":3,"expires_at_ms":${nowMs.toLong() + 600_000},"terrain_version":2,"physics_version":2}],"outgoing":null},""" +
+            """"from":{"id":"$PEER","display_name":"비"},"stake":3,"expires_at_ms":${nowMs.toLong() + 600_000},"terrain_version":2,"physics_version":4}],"outgoing":null},""" +
             """"users":[{"id":"$PEER","display_name":"비","capable":true,"is_working":true}]}"""
 
     private fun state(
@@ -118,7 +118,7 @@ class HillDuelScreenDesktopTest {
         fun q(v: String?) = v?.let { "\"$it\"" } ?: "null"
         fun ms(v: Double?) = v?.toLong()?.toString() ?: "null"
         val final = if (finalMe != null) """{"me_m":$finalMe,"opponent_m":${finalOp ?: 0}}""" else "null"
-        return """{"match_id":"$matchID","status":"$status","stake":3,"seed":$SEED,"terrain_version":2,"physics_version":2,"goal_m":1000,"limit_s":180,""" +
+        return """{"match_id":"$matchID","status":"$status","stake":3,"seed":$SEED,"terrain_version":2,"physics_version":4,"goal_m":1000,"limit_s":180,""" +
             """"server_now_ms":${nowMs.toLong()},"start_at_ms":${startMs?.toLong()},"report_ms":1000,"checkpoint_ms":3000,"frame_ms":200,""" +
             """"me":{"id":"$ME","display_name":"나","ready":$meReady,"seq":$meSeq,"dist_m":${meDist ?: finalMe ?: 0},"out_at_ms":${ms(meOutMs)}},""" +
             """"opponent":{"id":"$PEER","display_name":"$opName","character":"fox","ready":true,"seq":1,"dist_m":${finalOp ?: 0},""" +
@@ -1041,14 +1041,14 @@ class HillDuelScreenDesktopTest {
     private fun twoInviteLobbyJson(nowMs: Double, outgoingStake: Int? = null): String {
         val outgoing = outgoingStake?.let {
             """{"match_id":"eeeeeeee-0000-4000-8000-000000000009","to":{"id":"00000000-0000-4000-8000-0000000000e4","display_name":"단팥"},"stake":$it,""" +
-                """"expires_at_ms":${nowMs.toLong() + 33_000},"terrain_version":2,"physics_version":2}"""
+                """"expires_at_ms":${nowMs.toLong() + 33_000},"terrain_version":2,"physics_version":4}"""
         } ?: "null"
-        return """{"status":"ok","server_now_ms":${nowMs.toLong()},"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":2,"physics_version":2,""" +
+        return """{"status":"ok","server_now_ms":${nowMs.toLong()},"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":2,"physics_version":4,""" +
             """"me":{"ruby_balance":20,"wins":0,"losses":0,"draws":0,"active_match_id":null,"incoming":[""" +
             """{"match_id":"eeeeeeee-0000-4000-8000-000000000001","from":{"id":"$PEER","display_name":"구름빵"},"stake":5,""" +
-            """"expires_at_ms":${nowMs.toLong() + 42_000},"terrain_version":2,"physics_version":2},""" +
+            """"expires_at_ms":${nowMs.toLong() + 42_000},"terrain_version":2,"physics_version":4},""" +
             """{"match_id":"eeeeeeee-0000-4000-8000-000000000002","from":{"id":"00000000-0000-4000-8000-0000000000e3","display_name":"초코칩"},"stake":0,""" +
-            """"expires_at_ms":${nowMs.toLong() + 51_000},"terrain_version":2,"physics_version":2}],"outgoing":$outgoing},""" +
+            """"expires_at_ms":${nowMs.toLong() + 51_000},"terrain_version":2,"physics_version":4}],"outgoing":$outgoing},""" +
             """"users":[{"id":"$PEER","display_name":"구름빵","capable":true,"is_working":true}]}"""
     }
 
@@ -1468,5 +1468,26 @@ class HillDuelScreenDesktopTest {
         onNodeWithTag(HillDuelTags.RESULT).assertExists()
         onNodeWithTag(HillDuelTags.LEAVE_WARNING, useUnmergedTree = true).assertDoesNotExist()
         for (h in listOf(mine, free, other, done)) h.rig.close()
+    }
+
+    /** 펼친 폴드 · 가로로 든 태블릿: 페달이 제 높이로 화면 안에 서고 [기권]이 눌린다. 폰 세로는 판이 전과 같은 폭이다. 빨강 만들기: 판 폭을 maxWidth 로. */
+    @Test
+    fun pedalsAndResignStandInsideABigScreen() {
+        for ((w, height) in listOf(673 to 740, 841 to 620, 1280 to 728, 390 to 844)) runDesktopComposeUiTest(w, height) {
+            val h = hill()
+            h.store.applyState(state(h.wallMs, startMs = h.wallMs - 50_000, meSeq = 0))
+            setContent { BoardTestTheme(dark = true) { MatchFrame(h.store, h.up) } }
+            waitForIdle()
+            for (tag in listOf(HillPedalTags.BRAKE, HillPedalTags.GAS)) {
+                val node = onNodeWithTag(tag).fetchSemanticsNode()
+                assertEquals(92, node.size.height, "${w}x$height: $tag 이 눌렸다")
+                assertTrue(node.positionInRoot.y + node.size.height <= height, "${w}x$height: $tag 이 화면 밖이다")
+            }
+            if (w == 390) assertEquals(358, onNodeWithTag(HillDuelTags.CANVAS).fetchSemanticsNode().size.width)
+            onNodeWithTag(HillDuelTags.RESIGN).performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithTag(HillDuelTags.RESIGN_CONFIRM).assertExists()
+            h.rig.close()
+        }
     }
 }

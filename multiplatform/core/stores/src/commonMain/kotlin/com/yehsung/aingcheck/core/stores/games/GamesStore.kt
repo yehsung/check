@@ -2,6 +2,7 @@
 package com.yehsung.aingcheck.core.stores.games
 
 import com.yehsung.aingcheck.core.wire.gameswitch.GameSwitchKeys as K
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore
 import com.yehsung.aingcheck.core.stores.tankduel.releaseKeys as tankReleaseKeys
 import com.yehsung.aingcheck.core.stores.tankduel.reportAway as tankReportAway
@@ -170,7 +171,7 @@ enum class GamesBusyGame(val rawValue: String) {
             tug -> com.yehsung.aingcheck.core.stores.tug.TugNoticeText.title
             yut -> com.yehsung.aingcheck.core.stores.yut.YutNoticeText.title
             hillDuel -> com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title
-            bumpSoccer -> com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName
+            bumpSoccer -> if (shipsBumpSoccer()) com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName else rawValue
             tankDuel -> com.yehsung.aingcheck.core.stores.tankduel.TankDuelNoticeText.gameName
         }
 }
@@ -260,7 +261,7 @@ class GamesStore(val context: GamesContext) {
     val isAnyMatchScreenVisible: Boolean
         get() {
             if (isGomokuScreenVisible || isChessScreenVisible || isTetrisScreenVisible || isReversiScreenVisible || isCrossyDuelScreenVisible || isAlkkagiScreenVisible ||
-                isMahjongScreenVisible || isTugScreenVisible || isYutScreenVisible || isHillDuelScreenVisible || (isBumpSoccerScreenVisible && context.bumpSoccer?.defersMegaphoneBanner == true) ||
+                isMahjongScreenVisible || isTugScreenVisible || isYutScreenVisible || isHillDuelScreenVisible || (isBumpSoccerScreenVisible && bumpSoccer?.defersMegaphoneBanner == true) ||
                 (isTankDuelScreenVisible && context.tankDuel?.defersMegaphoneBanner == true) ||
                 // 〔12-22 입력 연결 검토 AND-F1〕 산타 보스전 판 화면 — 확성기 · 새 글 배너 · 선물 시트 · 한 번 확인이 판 위로 내려와 손가락을 먹고,
                 // 새 글 배너를 누르면 대화로 넘어가 판이 버려졌다(도전 수는 이미 +1). 아이폰은 이미 넣었다(GamesStore.swift).
@@ -460,13 +461,13 @@ class GamesStore(val context: GamesContext) {
         // 판이 시작되면 화면을 연다(받은 쪽이 화면을 닫고 수락만 했어도 — 준비 보고는 화면이 보여야 나간다).
         context.hillDuel?.onMatchStarted = { presentHillDuelScreen() }
         // 박치기 축구 1:1 도 **같은 문**이다(수락 응답 · 판이 처음 서면 코어가 부른다 — 준비 보고는 화면이 보여야 나간다).
-        context.bumpSoccer?.presentWindow = { presentBumpSoccerScreen() }
+        bumpSoccer?.presentWindow = { presentBumpSoccerScreen() }
         // 판을 쥐었다 · 놓았다 → 화면 켜 두기를 다시 잰다(판이 초인종으로 시작되면 화면 수명 계기가 없다).
-        context.bumpSoccer?.onHoldingActivityChange = { syncIdleTimer() }
+        bumpSoccer?.onHoldingActivityChange = { syncIdleTimer() }
         // 판이 처음 진행 중으로 넘어가면(내 신청이 수락됨 · 대기방 참가 · 받은 쪽이 화면을 닫고 수락만 했어도) 화면을 연다 — 준비 보고는 화면이 보여야 나간다.
         // 아이폰 GamesStore 와 같은 갈래(12-08): **이 기기 판일 때만** 쌓는다(같은 계정 다른 기기 판에 폰 화면을 빼앗지 않는다). 연습 중이면 연습은 끝난다
         // (RULES §2.12). 앱이 뒤에 있으면 판 id 를 적어 두고 돌아올 때 쌓는다([pendingBumpSoccerPresentID] — 안 쌓으면 30초 뒤 no_show 로 닫힌다).
-        context.bumpSoccer?.onMatchStarted = { match -> bumpSoccerMatchDidStart(match) }
+        bumpSoccer?.onMatchStarted = { match -> bumpSoccerMatchDidStart(match) }
         // 아잉 탱크 1:1 도 같은 문(아이폰 GamesStore 12-18 — 이 기기 판일 때만 쌓고, 앱이 뒤에 있으면 돌아올 때 쌓는다).
         context.tankDuel?.presentWindow = { presentTankDuelScreen() }
         context.tankDuel?.onHoldingActivityChange = { syncIdleTimer() }
@@ -485,7 +486,7 @@ class GamesStore(val context: GamesContext) {
 
     /** 〔12-18 미니게임 끊긴 점수〕 망이 돌아왔다 — 못 올린 판을 백오프를 기다리지 않고 바로 민다(PhoneAppModel.networkDidReturn 이 부른다). */
     fun networkDidReturn() {
-        miniGames.retryPendingSubmitIfAny()
+        miniGames.retryPendingSubmitAfterReconnect()
     }
 
     fun appDidBecomeActive() {
@@ -496,8 +497,10 @@ class GamesStore(val context: GamesContext) {
         bumpSoccerDidBecomeActive()
         tankDuelDidBecomeActive()
         syncAIThinker()
-        // background 로 가며 끝낸 판의 제출이 네트워크로 실패했으면 **같은 토큰으로** 한 번 더(세 게임 모두).
-        miniGames.retryPendingSubmitIfAny()
+        // background 로 가며 끝낸 판의 제출이 네트워크로 실패했으면 **같은 토큰으로** 한 번 더(세 게임 모두 — 백오프도 푼다).
+        miniGames.retryPendingSubmitAfterReconnect()
+        // 켜 둔 화면의 오늘 순위 — 떠나 있는 사이 자정을 넘겼으면 어제 등수가 '오늘'로 남지 않게.
+        miniGames.refreshBoardsOnReturn()
         val gomoku = context.gomoku
         // 받은 신청(탭 배지·첫 화면 카드)의 신선도. 60초 스로틀은 코어가 한다.
         gomoku.refreshInboxIfStale()
@@ -613,7 +616,7 @@ class GamesStore(val context: GamesContext) {
         // 언덕 드라이브 1:1: 누르고 있던 페달을 놓는다(페달 굳음 막기 — 손가락이 화면을 떠난 사이 차가 혼자 달리지 않게). 판은 멈추지 않는다.
         context.hillDuel?.sceneWillResignActive()
         // 박치기 축구 1:1: 누르던 단추를 놓는다(누름 굳음 막기 — 전화 · 알림 창 · 앱 전환기로 가면 놓음이 안 올 수 있다). 판은 멈추지 않는다.
-        context.bumpSoccer?.releaseKeys()
+        bumpSoccer?.releaseKeys()
         // 아잉 탱크 1:1: 쥔 막대를 놓는다(같은 까닭 — 판은 멈추지 않는다).
         context.tankDuel?.tankReleaseKeys()
     }
@@ -664,7 +667,7 @@ class GamesStore(val context: GamesContext) {
         // 언덕 드라이브 1:1: **가림 + 곧바로 보고 한 번**(ON_STOP — 판 루프가 재워지기 전에 지금 거리를 서버에 남긴다). 판은 멈추지 않는다.
         context.hillDuel?.appDidEnterBackground()
         // 박치기 축구 1:1: **앱 내림 = 자리 비움 보고**(계약 §4.5 `away` — 서버가 이 시각부터 15초 몫을 센다) + 가림. 판은 멈추지 않는다.
-        context.bumpSoccer?.let { duel ->
+        bumpSoccer?.let { duel ->
             duel.reportAway()
             duel.releaseKeys()
             if (isBumpSoccerScreenVisible && duel.isWindowVisible) duel.windowOcclusionDidChange(visible = false)
@@ -782,7 +785,7 @@ class GamesStore(val context: GamesContext) {
             // 언덕 드라이브 1:1: 서버 문이 닫혀 있으면 코어 `visibleInvites` 가 빈 목록이다(규칙 5 — 배지도 같이 숨는다). 판돈 깃발이 꺼진 빌드도 0.
             whenOn(K.hillDuel) { context.hillDuel?.takeIf { it.duelsEnabled }?.visibleInvites?.size } +
             // 박치기 축구 1:1: 서버 문이 닫혀 있으면 코어 `visibleInvites` 가 빈 목록이다(배지도 같이 숨는다).
-            whenOn(K.bumpSoccer) { context.bumpSoccer?.visibleInvites?.size } +
+            whenOn(K.bumpSoccer) { bumpSoccer?.visibleInvites?.size } +
             // 아잉 탱크 1:1: 서버 문이 닫혀 있으면 코어 `visibleInvites` 가 빈 목록이다(배지도 같이 숨는다).
             whenOn(K.tankDuel) { context.tankDuel?.visibleInvites?.size }
 
@@ -1249,19 +1252,20 @@ class GamesStore(val context: GamesContext) {
         // 체스는 **받은함 RPC 가 없다** — 받은 신청·진행 중 판·내 전적이 전부 `chess_lobby` 의 `me` 로 온다. 허브에서 한 번 당긴다(30초 스로틀).
         // INV-GamesStore-5bfb7b2a 이식: 조회를 더하는 값은 **한 사람 한 판**이다: 이 조회가 없으면 앱을 막 켠 사람의 `activeMatchID` 가 null 이라
         //   체스 판이 흐르는 중에도 오목 카드가 열려 있고, 그 길로 오목을 수락하면 체스가 시간패한다.
-        context.chess.refreshLobbyIfStale()
+        // 가벼운 로비에는 전적이 없다 — 카드의 전적을 아직 모를 때 한 번만 전체로 읽는다(그 뒤로는 판 끝 · 화면 열기 · 당겨서 새로고침이 새로 준다). 아래 셋도 같다.
+        context.chess.refreshLobbyIfStale(users = !context.chess.knowsRecord)
         // 테트리스도 **받은함 RPC 가 없다**(P5) — 받은 신청·보낸 신청·진행 중 판 id·내 전적이 전부 `tetris_lobby` 의 `me` 로 온다.
         // INV-GamesStore-3a18e01e 이식: 이 조회가 없으면 **둘이 함께 죽는다**: ① 카드의 "받은 신청" 칩이 영영 비어 있다(받은 신청을 알 자리가
         //   통째로 사라진다), ② 앱을 막 켠 사람의 `activeMatchID` 가 null 이라 테트리스 판이 흐르는 중에도 오목·체스 카드가 열려 있다.
-        context.tetris.refreshLobbyIfStale()
+        context.tetris.refreshLobbyIfStale(users = context.tetris.record == null)
         // 아잉 큐브도 받은함 RPC 가 없다 — 받은 초대(배지)·내 방·판 id 가 전부 `rummy_lobby` 로 온다(30초 스로틀 · 잠긴 빌드는 코어가 안 낸다).
-        context.rummy?.refreshLobbyIfStale()
+        context.rummy?.let { it.refreshLobbyIfStale(users = it.lobby?.me?.games == null) }
         // 아잉 뒤집기도 **받은함 RPC 가 없다** — 받은 신청·보낸 신청·진행 판 id·전적이 전부 `reversi_lobby` 의 `me` 로 온다. 허브에서 한 번 당긴다(30초
         // 스로틀 — 로비는 사람마다 `reversi_capable` 을 부르는 무거운 조회라 스로틀을 꼭 지난다). 빠지면 둘이 함께 죽는다: ① 카드 칩과 탭 배지가 다음 초인종까지
         // 비고, ② 앱을 막 켠 사람의 `activeMatchID` 가 null 이라 리버시 판(같은 계정 맥의 판 포함)이 흐르는 중에도 다른 카드가 열려 있다.
         if (context.reversi != null) {
             syncReversiHiddenPeers()
-            context.reversi?.refreshLobbyIfStale()
+            context.reversi?.let { it.refreshLobbyIfStale(users = it.record == null) }
         }
         // 1:1 길건너도 받은함 RPC 가 없다 — 받은 신청 · 진행 판 id 가 `crossy_duel_lobby` 로 온다(30초 스로틀).
         if (context.crossyDuel != null) {
@@ -1294,9 +1298,9 @@ class GamesStore(val context: GamesContext) {
             context.hillDuel?.refreshLobbyIfStale()
         }
         // 박치기 축구 1:1 도 받은함 RPC 가 없다 — 받은 신청 · 진행 판 id 가 `bump_soccer_lobby` 로 온다. 코어가 **문부터** 묻고 닫혀 있으면 로비를 부르지 않는다.
-        if (context.bumpSoccer != null) {
+        if (bumpSoccer != null) {
             syncBumpSoccerHiddenPeers()
-            context.bumpSoccer?.refreshLobbyIfStale()
+            bumpSoccer?.refreshLobbyIfStale()
         }
         // 아잉 탱크 1:1 도 같은 길(받은 신청 · 진행 판 id 가 `tank_duel_lobby` 로 온다 — 코어가 문부터 묻는다).
         if (context.tankDuel != null) {
@@ -1560,7 +1564,7 @@ class GamesStore(val context: GamesContext) {
      *  · 그 밖: 가벼운 로비(코어가 문을 먼저 본다).
      */
     private fun bumpSoccerDidBecomeActive() {
-        val duel = context.bumpSoccer ?: return
+        val duel = bumpSoccer ?: return
         val pending = pendingBumpSoccerPresentID
         pendingBumpSoccerPresentID = null
         val match = duel.match
@@ -1577,18 +1581,18 @@ class GamesStore(val context: GamesContext) {
         }
     }
 
-    /** 코어 박치기 축구 1:1 스토어 줄임(= `context.bumpSoccer`). null = 이 조립에 없다(떼어 내기 깃발 끔 · Windows). */
-    val bumpSoccer: BumpSoccerDuelStore? get() = context.bumpSoccer
+    /** 코어 박치기 축구 1:1 스토어 줄임(= `context.bumpSoccer`). null = 이 조립에 없다(떼어 내기 깃발 끔 · Windows · 내는 앱). 이 파일은 축구 스토어를 늘 이 문으로만 읽는다. */
+    val bumpSoccer: BumpSoccerDuelStore? get() = if (shipsBumpSoccer()) context.bumpSoccer else null
 
     /** 박치기 축구 1:1 입구(로비 1:1 칸 · 카드 칩 · 배지)가 서는가 — 스토어가 있고 **서버 문이 열렸을 때만**. 닫히면 연습만 보인다. */
-    val bumpSoccerEntryVisible: Boolean get() = context.bumpSoccer?.doorOpen == true
+    val bumpSoccerEntryVisible: Boolean get() = bumpSoccer?.doorOpen == true
 
     /** 박치기 축구 1:1 진행 판(서버가 말한 id 또는 들고 있는 안 끝난 판). */
     val hasLiveBumpSoccerMatch: Boolean
         get() {
             // 아이폰 `hasLiveBumpSoccerMatch` 와 같은 갈래(12-08): 들고 있는 안 끝난 판이 먼저, 아니면 서버가 말한 진행 판 id(같은 계정 다른 기기 판 포함).
             // 들고 있는 판이 그 id 이고 끝났으면 막지 않는다 — 결과 카드는 판이 아니다(로비의 id 는 20초 낡을 수 있다).
-            val duel = context.bumpSoccer ?: return false
+            val duel = bumpSoccer ?: return false
             duel.match?.let { if (!it.isFinished) return true }
             val active = duel.lobby?.me?.activeMatchId?.lowercase() ?: return false
             duel.match?.let { if (it.id == active && it.isFinished) return false }
@@ -1614,14 +1618,14 @@ class GamesStore(val context: GamesContext) {
 
     /** 차단 거울(아이폰 `hiddenBlockedPeerIDs` 와 같은 길). 코어는 소문자 uuid. */
     fun syncBumpSoccerHiddenPeers() {
-        val duel = context.bumpSoccer ?: return
+        val duel = bumpSoccer ?: return
         val hidden = context.hiddenBlockedPeerIDs.map { it.lowercase() }.toSet()
         if (duel.hiddenPeerIDs != hidden) duel.hiddenPeerIDs = hidden
     }
 
     /** [isBumpSoccerScreenVisible] 을 **먼저** 적는다 — `openWindow` 가 `presentWindow` 를 부르고, 그 문이 "이미 보인다"를 봐야 화면을 또 쌓지 않는다. */
     fun bumpSoccerScreenDidAppear() {
-        val duel = context.bumpSoccer ?: return
+        val duel = bumpSoccer ?: return
         isBumpSoccerScreenVisible = true
         pendingBumpSoccerPresentID = null
         syncBumpSoccerHiddenPeers()
@@ -1633,7 +1637,7 @@ class GamesStore(val context: GamesContext) {
     fun bumpSoccerScreenDidDisappear() {
         if (!isBumpSoccerScreenVisible) return
         isBumpSoccerScreenVisible = false
-        val duel = context.bumpSoccer ?: return
+        val duel = bumpSoccer ?: return
         duel.windowDidHide()
         duel.windowDidClose()
     }
@@ -2078,7 +2082,7 @@ class GamesStore(val context: GamesContext) {
             // 언덕 드라이브 1:1: 이 기기가 두는 안 끝난 판이면 **어느 화면에 있든** 켠다(자동잠금이 닿으면 보고가 멎어 15초 침묵 패 — 다른 기기 판은 아니다).
             if (context.hillDuel?.holdsActivity == true) return true
             // 박치기 축구 1:1: 이 기기가 두는 안 끝난 판이면 어느 화면에 있든 켠다(자동잠금이 닿으면 장이 멎어 상대 화면이 얼고 자리 비움이 쌓인다).
-            if (context.bumpSoccer?.holdsActivity == true) return true
+            if (bumpSoccer?.holdsActivity == true) return true
             // 아잉 탱크 1:1 도 같은 까닭.
             if (context.tankDuel?.holdsActivity == true) return true
             // 1:1 알까기: 진행 판(배치 · 조준 · 굴림)이면 어느 화면에 있든 켠다(한 수 30초 — 자동잠금이 닿으면 차례를 놓친다).
@@ -2286,7 +2290,7 @@ class GamesStore(val context: GamesContext) {
         context.router.present(GamesDestination.HillDuel)
     }
     private fun presentBumpSoccerScreen() {
-        if (!isAppActive || !context.sessionStore.isSignedIn || isBumpSoccerScreenVisible || context.bumpSoccer == null) return
+        if (!isAppActive || !context.sessionStore.isSignedIn || isBumpSoccerScreenVisible || bumpSoccer == null) return
         context.router.present(GamesDestination.BumpSoccer)
     }
     private fun presentTankDuelScreen() {

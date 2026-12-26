@@ -249,7 +249,7 @@ private fun YutLobby(store: GamesStore, yut: YutStore, myUserID: String?, onMake
             val rooms = yut.visiblePublicRooms
             if (rooms.isEmpty()) {
                 GroupRow(dividerInset = null) {
-                    if (yut.lobby == null) LoadingRow(YutTugLobbyText.yutRoomsHeading)
+                    if (yut.lobby?.publicRooms == null) LoadingRow(YutTugLobbyText.yutRoomsHeading) // 가벼운 로비만 받은 동안은 아직 모른다
                     else Text(YutTugLobbyText.yutNoRooms, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
                 }
             }
@@ -427,7 +427,7 @@ private fun YutRoomView(yut: YutStore, myUserID: String?) {
             InsetGroup {
                 if (users.isEmpty()) {
                     GroupRow(dividerInset = null) {
-                        if (yut.lobby == null) LoadingRow(YutTugLobbyText.roomInviteHeading)
+                        if (yut.lobby?.users == null) LoadingRow(YutTugLobbyText.roomInviteHeading)
                         else Text("부를 수 있는 사람이 없어요", style = MaterialTheme.typography.bodyMedium, color = colors.label2)
                     }
                 }

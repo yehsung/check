@@ -37,7 +37,8 @@ class NowWidgetSnapshotSink(
         if (deferWhileRefreshing && now.shouldDeferWidgetWrite(at)) return
         // 〔판 10 · WP-15〕 위젯 = 지금 탭과 같은 범위(DV-15 · A-29). 모드는 지금 탭 새로고침 길과 같은 값 하나(모르면 legacy).
         val group = now.isGroupMode
-        val card = now.myCard(at)
+        // 서버가 아직 안 받은 [근무 시작] · [근무 종료]는 싣지 않는다(실패하면 위젯만 틀린 채 남는다).
+        val card = now.widgetCard(at)
         // 소속 없음(판 9 합류 안내)은 legacy 만 — group 은 개인도 근무를 연다(GR-02).
         val noTeam = now.hasNoTeam && !group
         val hasMembership = now.membership != null

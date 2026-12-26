@@ -244,7 +244,8 @@ open class FakeBoardGameLink(val name: String) : GamesBoardGameLink {
     override fun windowOcclusionDidChange(visible: Boolean) { calls += "occlusion($visible)" }
     override fun stopWatching() { calls += "stopWatching" }
     override suspend fun catchUp() { calls += "catchUp" }
-    override fun refreshLobbyIfStale() { calls += "refreshLobbyIfStale" }
+    override var knowsRecord: Boolean = true
+    override fun refreshLobbyIfStale(users: Boolean) { calls += if (users) "refreshLobbyIfStale(users)" else "refreshLobbyIfStale" }
 
     /** 진행 중인 사람 판을 든다(끝남이면 끝난 판). */
     fun holdMatch(finished: Boolean = false, ai: Boolean = false) {

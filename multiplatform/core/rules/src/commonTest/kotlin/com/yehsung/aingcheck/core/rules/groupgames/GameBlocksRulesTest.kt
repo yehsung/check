@@ -2,6 +2,7 @@
 // 〔판 14 · GGL v2〕 키 열둘 · 거절 글(그룹 이름) · 들기 전 한 줄 · 그룹 목록에서 만든 막힘 — 세 기기 같은 글자.
 package com.yehsung.aingcheck.core.rules.groupgames
 
+import com.yehsung.aingcheck.core.foundation.ship.likeTheShippedApp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -113,5 +114,24 @@ class GameBlocksRulesTest {
         val withAll = GameBlocks.of(true, listOf(GameBlocks.Group("구름", listOf("all")), groups[1]))
         assertEquals(listOf<String?>("구름"), withAll.blockingGroupNames("hill"), "'모두 막기'는 모든 게임")
         assertEquals(listOf<String?>("구름", "바다 그룹"), withAll.blockingGroupNames("chess"), "내가 든 차례")
+    }
+
+    // 없으면: 내는 앱(축구를 안 싣는다)이 축구 키를 모르는 키로 버려 — 저장할 때 다른 기기에서 막아 둔 축구가 풀린다. 이름만 없고 키 · 차례 · 막힘은 같다.
+    @Test
+    fun theShippedAppKeepsTheSoccerKeyButHasNoName() {
+        val keys = listOf("bump_soccer", "chess", "tank")
+        val line = GameBlockText.preJoinLine(keys)
+        val order = GameBlockKeys.ordered.map { it.first }
+        assertEquals("박치기 축구", GameBlockKeys.name("bump_soccer"), "기준선: 개발판은 이름이 있다")
+        likeTheShippedApp {
+            assertNull(GameBlockKeys.name("bump_soccer"))
+            assertEquals(order, GameBlockKeys.ordered.map { it.first })
+            assertEquals(listOf("chess", "bump_soccer", "tank"), GameBlockKeys.normalized(keys))
+            assertTrue(GameBlockKeys.covers(keys, "bump_soccer"))
+            assertEquals(listOf<String?>("구름"), GameBlocks.of(true, listOf(GameBlocks.Group("구름", keys))).blockingGroupNames("bump_soccer"))
+            assertEquals(line, GameBlockText.preJoinLine(keys), "보이는 글이 달라졌다")
+            assertTrue(GamesTakedown.shownBlockKeys.none { it.first == "bump_soccer" || it.second.isEmpty() }, "빈 이름 줄이 섰다")
+        }
+        assertEquals("박치기 축구", GameBlockKeys.name("bump_soccer"), "시험이 앱 모양을 되돌리지 않았다")
     }
 }

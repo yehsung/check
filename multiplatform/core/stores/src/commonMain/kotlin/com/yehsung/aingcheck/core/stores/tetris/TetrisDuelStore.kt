@@ -496,6 +496,8 @@ class TetrisDuelStore(
     private var stateAgain = false
     private var lobbyInFlight = false
     private var lobbyAgain = false
+    /** 합쳐진 부름 가운데 사람 목록을 원한 것이 있다 — 다음 한 바퀴가 전체 로비다(읽으면 내린다). */
+    private var lobbyWantsUsers = false
     internal var rankingInFlight = false
 
     /** 서버가 말한 내 진행 중 대결 id. */
@@ -605,8 +607,10 @@ class TetrisDuelStore(
 
     // MARK: - 조회
 
-    suspend fun refreshLobby() {
+    suspend fun refreshLobby(users: Boolean = true) {
         if (host?.session == null) return
+        // 가벼운 로비(users 거짓)는 받은 신청 · 내 판만 읽는다. 합친 부름 중 하나라도 사람 목록을 원했으면 그 한 바퀴는 전체다.
+        if (users) lobbyWantsUsers = true
         // 〔판 22〕 도는 중 온 부름(신호)은 끝난 뒤 한 번 더 — 그냥 돌아가면 판이 끝난 직후의 [다시 신청]이 다음 계기까지 안 보인다(뒤집기와 같은 꼴).
         if (lobbyInFlight) {
             lobbyAgain = true
@@ -617,11 +621,14 @@ class TetrisDuelStore(
         try {
             do {
                 lobbyAgain = false
-                lastLobbyRequestAt = clock()
+                val full = lobbyWantsUsers
+                lobbyWantsUsers = false
+                // 사람 목록을 읽은 때만 적는다 — 가벼운 로비가 창 열기 · 창 폴링의 전체 로비를 미루지 않게.
+                if (full) lastLobbyRequestAt = clock()
                 lobbyRequestOutgoingRevision = outgoingRevision
-                val result = perform { service, token -> service.tetrisLobby(token) } ?: return
+                val result = perform { service, token -> service.tetrisLobby(token, full) } ?: return
                 when (result) {
-                    is DuelCall.Success -> applyLobby(result.value)
+                    is DuelCall.Success -> applyLobby(result.value, full)
                     is DuelCall.Failure -> {
                         if (isSchemaMissing(result.error)) {
                             logNotice("lobby unavailable — tetris functions missing on server")
@@ -630,7 +637,7 @@ class TetrisDuelStore(
                             logNotice("lobby request failed")
                         }
                         // 빈 목록을 "대결할 사람이 없다" 로 믿게 하지 않는다.
-                        if (!lobbyLoadFailed) lobbyLoadFailed = true
+                        if (full && !lobbyLoadFailed) lobbyLoadFailed = true
                     }
                 }
             } while (lobbyAgain && generation == resetGeneration)
@@ -639,7 +646,9 @@ class TetrisDuelStore(
         }
     }
 
-    suspend fun applyLobby(response: TetrisLobbyResponse) {
+    /** [users] 거짓(가벼운 로비)이면 사람 목록 · 전적 · 관전 목록은 읽지 않은 것이라 들고 있던 값을 그대로 둔다. 잔액 · 신청 · 진행 판은 늘 옮긴다. */
+    suspend fun applyLobby(response: TetrisLobbyResponse, users: Boolean = true) {
+        val full = users
         if (response.status != TetrisRPCStatus.ok) {
             logNotice("lobby refused status=${response.status.rawValue}")
             when (response.status) {
@@ -647,29 +656,29 @@ class TetrisDuelStore(
                 TetrisRPCStatus.notSignedIn -> setNotice(TetrisDuelNoticeText.signInAgain)
                 else -> Unit
             }
-            if (!lobbyLoadFailed) lobbyLoadFailed = true
+            if (full && !lobbyLoadFailed) lobbyLoadFailed = true
             return
         }
         noteServerNow(response.serverNowMs)
         if (availability != TetrisDuelAvailability.available) availability = TetrisDuelAvailability.available
-        if (lobbyLoadFailed) lobbyLoadFailed = false
-        if (!hasLoadedLobby) hasLoadedLobby = true
+        if (full && lobbyLoadFailed) lobbyLoadFailed = false
+        if (full && !hasLoadedLobby) hasLoadedLobby = true
         duelGroup.noteServerStakes(response.stakes)
-        response.users?.let { rows ->
+        if (full) response.users?.let { rows ->
             val mapped = sortedForLobby(rows.mapNotNull(::user), collation)
-            if (users != mapped) users = mapped
+            if (this.users != mapped) this.users = mapped
         }
         response.me?.let { me ->
             applyRuby(me.rubyBalance, response.serverNowMs)
             val fresh = TetrisDuelRecord(
                 wins = me.wins?.clampedInt() ?: 0, losses = me.losses?.clampedInt() ?: 0, draws = me.draws?.clampedInt() ?: 0,
             )
-            if (record != fresh) record = fresh
+            if (full && record != fresh) record = fresh
             // INV-TetrisDuelStore-56265b14 이식: 신청을 옮기기 **전에** 적는다 — 보낸 신청이 판으로 이어졌는지(becameMatch)를 이 값으로 가른다.
             activeMatchID = me.activeMatchId?.lowercase()
         }
         // **서버 순서 그대로**. 키가 아예 없으면(옛 서버) 들고 있던 목록을 지우지 않는다.
-        response.matches?.let { rows ->
+        if (full) response.matches?.let { rows ->
             val live = rows.mapNotNull(::liveMatch)
             if (liveMatches != live) liveMatches = live
         }
@@ -1189,12 +1198,12 @@ class TetrisDuelStore(
     /** 신호 한 번의 조회: 진행 중 판이 있으면 그 판의 상태(상대 공격·시작 시각·정산), 아니면 로비(신청 · 진행 중 판 id). */
     suspend fun syncOnce() {
         val current = match
-        if (current != null && !current.isFinished) refreshMatch(current.id) else refreshLobby()
+        if (current != null && !current.isFinished) refreshMatch(current.id) else refreshLobby(users = isWindowVisible)
     }
 
     /** 조인 직후·깨어남의 따라잡기: 로비 한 번(+ 그 응답이 가리키는 판). 진행 중 판만 읽으면 그 사이 온 신청을 모른다. */
     suspend fun catchUp() {
-        refreshLobby()
+        refreshLobby(users = isWindowVisible)
     }
 
     /** 실시간 조인 성공 직후. */
@@ -1210,12 +1219,13 @@ class TetrisDuelStore(
     }
 
     /** 팝오버·허브 열림(30초 스로틀). 받은 신청 칩의 신선도가 이 계기와 소켓 신호에 달려 있다. */
-    fun refreshLobbyIfStale() {
+    fun refreshLobbyIfStale(users: Boolean = false) {
         if (host?.session == null) return
         val now = clock()
-        if (now.timeIntervalSince(lastMenuLobbyAt) < menuLobbyThrottleSeconds) return
+        if (now.timeIntervalSince(if (users) lastLobbyRequestAt else lastMenuLobbyAt) < menuLobbyThrottleSeconds) return
         lastMenuLobbyAt = now
-        scope.launch { refreshLobby() }
+        if (users) lastLobbyRequestAt = now
+        scope.launch { refreshLobby(users) }
     }
 
     // MARK: - 폴링 (창이 보일 때만 · 판 밖)
@@ -1295,6 +1305,7 @@ class TetrisDuelStore(
         stateAgain = false
         lobbyInFlight = false
         lobbyAgain = false
+        lobbyWantsUsers = false
         rankingInFlight = false
         stateInFlightID = null
         pendingStateID = null

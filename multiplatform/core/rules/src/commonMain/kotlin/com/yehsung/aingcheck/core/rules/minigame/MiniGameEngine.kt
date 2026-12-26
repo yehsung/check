@@ -237,10 +237,18 @@ object MiniGameFrameRate {
         return if (below >= minFPS) below else baselineFPS
     }
 
+    /**
+     * 순간에 맞춰 누르는 두 게임(타이밍 바 · 플래피)이 **폰에서** 쓸 장 수: 120 이하에서 가장 촘촘하게 고른 값(120→120 · 90→90 · 144→72).
+     * 판이 짧고 멈추면 고리도 서서 전기를 오래 쓰지 않는다. 절전 모드에서는 기기가 화면 주사율을 낮춰 저절로 따라간다.
+     */
+    fun quickFPS(forRefreshRate: Int): Int {
+        if (forRefreshRate <= baselineFPS) return targetFPS(forRefreshRate)
+        return (maxFPS downTo baselineFPS).firstOrNull { forRefreshRate % it == 0 } ?: targetFPS(forRefreshRate)
+    }
+
     /** 프레임 루프 상한에 그대로 넘길 값(초). */
-    fun minimumInterval(forRefreshRate: Int): Double {
+    fun minimumInterval(forRefreshRate: Int, fps: Int = targetFPS(forRefreshRate)): Double {
         val hz = forRefreshRate
-        val fps = targetFPS(hz)
         if (hz < minPlausibleHz || hz % fps != 0) return 1.0 / fps.toDouble()
         val vsyncsPerFrame = (hz / fps).toDouble()
         return (vsyncsPerFrame - vsyncHeadroom) / hz.toDouble()

@@ -671,7 +671,8 @@ class HillDuelStore(
         serverMissing = false
         if (lobbyLoadFailed) lobbyLoadFailed = false
         if (notice == HillDuelNoticeText.checkConnection) notice = null
-        if (!response.versionsMatchApp) updateRequired = true
+        // 맞으면 내리기도 한다 — 앱이 서버보다 먼저 나가면 번호가 잠시 다르고, 서버가 따라온 뒤에도 켜 둔 앱이 잠긴 채 남는다.
+        updateRequired = !response.versionsMatchApp
         var next = response
         val previous = lobby
         if (!users && previous != null) {

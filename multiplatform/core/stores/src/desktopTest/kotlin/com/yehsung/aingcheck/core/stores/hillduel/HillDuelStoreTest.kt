@@ -89,6 +89,23 @@ class HillDuelStoreTest {
         assertTrue(r.store.gasHeld)
     }
 
+    // MARK: 판 번호 — 앱이 서버보다 먼저 나간 동안만 잠근다
+
+    /** 없으면: 서버가 번호를 따라온 뒤에도 켜 둔 앱은 껐다 켤 때까지 [신청] · [수락]이 잠긴다. */
+    @Test
+    fun theUpdateLockLiftsWhenTheServerCatchesUp() = runTest {
+        val r = hdRig()
+        assertFalse(r.store.updateRequired)
+        r.store.applyLobby(hdDecodeLobby(hdLobby(incoming = 1, physics = 3)), users = true)
+        assertTrue(r.store.updateRequired, "번호가 다른 동안은 잠근다")
+        r.store.applyLobby(hdDecodeLobby(hdLobby(incoming = 1, physics = 4)), users = false)
+        assertFalse(r.store.updateRequired, "서버가 따라왔는데 잠긴 채다")
+        assertEquals(1, r.store.lobby?.me?.incoming?.size)
+        // ★ 기준선: 다시 어긋나면 다시 잠근다(서버를 되돌린 때).
+        r.store.applyLobby(hdDecodeLobby(hdLobby(physics = 3)), users = false)
+        assertTrue(r.store.updateRequired)
+    }
+
     // MARK: 규칙 3 — 방송이 붙어 있을 때만 3초 박자
 
     /** 없으면: 방송이 없는데도 3초마다만 보내 상대 진행 막대가 3초씩 멈춘다 · 또는 거리가 안 늘면 보고를 멈춰 15초 침묵 패가 된다. */

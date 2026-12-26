@@ -317,10 +317,10 @@ MAP_SRC="$MP/androidApp/build/outputs/mapping/release/mapping.txt"
 rm -f "$AAB_SRC" "$APK_SRC" "$MAP_SRC"
 if [[ "$MODE" == qa ]]; then
   # QA 시험 판: 보편 APK 만 부른다(AAB 는 산출물로 내지 않는다 — 아래에서 빌드 폴더의 중간 AAB 도 치운다).
-  gradle_cmd=("$MP/gradlew" -p "$MP" --offline --no-daemon -Paingcheck.webpArt=true :androidApp:packageReleaseUniversalApk)
+  gradle_cmd=("$MP/gradlew" -p "$MP" --offline --no-daemon -Paingcheck.webpArt=true -Paingcheck.leaveOutHiddenGames=true :androidApp:packageReleaseUniversalApk)
   log "Gradle: packageReleaseUniversalApk (mode=qa duels=$DUELS aingcheck.qa.forceSocial=true) → $OUT/gradle.log"
 else
-  gradle_cmd=("$MP/gradlew" -p "$MP" --offline --no-daemon -Paingcheck.webpArt=true :androidApp:bundleRelease :androidApp:packageReleaseUniversalApk)
+  gradle_cmd=("$MP/gradlew" -p "$MP" --offline --no-daemon -Paingcheck.webpArt=true -Paingcheck.leaveOutHiddenGames=true :androidApp:bundleRelease :androidApp:packageReleaseUniversalApk)
   log "Gradle: bundleRelease + packageReleaseUniversalApk (mode=$MODE duels=$DUELS) → $OUT/gradle.log"
 fi
 started=$(date +%s)

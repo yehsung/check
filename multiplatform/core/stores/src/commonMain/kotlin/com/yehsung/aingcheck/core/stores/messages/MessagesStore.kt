@@ -405,6 +405,8 @@ class MessagesStore(
         internal set
     /** 사진 그림 캐시(메모리 · 경로 열쇠). */
     val photoImages = MessagesPhotoImageCache()
+    /** 앱이 앞으로 왔거나 망이 돌아왔다 — 끊겨서 못 받은 대화 사진을 화면에 보이는 것만 한 번 더 받는다. */
+    fun retryInterruptedPhotos() = photoImages.forgetInterrupted()
     internal var photoRuntime = MessagesPhotoRuntime()
     /** 시험이 넣는 그림 받기(없으면 서버에서 서명 URL 로 받는다). */
     var photoDataLoader: (suspend (String) -> ByteArray)? = null
@@ -519,6 +521,7 @@ class MessagesStore(
         isAppActive = true
         syncRouterVisibility()
         if (!isSignedIn) return
+        retryInterruptedPhotos()
         // 확성기 배너 한 번 — 켜 둔 사이 놓친 신선한 확성기 · 메시지함 필터 id · 요약 함수(v1/v2) 판정. 요약이 이 첫 판정을 기다린다.
         startMegaphoneProbe()
         if (activeRefreshDue(activityRefreshThrottleSeconds)) requestActivityRefresh()
@@ -2326,6 +2329,7 @@ class MessagesStore(
                     val body = response?.body?.takeIf { it.isNotEmpty() } ?: ChatUnsendText.placeholder
                     history = history.map { if (it.id == messageID) MessageEntry(it.wire.copy(body = body, photo = null)) else it }
                     olderPages = olderPages.mapValues { (_, rows) -> rows.map { if (it.id == messageID) it.copy(body = body, photo = null) else it } }
+                    forgetUnsentPhotos()
                     reactions.forget(messageID)
                     requestActivityRefresh(includeHistory = true)
                 }

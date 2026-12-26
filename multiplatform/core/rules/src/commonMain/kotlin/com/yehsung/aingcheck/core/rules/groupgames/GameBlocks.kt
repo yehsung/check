@@ -7,6 +7,8 @@
 // 글자 · 규칙은 맥 · 아이폰 공용 코어 e9d01af77(GroupGameBlocks.swift)과 같다 — 바꾸면 세 기기를 같이 바꾼다.
 package com.yehsung.aingcheck.core.rules.groupgames
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
+
 /**
  * 막을 수 있는 게임 키(정본은 서버 `team_game_block_keys()`). **영문 고정 · 이름 바꾸기 금지 · 새 게임은 끝에 더한다.**
  * v2 는 **함께 하는 판(1:1 · 방)이 있는 게임만** 고른다 — 혼자뿐인 타이밍 바 · 플래피 · 탱크는 서버가 정규화에서 빼고 앱은 모르는 키로 무시한다.
@@ -30,27 +32,31 @@ object GameBlockKeys {
     /** 아잉 탱크(1:1 판 이름 `tank_duel` → 키 `tank` — 서버 `team_game_block_key_of`). 서버 쌍 키 목록 끝(탱크 1:1 서버 초안 §7 · 맥 `GameBlockKey.tank`). */
     const val tank = "tank"
 
-    /** 키 · 이름(세 기기 같은 글자). 함께 하는 판이 있는 열셋(12-18 아잉 탱크 1:1 더함). */
-    val ordered: List<Pair<String, String>> = listOf(
-        tetris to "테트리스",
-        crossy to "길건너 아잉이",
-        gomoku to "오목",
-        chess to "체스",
-        reversi to "아잉 뒤집기",
-        alkkagi to "알까기",
-        rummy to "아잉 큐브",
-        mahjong to "마작",
-        yut to "아잉 윷놀이",
-        tug to "아잉 줄다리기",
-        hill to "언덕 드라이브",
-        bumpSoccer to "박치기 축구",
-        tank to "아잉 탱크",
+    /** 막을 수 있는 키의 차례(함께 하는 판이 있는 열셋). 내는 앱에 없는 게임의 키도 **그대로 든다** — 모르는 키로 버리면 저장할 때 다른 기기에서 막아 둔 것이 풀린다. */
+    private val orderedKeys: List<String> = listOf(
+        tetris, crossy, gomoku, chess, reversi, alkkagi, rummy, mahjong, yut, tug, hill, bumpSoccer, tank,
     )
 
-    private val names: Map<String, String> = ordered.toMap()
+    /** 키 · 이름(세 기기 같은 글자). 이 앱에 없는 게임은 이름이 빈 글이다(그 줄은 어디에도 서지 않는다 — [GamesTakedown]). */
+    val ordered: List<Pair<String, String>> get() = orderedKeys.map { it to (name(it) ?: "") }
 
-    /** 키 → 이름(모르는 키 = null — 옛 판 · 혼자뿐인 게임 · 다음에 더해질 게임은 무시한다). */
-    fun name(key: String): String? = names[key]
+    /** 키 → 이름(모르는 키 = null — 옛 판 · 혼자뿐인 게임 · 다음에 더해질 게임은 무시한다. 이 앱에 없는 게임의 이름도 null). */
+    fun name(key: String): String? = when (key) {
+        tetris -> "테트리스"
+        crossy -> "길건너 아잉이"
+        gomoku -> "오목"
+        chess -> "체스"
+        reversi -> "아잉 뒤집기"
+        alkkagi -> "알까기"
+        rummy -> "아잉 큐브"
+        mahjong -> "마작"
+        yut -> "아잉 윷놀이"
+        tug -> "아잉 줄다리기"
+        hill -> "언덕 드라이브"
+        bumpSoccer -> if (shipsBumpSoccer()) "박치기 축구" else null
+        tank -> "아잉 탱크"
+        else -> null
+    }
 
     /** 판 · 방 이름 → 키: 앞의 `daily_` 와 끝의 `_duel` 을 뗀다(`daily_tetris_duel` → `tetris`, `crossy_duel` → `crossy`). */
     fun keyOf(name: String): String = name.removePrefix("daily_").removeSuffix("_duel")
@@ -69,7 +75,7 @@ object GameBlockKeys {
         if (keys.isNullOrEmpty()) return emptyList()
         if (all in keys) return listOf(all)
         val set = keys.toSet()
-        return ordered.map { it.first }.filter { it in set }
+        return orderedKeys.filter { it in set }
     }
 }
 

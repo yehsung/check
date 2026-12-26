@@ -26,9 +26,9 @@ class MissionDestinationsTest {
     fun closedSwitchedOffOrUnknownGamesHaveNoWay() {
         // 닫아 둔 게임(12-12 새 게임 셋 — 남은 것은 혼자 탱크)은 문이 열린다고 해도 가지 않는다.
         assertNull(MissionDestinations.daily("tank", all), "tank")
-        // 〔판 18〕 다시 연 언덕(묘기 코스)은 스위치 hill_stunt 로 묻는다 — 옛 맥 숨김용 hill 줄이 꺼져 있어도 간다.
-        assertEquals(MissionDestination.Game(GamesDestination.MiniGame(MiniGameKind.hill)), MissionDestinations.daily("hill") { it != "hill" })
-        assertNull(MissionDestinations.daily("hill") { it != "hill_stunt" }, "hill_stunt 가 꺼졌는데 언덕 미션 줄이 간다")
+        // 〔판 18〕 다시 연 언덕(묘기 코스)은 스위치 hill_head 로 묻는다(12-25) — 앞 앱들 숨김용 hill · hill_stunt 줄이 꺼져 있어도 간다.
+        assertEquals(MissionDestination.Game(GamesDestination.MiniGame(MiniGameKind.hill)), MissionDestinations.daily("hill") { it != "hill" && it != "hill_stunt" })
+        assertNull(MissionDestinations.daily("hill") { it != "hill_head" }, "hill_head 가 꺼졌는데 언덕 미션 줄이 간다")
         // 〔12-18〕 다시 연 윷 · 줄(#d_uplcKyndgOiX)은 제 화면으로 간다 — 스위치가 끄면 가지 않는다.
         assertEquals(MissionDestination.Game(GamesDestination.Yut), MissionDestinations.daily("yut", all))
         assertEquals(MissionDestination.Game(GamesDestination.Tug), MissionDestinations.daily("tug", all))

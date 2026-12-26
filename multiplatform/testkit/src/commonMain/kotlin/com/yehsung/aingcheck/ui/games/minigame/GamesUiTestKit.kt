@@ -164,7 +164,7 @@ class UiFakeBoardGameLink : GamesBoardGameLink {
     override fun windowOcclusionDidChange(visible: Boolean) = Unit
     override fun stopWatching() = Unit
     override suspend fun catchUp() = Unit
-    override fun refreshLobbyIfStale() = Unit
+    override fun refreshLobbyIfStale(users: Boolean) = Unit
 }
 
 class UiFakeGomokuLink(private val link: UiFakeBoardGameLink = UiFakeBoardGameLink()) : GamesGomokuLink, GamesBoardGameLink by link {

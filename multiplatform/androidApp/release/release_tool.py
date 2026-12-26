@@ -55,6 +55,34 @@ BASH = "/bin/bash"
 # 진열장 **전용** 문자열 리터럴(ui/.../components/AingGallery.kt 에만 있다 — 자기 시험 SC1 이 원문에서 잰다). 진열장 함수가 다른 클래스에
 # 인라인되면 mapping 의 클래스 머리 줄로는 안 보이므로, 산출물 dex 문자열 표에 이 글자가 0 인지 함께 잰다(검증 지적 r8.showcaseRemoved).
 SHOWCASE_LITERALS = ("섹션 제목 20 bold", "행 이름 16 semibold · 부제 13", "3단 글자 label3Text — 끝난 할 일", "보조 글자 label2 — 오늘 3시간 12분 근무")
+# 내는 앱에 안 싣는 두 게임(박치기 축구 · 혼자 하는 탱크 — core:foundation ShippedGames · proguard-rules.pro). R8 은 클래스를 합치고 인라인하므로
+# 클래스 이름(mapping)과 글(dex 문자열 표)을 둘 다 잰다. 1:1 탱크가 쓰는 것(엔진 상수 · 그림 받기 · 그림 배치 · 막대 손잡이)은 여기 없다.
+OUR = "com.yehsung.aingcheck."
+_SOLO_TANK_CLASSES = {
+    "core.rules.minigame.tank": ("TankAIKt", "TankBFS", "BuildCand", "TankGame", "TankHUD", "TankStartChoice", "TankResultText", "TankScreen", "TankScreenNote",
+                                 "TankScoreText", "TankStageDef", "TankStageEnemy", "TankStageLayout", "TankStages", "TankDecodedScore"),
+    "core.stores.tank": ("TankPlayModel", "TankBoardModel", "TankBoardText", "TankRoundRecorder", "TankHaptic"),
+    "ui.games.tank": ("TankPainter", "TankPhoneScreenKt$TankPhoneScreen"),
+    "ui.games.minigame.hub": ("GamesHubTank",),
+    "android.screens.games.tank": ("TankRoute", "TankRouteKt", "TankBackPlan"),
+    "android.nav": ("SoloTankParts", "Dest$Tank"),
+}
+_SOLO_TANK_RE = re.compile("^(?:" + "|".join(re.escape(p) + r"\.(?:" + "|".join(re.escape(n) for n in ns) + r")(?:\$.*)?" for p, ns in _SOLO_TANK_CLASSES.items()) + ")$")
+_SOCCER_CLASS_RE = re.compile(r"BumpSoccer|\.bumpsoccer\.")
+# 이름표만 남는 클래스(코드 · 글이 없다): 옛 실시간 신호 · 목적지 이름을 '아는 값'으로 받아 버리는 데 쓴다 — 모르는 이름으로 두면 메시지 조회로 샌다.
+HIDDEN_CLASS_LABELS = ("core.net.realtime.RealtimeEffect$BumpSoccerSignal", "core.stores.games.GamesDestination$BumpSoccer")
+# dex 문자열: 축구를 말하는 글자는 아래 이름표와 **똑같은** 것만 남을 수 있다(서버 이름 bump_soccer_* · 그림 주소 · 화면 꼬리표는 모두 걸린다).
+_SOCCER_TEXT_RE = re.compile(r"박치기|bump[_-]?soccer", re.I)
+HIDDEN_TEXT_LABELS = ("bump_soccer", "bumpSoccer", "BumpSoccer", "BumpSoccerSignal", ", bumpSoccerDuelEnabled=",
+                      "박치기 축구",  # 그룹 설정 '막은 게임' 줄 이름 — 이미 막아 둔 그룹이 이 폰에서 풀 수 있게(GameBlockRows)
+                      "1:1 박치기 축구")  # 대기방 게임 이름 — 같은 계정이 다른 기기에서 연 방을 로비가 이 이름으로 말한다(지금 보이는 글이라 그대로 둔다)
+# 혼자 탱크에만 있는 글 조각(자기 시험 HG1 이 원문에서 잰다 — 1:1 탱크와 겹치지 않는다).
+SOLO_TANK_TEXTS = ("20판을 다 깼어요", "벽에 튕기는 포탄", "목숨을 다 썼어요", "30초 남았어요", "큰 탱크 등장", "자는 탱크 둘 깨우기",
+                   "aing.minigame.tank.", "tank.startCard", "tank.resultCard", "tank.fromCheckpoint", "tank.screen")
+HIDDEN_ART = re.compile(r"(^|/)hub-bump_soccer\.[a-z]+$")
+# 1:1 탱크는 그대로 실려야 한다(두 게임을 빼다 같이 빠지면 빨강).
+TANK_DUEL_TEXT = "tank_duel_challenge"
+TANK_DUEL_ART = "/files/art/hub-tank.webp"
 # 크기 예산 키(androidApp/release/budget.properties — 바이트). 넘으면 verify 빨강.
 BUDGET_KEYS = ("aabMaxBytes", "apkMaxBytes", "fontMaxBytes")
 # AAB 안 코드 지도(R8 mapping) 자리 — 예산 셈에서 빠지는 유일한 항목(기기로 가지 않는다 · 대표 #d_5JD3HtxWKRDU "크기 셈에서 코드 지도를 빼고").
@@ -509,6 +537,45 @@ def apksigner_sha256(text):
     return m[0] if len(m) == 1 else ""
 
 
+# ============================================================================ 내는 앱에 안 싣는 두 게임
+
+def hidden_text(s):
+    """dex 문자열 하나가 두 게임의 글인가(이름표는 아니다)."""
+    return (s not in HIDDEN_TEXT_LABELS and _SOCCER_TEXT_RE.search(s) is not None) or any(t in s for t in SOLO_TANK_TEXTS)
+
+
+def hidden_class(name):
+    """원래 클래스 이름이 두 게임의 것인가(이름표는 아니다)."""
+    if not name.startswith(OUR):
+        return False
+    rest = name[len(OUR):]
+    if rest in HIDDEN_CLASS_LABELS:
+        return False
+    return _SOCCER_CLASS_RE.search("." + rest) is not None or _SOLO_TANK_RE.match(rest) is not None
+
+
+def hidden_classes(mapping_text):
+    """R8 mapping → (코드가 남은 두 게임 클래스, 이름만 남은 빈 껍데기). 다른 클래스에 인라인된 것(R8$$REMOVED$$CLASS$$)도 코드가 남은 것이다."""
+    code, shells = [], []
+    cur, new, members = None, "", 0
+
+    def close():
+        if cur is not None:
+            (code if members or new.startswith("R8$$REMOVED$$CLASS$$") else shells).append(cur if members or not new.startswith("R8$$") else cur + "(다른 클래스에 인라인)")
+
+    for line in mapping_text.splitlines():
+        if not line or line.lstrip().startswith("#"):
+            continue
+        if line[0] == " ":
+            members += 1
+            continue
+        close()
+        old, _, new = line.partition(" -> ")
+        cur, members = (old if hidden_class(old) else None), 0
+    close()
+    return sorted(set(code)), sorted(set(shells))
+
+
 # ============================================================================ 산출물 판정(verify)
 
 def parse_badging(text):
@@ -540,7 +607,8 @@ def read_allowlist(path):
 
 def scan_archive(path, mode):
     """압축 안 내용물: 금지 표식·금지 파일·Fixtures 자산·.invalid 개수·dex 개수. 표식 값은 싣지 않고 자리만."""
-    res = {"entries": 0, "dex": 0, "markers": [], "forbiddenEntries": [], "fixtures": [], "invalidHits": 0, "mapping": None, "showcase": []}
+    res = {"entries": 0, "dex": 0, "markers": [], "forbiddenEntries": [], "fixtures": [], "invalidHits": 0, "mapping": None, "showcase": [],
+           "hiddenTexts": set(), "hiddenArt": [], "tankDuelText": False, "tankDuelArt": False}
     with zipfile.ZipFile(path) as z:
         for info in z.infolist():
             n = info.filename
@@ -550,6 +618,9 @@ def scan_archive(path, mode):
                 res["forbiddenEntries"].append(n)
             if ("assets/" in low) and "fixtures" in low:
                 res["fixtures"].append(n)
+            if HIDDEN_ART.search(low):
+                res["hiddenArt"].append(n)
+            res["tankDuelArt"] = res["tankDuelArt"] or n.endswith(TANK_DUEL_ART)
             data = z.read(n)
             for m in FORBIDDEN_MARKERS:
                 if m in data:
@@ -559,9 +630,13 @@ def scan_archive(path, mode):
                 res["invalidHits"] += data.count(b"aingcheck.invalid")
                 # dex 문자열은 MUTF-8 — 기본 다국어 평면 글자(한글·· —)는 UTF-8 과 같은 바이트다.
                 res["showcase"] += [lit for lit in SHOWCASE_LITERALS if lit.encode("utf-8") in data and lit not in res["showcase"]]
+                strings = Dex(data).strings()
+                res["hiddenTexts"].update(s for s in strings if hidden_text(s))
+                res["tankDuelText"] = res["tankDuelText"] or TANK_DUEL_TEXT in strings
             if n.endswith("com.android.tools.build.obfuscation/proguard.map"):
                 res["mapping"] = data.decode("utf-8", errors="replace")
     res["markers"] = sorted(set(res["markers"]))
+    res["hiddenTexts"] = sorted(res["hiddenTexts"])
     return res
 
 
@@ -596,8 +671,9 @@ def cmd_verify(a):
             expect = json.load(f).get("expect", {})
     checks = []
 
-    def check(name, ok, detail):
-        checks.append({"name": name, "ok": bool(ok), "detail": detail})
+    def check(name, ok, detail, left=()):
+        """left = 남은 것 하나하나(빨강일 때 영수증과 화면에 한 줄씩 다 찍는다)."""
+        checks.append({"name": name, "ok": bool(ok), "detail": detail, **({"left": list(left)} if left else {})})
 
     # ① 배지(aapt2 dump badging — 보편 APK)
     with open(a.badging, encoding="utf-8") as f:
@@ -673,6 +749,9 @@ def cmd_verify(a):
         check(f"{label}.forbiddenEntries", not s["forbiddenEntries"], f"금지 파일={s['forbiddenEntries'][:10]}")
         check(f"{label}.fixtures", not s["fixtures"], f"assets Fixtures={s['fixtures'][:10]}")
         check(f"{label}.showcaseStrings", not s["showcase"], f"dex 에 진열장 전용 문자열={s['showcase']}" if s["showcase"] else "진열장 전용 문자열 0")
+        check(f"{label}.hiddenGames.texts", not s["hiddenTexts"], f"안 싣는 두 게임(박치기 축구 · 혼자 탱크)의 글 · 서버 이름={len(s['hiddenTexts'])}", left=s["hiddenTexts"])
+        check(f"{label}.hiddenGames.art", not s["hiddenArt"], f"안 싣는 게임의 그림={len(s['hiddenArt'])}", left=s["hiddenArt"])
+        check(f"{label}.tankDuelKept", s["tankDuelText"] and s["tankDuelArt"], f"1:1 탱크: {TANK_DUEL_TEXT} {'있음' if s['tankDuelText'] else '없음'} · {TANK_DUEL_ART.rsplit('/', 1)[1]} {'있음' if s['tankDuelArt'] else '없음'}")
         if plan["mode"] in ("prod", "qa"):
             check(f"{label}.noInvalidHost", s["invalidHits"] == 0, f"dex 의 aingcheck.invalid={s['invalidHits']}(운영 판은 0)")
         else:
@@ -687,6 +766,8 @@ def cmd_verify(a):
     else:
         kept = sorted({l.split(" -> ")[0] for l in mapping_text.splitlines() if l and not l.startswith((" ", "#")) and l.startswith(SHOWCASE_PREFIXES)})
         check("r8.showcaseRemoved", not kept, f"진열장 클래스가 출시 판에 남았다={kept[:5]}" if kept else "진열장(AingGallery) 0 — R8 이 지웠다")
+        code, shells = hidden_classes(mapping_text)
+        check("r8.hiddenGamesRemoved", not code, f"안 싣는 두 게임의 코드가 남은 클래스={len(code)}" + (f" · 이름만 남은 빈 껍데기={shells}" if shells else ""), left=code)
         check("r8.mapping", " -> " in mapping_text, f"mapping 줄={mapping_text.count(chr(10))}")
 
     # QA 시험 판은 보편 APK 하나만 낸다(AAB 가 없으면 Play 에 올릴 것이 없다).
@@ -745,6 +826,8 @@ def cmd_verify(a):
         json.dump(receipt, f, ensure_ascii=False, indent=1)
     for c in checks:
         print(f"release-android: {'OK  ' if c['ok'] else 'FAIL'} {c['name']} — {c['detail']}")
+        for item in c.get("left", ()):
+            print(f"    남은 것: {item!r}")
     print(f"release-android: verify checks={len(checks)} failed={len(failed)} receipt={a.out}")
     return 0 if not failed else 1
 

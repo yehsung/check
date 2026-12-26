@@ -1,6 +1,7 @@
 // 원본: Sources/CheckMobileKit/App/MobileAppModel.swift · Sources/CheckMobileKit/App/MobileEnvironment.swift(조립 재료) @ 3bd04bd
 package com.yehsung.aingcheck.feature.phone.app
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
 import com.yehsung.aingcheck.core.net.fetchGameSwitches
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ import com.yehsung.aingcheck.core.session.app.AppInfo
 import com.yehsung.aingcheck.core.session.app.SessionClock
 import com.yehsung.aingcheck.core.stores.characters.AppUserCharacterStore
 import com.yehsung.aingcheck.core.stores.chess.ChessStore
+import com.yehsung.aingcheck.core.stores.chess.isAIMatch
 import com.yehsung.aingcheck.core.stores.games.GamesRouteRequest
 import com.yehsung.aingcheck.core.stores.games.GamesRouteStep
 import com.yehsung.aingcheck.core.stores.games.GamesStore
@@ -181,8 +183,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
 
     /** 아잉 언덕 드라이브 1:1(2026-12-06). 떼어 내기 깃발(`AppConfig.hillDuelEnabled`)이 꺼지면 null. 입구는 서버 문이 따로 가린다. */
     val hillDuel: com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore?
-    /** 아잉 박치기 축구 1:1(12-08). 떼어 내기 깃발(`AppConfig.bumpSoccerDuelEnabled`)이 꺼지면 null. 입구는 서버 문이 따로 가린다. */
-    val bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore?
+    /** 아잉 박치기 축구 1:1(12-08). 떼어 내기 깃발(`AppConfig.bumpSoccerDuelEnabled`)이 꺼지거나 내는 앱이면 null. 입구는 서버 문이 따로 가린다. */
+    val bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore? get() = if (shipsBumpSoccer()) context.bumpSoccer else null
     /** 아잉 탱크 1:1(12-18 · #d_n2D4WxXkAbNo). 떼어 내기 깃발(`AppConfig.tankDuelEnabled`)이 꺼지면 null. 입구는 서버 문 · 스위치 `tank_duel` 이 따로 가린다. */
     val tankDuel: com.yehsung.aingcheck.core.stores.tankduel.TankDuelStore?
 
@@ -314,11 +316,11 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
             override fun handleSignal() = gomoku.handleSignal()
             override fun realtimeDidJoin() = gomoku.realtimeDidJoin()
         }
-        // 〔판 22〕 실시간 'chess' 초인종 — **체스 화면이 떠 있을 때만** 넘긴다(화면 밖에서 수마다 조회가 나가지 않게). 이 줄이 없으면 내 차례에 상대가
-        // 기권한 것과 끝난 화면에 온 [다시 신청]을 모른다. 화면 밖의 받은 신청은 지금처럼 푸시와 로비가 알린다.
+        // 〔판 22 · 23〕 실시간 'chess' 초인종 — [chessListens] 일 때만 넘긴다. 이 줄이 없으면 내 차례에 상대가 기권한 것과 끝난 화면에 온 [다시 신청]을
+        // 모른다. 화면 밖의 받은 신청은 지금처럼 푸시와 로비가 알린다.
         realtime.chess = object : RealtimeSignalReceiver {
-            override fun handleSignal() { if (chess.isWindowVisible) chess.handleSignal() }
-            override fun realtimeDidJoin() { if (chess.isWindowVisible) chess.realtimeDidJoin() }
+            override fun handleSignal() { if (chessListens) chess.handleSignal() }
+            override fun realtimeDidJoin() { if (chessListens) chess.realtimeDidJoin() }
         }
         // 실시간 'tetris' 초인종을 받을 자리(오목 바로 옆 · 같은 꼴). 이 줄이 없으면 러너의 테트리스 가지가 아무 일도 안 한다 — 방해 줄이
         // 자기 보고 왕복(1초)까지 늦고, 조인 따라잡기도 안 돈다.
@@ -376,13 +378,10 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                 override fun realtimeDidJoin() = store.realtimeDidJoin()
             }
         }
-        // 아잉 박치기 축구 1:1(12-08) — 호스트는 위와 같은 하나(루비 미러 · 같은 세션). 떼어 내기 깃발이 꺼지면 만들지 않는다.
-        bumpSoccer = if (env.appConfig.bumpSoccerDuelEnabled) {
-            com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore(gomokuHost, scope, clock = { env.clock.now() }, logger = env.logger)
-        } else {
-            null
-        }
-        bumpSoccer?.let { store ->
+        // 아잉 박치기 축구 1:1(12-08) — 호스트는 위와 같은 하나(루비 미러 · 같은 세션). 떼어 내기 깃발이 꺼지면 만들지 않는다. 내는 앱에는 싣지 않는다(shipsBumpSoccer).
+        if (shipsBumpSoccer() && env.appConfig.bumpSoccerDuelEnabled) {
+            val store = com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore(gomokuHost, scope, clock = { env.clock.now() }, logger = env.logger)
+            context.bumpSoccer = store
             // 문(`bump_soccer_android_min_build`)을 잴 이 앱 build — 판 머리글을 거꾸로 읽지 않고 앱 신원에서 바로 준다(머리글을 안 다는 조립에서도 문이 열리게).
             store.appBuild = { env.appInfo.build }
             // 입력 채널(되감기 장 · 핑). 킬스위치(`check.realtimeEnabled`)는 처음 필요할 때 한 번만 읽는다(길건너와 같다). 빠지면 판이 영영 못 선다(30초 no_show).
@@ -490,7 +489,6 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         context.reversi = reversi
         context.crossyDuel = crossyDuel
         context.hillDuel = hillDuel
-        context.bumpSoccer = bumpSoccer
         context.tankDuel = tankDuel
         context.alkkagi = alkkagi
         context.tug = tug
@@ -794,6 +792,18 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         }
     }
 
+    /**
+     * 체스 신호(초인종 · 다시 붙음)를 스토어에 넘길 때인가(iOS `chessListens` 0ff2a6c91 과 같은 셋): 체스 화면이 떠 있거나 · 보낸 신청이
+     * 있거나(다른 화면에 간 사이 수락되면 판이 열려야 한다) · 두던 1:1 판을 들고 있을 때. 늘 넘기면 **맥에서 두는 판**이 폰에 들어와 폰에서
+     * 보던 로봇 판 · 관전이 닫히고, 체스를 안 보는 폰도 수마다 조회한다.
+     */
+    internal val chessListens: Boolean
+        get() {
+            if (chess.isWindowVisible || chess.outgoing != null) return true
+            val held = chess.match ?: return false
+            return !held.isFinished && !chess.isAIMatch
+        }
+
     /** 탭 배지(메시지 · 게임 · 나). */
     val badges: PhoneBadges get() = links.badges
 
@@ -864,6 +874,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         games.appDidEnterBackground()
         me.appDidEnterBackground()
         push.appDidEnterBackground()
+        widgets.flushPendingReload()
     }
 
     /**

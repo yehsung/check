@@ -16,6 +16,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.me.MeCharacterName
 import com.yehsung.aingcheck.core.stores.me.MeText
+import com.yehsung.aingcheck.core.stores.me.selectShopItem
 import com.yehsung.aingcheck.ui.components.DesktopSnapshots
 import com.yehsung.aingcheck.ui.components.kit.ConfirmSheetTags
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenTicking
@@ -70,5 +71,34 @@ class ShopBuyConfirmSheetDesktopTest {
             onNodeWithTag(ConfirmSheetTags.SHEET).assertDoesNotExist()
         }
         assertEquals(row.id, store.purchasingID, "[구매하기]가 사기를 시작했다")
+    }
+
+    /** 창을 연 사이 고른 것이 풀리면(이미 산 것으로 밝혀졌을 때) 창이 접히고, 다른 것을 골라도 저절로 다시 뜨지 않는다. */
+    @Test
+    fun theSheetClosesWhenThePickIsClearedUnderneath() {
+        val store = loadedMeStore(MeScene())
+        val balance = requireNotNull(store.rubyBalance)
+        val row = store.shopCharacters.first { it.owned != true && it.gachaOnly != true && it.giftOnly != true && (it.price ?: Long.MAX_VALUE) <= balance }
+        runComposeUiTest {
+            setContent {
+                CompositionLocalProvider(LocalScreenTicking provides false) {
+                    ScreenScene(false, art, Modifier.size(390.dp, 844.dp)) { modifier ->
+                        Box(modifier.background(AingTheme.colors.background)) { MeShopScreen(store, onBack = {}, onOpenMachine = {}) }
+                    }
+                }
+            }
+            waitForIdle()
+            onNodeWithTag(ShopTags.tile(row.id)).performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithTag(ShopTags.BUY).performClick()
+            waitForIdle()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertExists()
+            runOnIdle { store.selectShopItem(row.id) } // 고른 것이 풀린다
+            waitForIdle()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertDoesNotExist()
+            runOnIdle { store.selectShopItem(row.id) }
+            waitForIdle()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertDoesNotExist()
+        }
     }
 }

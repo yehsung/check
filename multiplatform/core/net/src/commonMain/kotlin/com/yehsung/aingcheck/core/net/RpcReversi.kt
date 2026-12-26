@@ -18,8 +18,9 @@ import kotlinx.serialization.DeserializationStrategy
 // 교착(40P01) 한 번 재시도 여부는 [ReversiWire.RPC.retriesDeadlockOnce] 가 정한다(쓰기 전부 + 상태 조회 · 로비·순위·관전은 끔).
 // 오목·체스 RpcGames.kt 와 파일을 나눈 까닭: 판 7 의 다른 갈래(집중·채팅)가 그 파일을 고칠 수 있어 합칠 때 겹치지 않게.
 
-suspend fun SupabaseWorkService.reversiLobby(accessToken: String): ReversiLobbyResponse =
-    reversiCall(ReversiWire.RPC.lobby, encode(ReversiProtocolRequest.serializer(), ReversiProtocolRequest()), accessToken, ReversiLobbyResponse.serializer())
+suspend fun SupabaseWorkService.reversiLobby(accessToken: String, users: Boolean = true): ReversiLobbyResponse =
+    duelLobbyRPC(ReversiWire.RPC.lobby.rawValue, ReversiWire.protocolVersion, encode(ReversiProtocolRequest.serializer(), ReversiProtocolRequest()), users,
+        accessToken, ReversiLobbyResponse.serializer(), ReversiWire.RPC.lobby.retriesDeadlockOnce)
 
 suspend fun SupabaseWorkService.reversiChallenge(accessToken: String, opponentID: String, stake: Long): ReversiActionResponse =
     reversiCall(

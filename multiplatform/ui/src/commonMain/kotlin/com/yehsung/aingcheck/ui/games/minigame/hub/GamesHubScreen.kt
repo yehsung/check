@@ -10,6 +10,8 @@
 // (주인은 스토어 하나 — GamesStore.installIdleTimerSink, Android 싱크는 screens/games/hub GamesKeepScreenOn).
 package com.yehsung.aingcheck.ui.games.minigame.hub
 
+import com.yehsung.aingcheck.core.foundation.ship.shipsBumpSoccer
+import com.yehsung.aingcheck.core.foundation.ship.shipsSoloTank
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -230,8 +232,8 @@ fun GamesHubScreen(
             TugCard(store, onOpen, Modifier.padding(top = 12.dp))
             YutCard(store, onOpen, Modifier.padding(top = 12.dp))
             HillDuelCard(store, onOpen, Modifier.padding(top = 12.dp))
-            if (bumpSoccer != null) BumpSoccerHubCard(bumpSoccer, onOpen, Modifier.padding(top = 12.dp))
-            if (tank != null) TankHubCard(tank, onOpen, Modifier.padding(top = 12.dp))
+            if (shipsBumpSoccer() && bumpSoccer != null) BumpSoccerHubCard(bumpSoccer, onOpen, Modifier.padding(top = 12.dp))
+            if (shipsSoloTank() && tank != null) TankHubCard(tank, onOpen, Modifier.padding(top = 12.dp))
             TodayRanks(store, art, onOpen, onOpenRankings)
             LiveMatches(facts, now)
         }
@@ -561,7 +563,7 @@ private fun MahjongCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, m
 internal fun BumpSoccerHubCard(facts: GamesHubBumpSoccer, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
     BoardGameCard(
         BumpSoccerPhoneText.title, BumpSoccerPhoneText.cardSubtitle, facts.chip(), null, false, BumpSoccerPhoneText.cardOpenHint,
-        GamesHubTags.BUMP_SOCCER, modifier, { BumpSoccerTabThumbnail() },
+        GamesHubTags.BUMP_SOCCER, modifier, { if (shipsBumpSoccer()) BumpSoccerTabThumbnail() },
     ) { onOpen(GamesDestination.BumpSoccer) }
 }
 

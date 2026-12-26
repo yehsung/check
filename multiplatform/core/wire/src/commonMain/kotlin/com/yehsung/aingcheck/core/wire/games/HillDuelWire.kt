@@ -59,8 +59,8 @@ object HillDuelWire {
     /** 이 앱 엔진의 판 번호(신청 · 수락 인자) — `HillCourse.terrainVersion` 과 같은 값(12-18 묘기 코스 = 2). 서버 · 상대와 다르면 `version_mismatch`. */
     const val terrainVersion: Long = 2
 
-    /** 이 앱 엔진의 물리 번호 — `HillCourse.physicsVersion` 과 같은 값(12-18 묘기 코스 = 2 — 공중 돌기 · 고리). */
-    const val physicsVersion: Long = 2
+    /** 이 앱 엔진의 물리 번호 — `HillCourse.physicsVersion` 과 같은 값(12-18 묘기 코스 = 2 · 12-24 넘어진 뒤 다시 서는 자리 = 3 · 12-25 머리가 닿을 때만 넘어짐 = 4). */
+    const val physicsVersion: Long = 4
 
     /** 열어도 되는 토픽인가 — `hill_duel:` 로 시작하고 그 뒤가 비지 않았다. */
     fun isFrameTopic(topic: String): Boolean = topic.startsWith(frameTopicPrefix) && topic.length > frameTopicPrefix.length

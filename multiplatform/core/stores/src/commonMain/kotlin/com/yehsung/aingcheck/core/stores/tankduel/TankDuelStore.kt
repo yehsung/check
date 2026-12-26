@@ -391,7 +391,7 @@ class TankDuelStore(
     private var hasClockOffset = false
 
     companion object {
-        internal const val TAG = "bump-soccer-duel"
+        internal const val TAG = "tank-duel"
 
         /** 결과가 뜬 뒤 누름을 버리는 시간(초). */
         const val RESULT_LOCK_SECONDS: Double = 1.0

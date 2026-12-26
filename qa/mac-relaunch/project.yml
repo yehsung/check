@@ -1,0 +1,30 @@
+# 껐다 켜기 UI 시험 프로젝트. 앱은 공개된 릴리스를 받아 쓴다(run.sh).
+# 다시 만들기: cd qa/mac-relaunch && xcodegen generate (만든 MacUpgrade.xcodeproj 도 커밋)
+name: MacUpgrade
+options:
+  bundleIdPrefix: com.aingcheck.qa
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    SWIFT_VERSION: "5.0"
+    ENABLE_HARDENED_RUNTIME: NO
+targets:
+  UITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [UITests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.aingcheck.qa.upgrade
+schemes:
+  UITests:
+    build:
+      targets:
+        UITests: [test]
+    test:
+      targets: [UITests]

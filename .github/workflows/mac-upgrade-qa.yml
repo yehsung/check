@@ -1,0 +1,42 @@
+# 옛 맥 판에서 근무 중에 [지금 업데이트]를 누르고 강제 종료해도 근무 줄이 그대로 올라가는지 실제 앱으로 보기. 비밀값 0개 — 앱은 공개 릴리스를 받고 가짜 서버가 답한다.
+# 운영 서버로 못 나가는 것을 확인한 뒤에만 앱을 켠다(qa/mac-upgrade/run.sh). 기록의 이름과 숫자는 모두 시험용이다.
+name: mac-upgrade-qa
+on:
+  push:
+    branches: ['qa/mac-upgrade-**']
+permissions:
+  contents: read
+concurrency:
+  group: mac-upgrade-qa-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  play:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        old: ['0.3.59', '0.3.71']
+        new: ['0.4.12']
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 갈아타 보기
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
+          export OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          for v in "${{ matrix.old }}" "${{ matrix.new }}"; do
+            d="$RUNNER_TEMP/dl/$v"; mkdir -p "$d/mnt" "$d/app"
+            curl -fsSL --retry 3 -o "$d/a.dmg" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$v/aing-check.dmg"
+            shasum -a 256 "$d/a.dmg" | cut -c1-64 | sed "s/^/$v /" | tee -a "$OUT/sha256.txt"
+            hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$d/mnt" "$d/a.dmg" > /dev/null
+            ditto "$d/mnt/aing-check.app" "$d/app/aing-check.app"; hdiutil detach "$d/mnt" > /dev/null; xattr -dr com.apple.quarantine "$d/app/aing-check.app" 2>/dev/null || true
+          done
+          app() { echo "$RUNNER_TEMP/dl/$1/app/aing-check.app"; }
+          bash qa/mac-upgrade/run.sh "$(app "${{ matrix.old }}")" "$(app "${{ matrix.new }}")"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'mac-upgrade-${{ matrix.old }}', path: '${{ runner.temp }}/out', retention-days: 7 }

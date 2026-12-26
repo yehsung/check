@@ -1,0 +1,234 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import Vision
+import XCTest
+
+/// 옛 맥 판에서 새 판으로 갈아타기. **GitHub 클라우드 맥에서만 돈다**(진짜 커서와 키보드를 잡는다).
+/// 앱은 run.sh 가 켜고 바꾼다 — 여기서는 켜져 있는 앱을 사람처럼 누르기만 한다. 할 일은 UP_ACTIONS 에 `;` 로 적혀 온다.
+final class UpgradeUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = true }
+
+    @MainActor func testActions() throws {
+        let env = ProcessInfo.processInfo.environment
+        let app = XCUIApplication(bundleIdentifier: try XCTUnwrap(env["UP_BUNDLE"]))
+        let run = Run(app: app, test: self, server: env["UP_SERVER_LOG"])
+        for action in try XCTUnwrap(env["UP_ACTIONS"]).split(separator: ";").map(String.init) { run.act(action) }
+        run.report()
+        XCTAssertTrue(run.failed.isEmpty, "안 된 걸음: \(run.failed.joined(separator: " · "))")
+    }
+}
+
+@MainActor
+final class Run {
+    let app: XCUIApplication
+    unowned let test: XCTestCase
+    let server: String?
+    private(set) var failed: [String] = []
+    private var lines: [String] = []
+    private var shot = 0
+    private let start = Date()
+
+    init(app: XCUIApplication, test: XCTestCase, server: String?) { self.app = app; self.test = test; self.server = server }
+
+    // MARK: 찾기 · 누르기
+
+    /// 글자가 그대로이거나 'X — 설명' · 'X, 숫자' 꼴인 칸. 종류를 안 적으면 글자를 지닐 만한 종류를 차례로 본다 —
+    /// `.any` 로 한 번에 물으면 없는 글자에서 시험 도구가 90초 뒤 통째로 멈춘다(첫 실행, 앱은 멀쩡했다).
+    func find(_ text: String, _ type: XCUIElement.ElementType? = nil, contains: Bool = false) -> XCUIElement {
+        let format = contains ? "label CONTAINS %@ OR title CONTAINS %@" : "label == %@ OR title == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@"
+        let args: [Any] = contains ? [text, text] : [text, text, "\(text) —", "\(text),"]
+        func query(_ t: XCUIElement.ElementType) -> XCUIElement {
+            let worded = t == .staticText || t == .textField || t == .textView
+            let p = worded ? NSPredicate(format: format + (contains ? " OR value CONTAINS %@" : " OR value == %@"), argumentArray: args + [text])
+                : NSPredicate(format: format, argumentArray: args)
+            return app.descendants(matching: t).matching(p).firstMatch
+        }
+        if let type { return query(type) }
+        for t in [XCUIElement.ElementType.button, .staticText, .checkBox, .switch, .radioButton, .popUpButton, .menuButton, .menuItem, .textField, .textView, .group, .image] {
+            let e = query(t); if e.exists { return e }
+        }
+        return query(.staticText)
+    }
+
+    /// 화면에 있는 칸 하나(한 번 뜬 화면에서 읽은 글과 자리).
+    struct Seen { let text: String; let frame: CGRect; let type: XCUIElement.ElementType }
+    func tree() -> [Seen] {
+        guard let root = try? app.snapshot() else { return [] }
+        var out: [Seen] = [], stack: [XCUIElementSnapshot] = [root]
+        while let e = stack.popLast() {
+            let text = [e.label, e.title, (e.value as? String) ?? "", e.placeholderValue ?? ""].filter { !$0.isEmpty }.joined(separator: " | ")
+            if !text.isEmpty { out.append(Seen(text: text, frame: e.frame, type: e.elementType)) }
+            stack.append(contentsOf: e.children)
+        }
+        return out
+    }
+    /// 그 글이 든 칸 가운데 가장 작은 것.
+    /// 접근성 정보에 없으면 화면 사진에서 읽는다(대화 글 · 단추 안 숫자는 접근성 정보에 따로 없다 — 4차 실행).
+    func spot(_ text: String) -> CGRect? {
+        tree().filter { $0.text.contains(text) && $0.frame.width > 1 }.min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }?.frame
+            ?? ScreenText.find(text, in: ScreenText.read())
+    }
+    func sees(_ text: String, _ seconds: TimeInterval = 8) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        repeat { if spot(text) != nil { return true }; pause(0.3) } while Date() < end
+        return false
+    }
+    func gone(_ text: String, _ seconds: TimeInterval = 5) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        // 팝오버가 통째로 닫혀 안 보이는 것은 '없어졌다'가 아니다(4차 실행의 '공지 닫기'가 그렇게 잘못 통과했다).
+        repeat { if spot(text) == nil { return true }; pause(0.2) } while Date() < end
+        return false
+    }
+    /// 화면의 한 점을 진짜 마우스로 누른다.
+    func clickAt(_ x: CGFloat, _ y: CGFloat, right: Bool = false) {
+        // 앱 자체의 자리는 (-inf, -inf) 로 나와 바깥을 누른다(4차 실행) — 메뉴 막대 아이콘에서 잰다.
+        let origin = app.statusItems.firstMatch.coordinate(withNormalizedOffset: .zero), at = origin.screenPoint
+        guard at.x.isFinite, at.y.isFinite else { log("누를 자리를 못 쟀다"); return }
+        let point = origin.withOffset(CGVector(dx: x - at.x, dy: y - at.y))
+        if right { point.rightClick() } else { point.click() }
+        pause(0.5)
+    }
+    @discardableResult func clickSpot(_ text: String) -> Bool {
+        guard let f = spot(text) else { return false }
+        clickAt(f.midX, f.midY); return true
+    }
+    func pause(_ s: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(s)) }
+
+    /// 진짜 마우스로 가운데를 누른다. 단추를 먼저 찾고, 없으면 같은 글자의 아무 칸.
+    @discardableResult func click(_ text: String, contains: Bool = false, wait: TimeInterval = 6) -> Bool {
+        let button = find(text, .button, contains: contains)
+        let target = button.waitForExistence(timeout: wait) ? button : find(text, contains: contains)
+        guard target.exists else { return clickSpot(text) }
+        target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        pause(0.5)
+        return true
+    }
+
+    func key(_ key: String, _ flags: XCUIElement.KeyModifierFlags = []) { app.typeKey(key, modifierFlags: flags); pause(0.4) }
+
+    // MARK: 기록
+
+    func log(_ s: String) { let l = "PLAY \(String(format: "%.1f", Date().timeIntervalSince(start))) \(s)"; lines.append(l); print(l); fflush(stdout) }
+    func snap(_ name: String) {
+        shot += 1
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = String(format: "%02d-%@", shot, name); a.lifetime = .keepAlways; test.add(a)
+    }
+    func step(_ name: String, _ body: () -> Bool) {
+        let good = body()
+        snap(name)
+        log("\(good ? "됨" : "안 됨") · \(name)")
+        if !good {
+            failed.append(name)
+            let labels = tree().filter { $0.type == .button }.prefix(60).map(\.text)   // 하나씩 다시 물으면 그사이 화면이 바뀌어 멈춘다
+            log("   보이는 단추: \(labels.joined(separator: " | "))")
+        }
+    }
+    func report() {
+        let a = XCTAttachment(string: lines.joined(separator: "\n")); a.name = "steps.txt"; a.lifetime = .keepAlways; test.add(a)
+        log("RESULT 안 된 걸음 \(failed.count)개")
+    }
+    /// 가짜 서버가 이 요청을 받았는가(누른 것이 서버까지 갔는지).
+    func reached(_ path: String, after: Int = 0, _ seconds: TimeInterval = 6) -> Bool {
+        guard server != nil else { return true }
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { if count(path) > after { return true }; pause(0.3) }
+        return false
+    }
+    func count(_ path: String) -> Int {
+        guard let server, let text = try? String(contentsOfFile: server, encoding: .utf8) else { return 0 }
+        return text.components(separatedBy: "\n").filter { $0.contains(path) }.count
+    }
+
+    // MARK: 할 일
+
+    /// 끄기 단추의 이름은 판마다 다르다(옛 판은 그림 이름 그대로 '전원').
+    var power: XCUIElement { let new = find("앱 종료", .button); return new.exists ? new : find("전원", .button) }
+    var isOpen: Bool { power.exists || app.secureTextFields.firstMatch.exists }
+    func open() {
+        for _ in 0..<3 where !isOpen {
+            let item = app.statusItems.firstMatch
+            guard item.waitForExistence(timeout: 30) else { log("메뉴 막대 아이콘이 없다"); return }
+            item.click(); pause(2.5)
+        }
+    }
+    /// 지금 화면의 글을 모두 적는다(막힌 화면이 무엇을 말하는지 나중에 견주려고).
+    func words() { log("   화면 글: " + tree().filter { $0.frame.width > 1 }.map(\.text).prefix(90).joined(separator: " / ")) }
+
+    func act(_ action: String) {
+        let part = action.split(separator: " ", maxSplits: 1).map(String.init), rest = part.count > 1 ? part[1] : ""
+        switch part[0] {
+        case "login", "ensure":
+            step("로그인된 첫 화면") {
+                open(); if find("근무 시작", .button).waitForExistence(timeout: 8) { return true }
+                let email = app.textFields.firstMatch
+                guard email.waitForExistence(timeout: 10) else { return false }
+                email.click(); email.typeText("qa@example.com"); app.typeKey(.tab, modifierFlags: []); app.typeText("aing-test-1234\r")
+                return find("근무 시작", .button).waitForExistence(timeout: 25)
+            }
+        case "start": step("근무 시작 \(rest)") { open(); return find("근무 시작", .button).waitForExistence(timeout: 5) && click("근무 시작") && find("근무 종료", .button).waitForExistence(timeout: 10) }
+        case "stop": step("근무 종료 \(rest)") { open(); return click("근무 종료") && find("근무 시작", .button).waitForExistence(timeout: 10) }
+        case "stopif":   // 근무가 이어지고 있으면 끝낸다. 꺼져 있어도 정상이다
+            open()
+            if find("근무 종료", .button).waitForExistence(timeout: 5) { log("근무가 이어지고 있다"); step("근무 종료 \(rest)") { click("근무 종료") && find("근무 시작", .button).waitForExistence(timeout: 10) } }
+            else { log("근무가 꺼져 있다") }
+        case "wait": pause(Double(rest) ?? 5)
+        case "see": step("보임: \(rest)") { open(); return sees(rest, 25) }
+        case "look": open(); pause(1); snap(rest); log("본 화면 · \(rest)"); words()
+        case "tap": step("누름: \(rest)") { open(); return click(rest) }
+        case "tapif":   // 있으면 누르고, 없으면 없다고만 적는다
+            open()
+            if find(rest, .button).waitForExistence(timeout: 5) { step("누름: \(rest)") { click(rest) } } else { log("단추 없음: \(rest)") }
+        case "close": app.typeKey(.escape, modifierFlags: []); pause(0.5)
+        case "quit": step("앱 종료 단추 \(rest)") { open(); guard power.exists else { return false }; power.click(); return app.wait(for: .notRunning, timeout: 15) }
+        default: step("모르는 할 일 \(action)") { false }
+        }
+    }
+}
+
+/// 화면 사진에서 글을 읽는다. 작은 글자라 세 배로 키운다(장당 0.2초쯤, 첫 장만 느리다).
+enum ScreenText {
+    static func read() -> [(text: String, frame: CGRect)] {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let screen = NSScreen.main?.frame.size else { return [] }
+        return read(image, points: screen)
+    }
+
+    static func read(_ image: CGImage, points: CGSize) -> [(text: String, frame: CGRect)] {
+        let k = max(1, 3 * Int(points.width) / image.width), w = image.width * k, h = image.height * k
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let big = ctx.makeImage() else { return [] }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate; request.recognitionLanguages = ["ko-KR", "en-US"]; request.usesLanguageCorrection = false
+        try? VNImageRequestHandler(cgImage: big).perform([request])
+        return (request.results ?? []).compactMap { seen in
+            guard let best = seen.topCandidates(1).first else { return nil }
+            let b = seen.boundingBox
+            return (best.string, CGRect(x: b.minX * points.width, y: (1 - b.maxY) * points.height, width: b.width * points.width, height: b.height * points.height))
+        }
+    }
+
+    /// 띄어쓰기는 안 본다. 두 자까지는 그대로, 그보다 길면 네 자에 한 자까지 틀려도 같은 글로 본다. 숫자가 들었으면 한 자도 틀리면 안 된다.
+    /// 여러 글이 한 줄로 읽혔으면 그 글이 있는 만큼의 자리를 돌려준다.
+    static func find(_ text: String, in lines: [(text: String, frame: CGRect)]) -> CGRect? {
+        let want = Array(text.filter { !$0.isWhitespace })
+        guard !want.isEmpty else { return nil }
+        let allowed = want.contains(where: \.isNumber) || want.count < 3 ? 0 : max(1, want.count / 4)
+        var best: (wrong: Int, frame: CGRect)?
+        for line in lines {
+            let got = Array(line.text.filter { !$0.isWhitespace })
+            guard got.count >= want.count else { continue }
+            for i in 0...(got.count - want.count) {
+                let wrong = zip(got[i...], want).reduce(0) { $0 + ($1.0 == $1.1 ? 0 : 1) }
+                guard wrong <= allowed, wrong < (best?.wrong ?? .max) else { continue }
+                let unit = line.frame.width / CGFloat(got.count)
+                best = (wrong, CGRect(x: line.frame.minX + unit * CGFloat(i), y: line.frame.minY, width: unit * CGFloat(want.count), height: line.frame.height))
+            }
+        }
+        return best?.frame
+    }
+}

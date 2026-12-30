@@ -1,0 +1,11 @@
+name: InviteButton
+options: { bundleIdPrefix: com.aingcheck.qa, deploymentTarget: { macOS: "14.0" } }
+settings: { base: { CODE_SIGN_IDENTITY: "-", CODE_SIGN_STYLE: Manual, DEVELOPMENT_TEAM: "", SWIFT_VERSION: "5.0", ENABLE_HARDENED_RUNTIME: NO } }
+targets:
+  InviteUI:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [ui]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.aingcheck.qa.InviteUI } }
+schemes:
+  InviteUI: { build: { targets: { InviteUI: [test] } }, test: { targets: [InviteUI] } }

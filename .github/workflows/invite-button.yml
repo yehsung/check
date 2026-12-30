@@ -1,0 +1,26 @@
+# 초대 페이지의 맥 단추 시험. 공개된 앱을 내려받아 사파리 · 크롬에서 클릭한다. 비밀값 0개.
+name: invite-button
+on:
+  push:
+    branches: ['qa/invite-button-**']
+permissions:
+  contents: read
+jobs:
+  click:
+    if: github.actor == github.repository_owner
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [macos-26, xcode-27, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: bash run.sh "$RUNNER_TEMP/out"
+      - if: always()
+        run: pkill -9 -f /Applications/aing-check.app/Contents/MacOS; true   # 막은 것은 풀지 않는다. 앱만 끈다
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'click-${{ matrix.os }}', path: '${{ runner.temp }}/out', retention-days: 7 }
